@@ -22,9 +22,15 @@ rm -rf android/www android/android dist
 mkdir -p android/www dist
 cp -r app/static/. android/www/
 
+# the build's version: the code only ever goes up (Android refuses an install over a higher one), the name says which commit
+code=$(date +%s)
+version="$(date +%Y.%m.%d)-$(git rev-parse --short HEAD 2>/dev/null || echo dev)"
+
 run() { # run <shell script> inside the build image as the caller
-  # the debug signing key lives in the Gradle volume, so a rebuilt APK installs over the last one (--clean makes a new key)
+  # the signing key lives in the Gradle volume, so a rebuilt APK installs over the last one (--clean makes a new key,
+  # and a phone then has to uninstall the app first: Android only updates an app with the key it was installed with)
   nice -n 19 docker run --rm --cpus 4 -u "$(id -u):$(id -g)" -e HOME=/tmp -e ANDROID_USER_HOME=/gradle/android \
+    -e VERSION_CODE="$code" -e VERSION_NAME="$version" \
     -v "$root/android":/work -v "$vol":/gradle "$img" bash -euo pipefail -c "$1"
 }
 
@@ -46,20 +52,42 @@ sed -i "s|<category android:name=\"android.intent.category.LAUNCHER\" />|&\n    
 sed -i "s|<uses-permission android:name=\"android.permission.INTERNET\" />|&\n    <uses-feature android:name=\"android.software.leanback\" android:required=\"false\" />\n    <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />|" "$m"
 grep -q LEANBACK_LAUNCHER "$m"
 npx cap sync android
+# the version the server reports and the app compares (/api/app/android)
+g=android/app/build.gradle
+sed -i -E "s/versionCode [0-9]+/versionCode $VERSION_CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION_NAME\"/" "$g"
+grep -q "versionCode $VERSION_CODE" "$g"
+grep -q "versionName \"$VERSION_NAME\"" "$g"
 cd android
-./gradlew --no-daemon -Dorg.gradle.workers.max=4 assembleDebug
+./gradlew --no-daemon -Dorg.gradle.workers.max=4 assembleRelease
+# a release build comes out unsigned: align it, then sign it with the key kept in the Gradle volume. That key is the one
+# an earlier debug build was signed with when there is one (so phones that have the app update in place), else a new one.
+ks=/gradle/parlor.jks
+if [ ! -f "$ks" ]; then
+  if [ -f "$ANDROID_USER_HOME/debug.keystore" ]; then cp "$ANDROID_USER_HOME/debug.keystore" "$ks"
+  else keytool -genkeypair -keystore "$ks" -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=Parlor"; fi
+fi
+out=app/build/outputs/apk/release
+zipalign -f -p 4 "$out/app-release-unsigned.apk" "$out/aligned.apk"
+apksigner sign --ks "$ks" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$out/parlor.apk" "$out/aligned.apk"
+apksigner verify "$out/parlor.apk"
 '
 
-apk=android/android/app/build/outputs/apk/debug/app-debug.apk
+apk=android/android/app/build/outputs/apk/release/parlor.apk
 [ -f "$apk" ] || fail "no apk"
 cp "$apk" dist/parlor.apk
+printf '{"version": "%s", "code": %s}\n' "$version" "$code" > dist/parlor.json  # copy both into the data folder's apps/ (docs/devices.md)
 
 # check the APK itself, inside the image
 check=$(nice -n 19 docker run --rm -v "$root/dist":/dist:ro "$img" bash -euo pipefail -c '
 aapt2 dump badging /dist/parlor.apk | grep -E "^package:|uses-permission: name=.android.permission.(INTERNET|FOREGROUND_SERVICE_MEDIA_PLAYBACK).|leanback-launchable-activity"
 aapt2 dump xmltree --file AndroidManifest.xml /dist/parlor.apk | grep -E "usesCleartextTraffic"
+apksigner verify -v --print-certs /dist/parlor.apk | grep -E "^Verified using|certificate DN"
+! aapt2 dump xmltree --file AndroidManifest.xml /dist/parlor.apk | grep -q debuggable || echo "DEBUGGABLE"
 ')
 echo "$check"
+grep -q "versionCode='$code' versionName='$version'" <<<"$check" || fail "version"
+grep -q "DEBUGGABLE" <<<"$check" && fail "a debuggable build is not a release"
+grep -q "Verified using v2 scheme.*true" <<<"$check" || fail "signature"
 grep -q "package: name='$pkg'" <<<"$check" || fail "package"
 grep -q "android.permission.INTERNET" <<<"$check" || fail "INTERNET"
 grep -q "FOREGROUND_SERVICE_MEDIA_PLAYBACK" <<<"$check" || fail "media playback service"

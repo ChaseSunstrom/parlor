@@ -2,6 +2,7 @@
 
 import json
 import re
+import secrets
 import time
 import uuid
 from collections import defaultdict
@@ -174,6 +175,66 @@ def logout_everywhere(response: Response, user=Depends(me)):
     import private  # late: it imports this module
     private.drop_user(user["id"])
     response.delete_cookie(COOKIE, path="/")
+    return {"ok": True}
+
+
+DEVICE_DAYS = 365  # an app's device token that goes unused this long is done
+
+
+@router.post("/auth/device")
+def device_token(request: Request, user=Depends(me)):
+    """The Android app, signed in, asks for its device token: it keeps it sealed in the phone's Keystore and trades it for a
+    new session (below) when the cookie is gone or expired. It rides on this device's session row, so You → Devices, signing
+    out, signing out everywhere and a new password end it too. Asking again replaces it. Never for a TV: it pairs by code."""
+    if user["tv"]:
+        raise HTTPException(403, "A TV pairs with a code; it has no device token")
+    token = "pd_" + secrets.token_urlsafe(32)
+    cur = db().execute("UPDATE sessions SET device = ? WHERE token = ?", (_digest(token), _digest(session_cookie(request))))
+    if not cur.rowcount:
+        raise HTTPException(401, "Sign in first")
+    return {"token": token}
+
+
+class DeviceToken(BaseModel):
+    token: str
+
+
+@router.post("/auth/device/signin")
+def device_signin(body: DeviceToken, request: Request, response: Response):
+    """A device token for a fresh session cookie, no sign-in needed. The row keeps its place in You → Devices; the
+    token stays the same (ponytail: a rotating one would lock the phone out when the answer is lost on the way)."""
+    key = f"ip:{_client(request)}"
+    if _throttled(key):
+        raise HTTPException(429, "Too many wrong tokens. Wait a few minutes and try again.")
+    digest = _digest(body.token)
+    token = secrets.token_urlsafe(32)
+    # the read and the swap share one write transaction: two signins at once can't both copy the old row (each would leave a session).
+    # ponytail: a scan, not an index (SQLite can't add a unique column to a table that exists); a Parlor has a handful of sessions
+    con = db()
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        row = one("SELECT token, seen FROM sessions WHERE device = ?", digest) if body.token.startswith("pd_") else None
+        if row and time.time() - row["seen"] > DEVICE_DAYS * 86400:
+            con.execute("DELETE FROM sessions WHERE token = ?", (row["token"],))
+            row = None
+        if row:
+            new, old = _digest(token), row["token"]
+            # the row moves to its new cookie in steps that a failure rolls back whole (a TV's row points at the session's token,
+            # and SQLite can't change a token that something points at)
+            con.execute("INSERT INTO sessions(token, user_id, created, seen, agent) SELECT ?, user_id, created, ?, agent FROM sessions WHERE token = ?", (new, time.time(), old))
+            con.execute("UPDATE tvs SET session = ? WHERE session = ?", (new, old))  # a TV's app stays that TV
+            con.execute("DELETE FROM sessions WHERE token = ?", (old,))
+            con.execute("UPDATE sessions SET device = ? WHERE token = ?", (digest, new))
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    if not row:
+        _failed(key)
+        raise HTTPException(401, "Sign in again")
+    import private  # late: it imports this module
+    private.drop_digest(old)  # a private item's key opened under the old cookie isn't carried over: the passphrase is asked again
+    set_cookie(response, request, token)
     return {"ok": True}
 
 

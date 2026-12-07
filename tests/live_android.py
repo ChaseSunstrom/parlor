@@ -3,7 +3,8 @@ first) and drives the app's own WebView over its debugging port. The app opens o
 computer's Parlor (plain http, as on a home network); sign-in goes through the app; an album from the music folder shows
 its covers and plays, its stream passed on by the app, seeking included; it keeps playing behind the home screen,
 with a media notification; a song saved for offline lands in the app's
-own storage; then, with Parlor stopped, the app opens on Saved for offline and the saved song plays from the phone.
+own storage; the app is closed and opened again with its cookie expired and comes straight back in (its Keystore-sealed
+device token), and asks for the password again once the device is removed; then, with Parlor stopped, the app opens on Saved for offline and the saved song plays from the phone.
 Screenshots of each step; the emulator is removed afterwards.
    python tests/live_android.py [OUT_DIR]   (needs Docker, /dev/kvm and ffmpeg; the emulator and its Android 14 system image
    are kept in the parlor-android-emu volume)"""
@@ -189,6 +190,28 @@ try:
 
     tab = Tab()
 
+    def relaunch():
+        """close the app and open it again: a new process, so a new DevTools port to attach to"""
+        adb("shell", "am", "force-stop", "org.parlor.app")
+        adb("shell", "am", "start", "-n", "org.parlor.app/.MainActivity")
+        pid = ""
+        for _ in range(90):
+            pid = adb("shell", "pidof", "org.parlor.app").strip()
+            if pid:
+                break
+            time.sleep(1)
+        for _ in range(60):
+            if f"webview_devtools_remote_{pid}" in adb("shell", "cat", "/proc/net/unix"):
+                break
+            time.sleep(1)
+        adb("forward", f"tcp:{DEV}", f"localabstract:webview_devtools_remote_{pid}")
+        for _ in range(60):
+            try:
+                return tab.attach()
+            except (StopIteration, OSError, ConnectionClosed):
+                time.sleep(1)  # the page isn't open yet
+        raise SystemExit("the app's page didn't open again")
+
     # the address screen; then this computer's Parlor, plain http
     tab.wait("document.querySelector('#serverForm')", 60)
     checks["the app opens on its address screen"] = True
@@ -206,6 +229,33 @@ try:
     tab.wait("!document.querySelector('#gateForm') && ME && ME.name === 'phone'")
     tab.shot("2-home")
     checks["it takes this computer's Parlor (plain http) and signs in through the app"] = "Nothing answered" in refused and tab.js("SERVER") == f"http://10.0.2.2:{PORT}"
+
+    # the second launch opens straight into the signed-in UI, no password. The cookie is made to expire first (it lasts 30
+    # days): what keeps the app in is its device token, sealed by the Android Keystore, asked for once after the first sign-in
+    for _ in range(60):
+        if core.one("SELECT 1 AS x FROM sessions WHERE device IS NOT NULL"):
+            break
+        time.sleep(0.5)
+    else:
+        raise SystemExit("the app never asked for a device token")
+    core.db().execute("UPDATE sessions SET seen = seen - ?", (40 * 86400,))
+    relaunch()
+    tab.wait("document.querySelector('#account') && ME && ME.name === 'phone'", 60)
+    tab.shot("2b-second-launch")
+    checks["its second launch opens straight into the signed-in UI, its cookie expired, with its device token"] = (
+        not tab.js("!!document.querySelector('#gateForm')") and tab.js("!!document.querySelector('#account')")
+        and len(core.rows("SELECT 1 FROM sessions WHERE device IS NOT NULL")) == 1)
+
+    # removing the device in You, Devices ends the token: the app asks for the password again
+    core.db().execute("DELETE FROM sessions")
+    relaunch()
+    tab.wait("document.querySelector('#gateForm')", 60)
+    tab.shot("2c-asks-again")
+    checks["with the device removed on the server, the app asks for the password again"] = tab.js("device('held').then((r) => r.json()).then((j) => !j.held)")
+    tab.fill("#gName", "phone")
+    tab.fill("#gPw", PASSWORD)
+    tab.click("#gateForm .primary")
+    tab.wait("!document.querySelector('#gateForm') && ME && ME.name === 'phone'")
 
     # an album from the music folder: its cover and the stream come through the app; seeking works
     tab.js("location.hash = '#/library/The%20Gulls/Harbor'")
@@ -265,6 +315,6 @@ for k, v in checks.items():
     print(f"  {'✓' if v else '✗'} {k}")
 print("page errors:", errors or "none")
 print("screenshots:", ", ".join(sorted(x.name for x in OUT.glob("*.png"))))
-ok = len(checks) == 6 and all(checks.values()) and not errors
+ok = len(checks) == 8 and all(checks.values()) and not errors
 print("RESULT:", "ok" if ok else "FAIL")
 sys.exit(0 if ok else 1)

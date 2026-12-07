@@ -100,7 +100,7 @@ async function nativeSend(path, { method, headers, body }) {
   return new Response([204, 304].includes(r.status) ? null : typeof r.data === "string" ? r.data : JSON.stringify(r.data), { status: r.status, headers: r.headers });
 }
 
-async function api(path, options = {}) {
+async function api(path, options = {}, retried = false) {
   // the server only accepts changes carrying this header (it blocks other websites)
   let res;
   try {
@@ -118,6 +118,7 @@ async function api(path, options = {}) {
     throw new Error("Parlor is locked");
   }
   if (res.status === 401 && !path.startsWith("/api/auth/")) {
+    if (!retried && (await deviceSignIn())) return api(path, options, true); // the Android app signs itself in again (pwa.js)
     showGate();
     throw new Error("Sign in first");
   }
@@ -444,7 +445,7 @@ $("#account").addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#accountMenu, .popover, [data-pop]")) closeMenus();
-  if (e.target.closest("[data-logout]")) post("/api/auth/logout").finally(() => location.reload());
+  if (e.target.closest("[data-logout]")) deviceForget().then(() => post("/api/auth/logout")).finally(() => location.reload());
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
 

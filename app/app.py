@@ -21,6 +21,7 @@ from pathlib import Path
 
 import acl
 import api
+import appdl
 import art
 import auth
 import bulk
@@ -149,7 +150,7 @@ def _close_idle_only():
 _close_idle_only()
 app = FastAPI(title="Parlor", description=api.__doc__, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
               swagger_ui_oauth2_redirect_url=None)  # the docs need a sign-in like the rest of /api
-PUBLIC = {"/api/health", "/api/auth/state", "/api/auth/login", "/api/auth/setup", "/api/auth/signup",
+PUBLIC = {"/api/health", "/api/auth/state", "/api/auth/login", "/api/auth/setup", "/api/auth/signup", "/api/auth/device/signin",
           "/api/tv/code", "/api/tv/claim", "/api/tv/me"} | security.PUBLIC  # a TV pairs before it has a session
 # what a TV's session never does, whoever it acts as: it sits in the living room, and its owner or the person picked on it
 # manages their account from their own phone (passwords, PINs, keys, other devices, pairing more screens)
@@ -212,6 +213,7 @@ def health():
 
 
 app.include_router(auth.router)
+app.include_router(appdl.router)  # /api/app/android: Parlor's Android app, for download and the app's update check
 app.include_router(security.router)
 app.include_router(acl.router)
 app.include_router(art.router)  # /api/art: thumbnails and posters kept on disk, from a short list of hosts

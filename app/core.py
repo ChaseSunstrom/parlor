@@ -219,6 +219,7 @@ COLUMNS = [
     ("users", "household", "INTEGER NOT NULL DEFAULT 0"),  # 1: an admin made them part of the household: a TV can act as them (tv.py)
     ("users", "pin", "TEXT"),  # scrypt hash of the PIN that guards switching a TV to them; NULL: none
     ("tvs", "viewer_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),  # who the TV acts as; NULL: its owner
+    ("sessions", "device", "TEXT"),  # sha256 of the Android app's device token (auth.py): it trades it for a new cookie once this one expires; ends with the row
 ]
 
 _local = threading.local()
@@ -378,7 +379,8 @@ def session_user(token: str):
         return None
     now = time.time()
     if now - row["seen"] > SESSION_DAYS * 86400:
-        drop_session(token)
+        # the cookie is done, but a row that holds an app's device token stays: the app signs in again with it, and nothing else ends it but You → Devices
+        db().execute("DELETE FROM sessions WHERE token = ? AND device IS NULL", (_digest(token),))
         return None
     if now - row["seen"] > 3600:  # sliding expiry, written at most hourly
         db().execute("UPDATE sessions SET seen = ? WHERE token = ?", (now, _digest(token)))

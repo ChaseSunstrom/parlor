@@ -1,7 +1,11 @@
 package org.parlor.app;
 
+import android.app.DownloadManager;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
+import android.os.Environment;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
@@ -12,6 +16,7 @@ import com.getcapacitor.BridgeWebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.CookieHandler;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -38,11 +43,13 @@ public class ParlorClient extends BridgeWebViewClient {
     private final SharedPreferences prefs;
 
     private final Bridge bridge;
+    private final DeviceToken token;
 
     public ParlorClient(Bridge bridge) {
         super(bridge);
         this.bridge = bridge;
         prefs = bridge.getContext().getSharedPreferences("parlor", 0);
+        token = new DeviceToken(prefs);
     }
 
     @Override
@@ -50,9 +57,11 @@ public class ParlorClient extends BridgeWebViewClient {
         Uri u = req.getUrl();
         String path = u.getPath() == null ? "" : u.getPath();
         if ("localhost".equals(u.getHost())) {
-            if (path.equals("/_parlor/server")) { // only the page's own script may ask (a picture or a link can't send this header)
+            if (path.startsWith("/_parlor/")) { // only the page's own script may ask (a picture or a link can't send this header)
                 if (!"1".equals(header(req, "X-Parlor-App"))) return json(403, "{\"detail\":\"Not from Parlor's page\"}", null);
-                return server(u.getQueryParameter("set"));
+                if (path.equals("/_parlor/server")) return server(u.getQueryParameter("set"));
+                if (path.equals("/_parlor/device")) return device(u.getQueryParameter("do"));
+                if (path.equals("/_parlor/app")) return app(u.getQueryParameter("do"));
             }
             for (String p : PASS) if (path.startsWith(p)) return pass(req, u);
         }
@@ -123,11 +132,110 @@ public class ParlorClient extends BridgeWebViewClient {
         }
     }
 
+    /**
+     * /_parlor/device?do=held|enroll|signin|forget: the device token that keeps this app signed in (DeviceToken.java).
+     * enroll asks the server for one with the session the page just signed in with; signin trades it for a fresh session
+     * cookie (the page asks when the server answers 401); forget drops it (signing out). A 401 from the server means
+     * the token is dead (the device was removed, or it was signed out), so it is dropped here too.
+     */
+    private WebResourceResponse device(String what) {
+        String server = prefs.getString("server", "");
+        if (what == null || server.isEmpty()) return json(409, "{\"detail\":\"The app isn't connected to a Parlor\"}", null);
+        try {
+            switch (what) {
+                case "held":
+                    return json(200, new JSONObject().put("held", token.get() != null).toString(), null);
+                case "forget":
+                    token.forget();
+                    return json(200, "{\"held\":false}", null);
+                case "enroll": {
+                    HttpURLConnection c = post(server, "/api/auth/device", "{}");
+                    int status = c.getResponseCode();
+                    if (status != 200) return json(status, "{\"detail\":\"Parlor didn't give this app a token\"}", null);
+                    token.put(new JSONObject(read(c)).getString("token"));
+                    return json(200, "{\"held\":true}", null);
+                }
+                case "signin": {
+                    String held = token.get();
+                    if (held == null) return json(401, "{\"detail\":\"This app holds no device token\"}", null);
+                    HttpURLConnection c = post(server, "/api/auth/device/signin", new JSONObject().put("token", held).toString());
+                    int status = c.getResponseCode();
+                    if (status == 200) {
+                        List<String> cookies = c.getHeaderFields().get("Set-Cookie");
+                        if (cookies != null) for (String v : cookies) CookieManager.getInstance().setCookie(server, v);
+                        CookieManager.getInstance().flush(); // to disk now: the app may be closed next
+                        return json(200, "{\"ok\":true}", null);
+                    }
+                    if (status == 401) token.forget(); // removed or signed out: the token is dead
+                    return json(status, "{\"detail\":\"Parlor didn't sign this app in\"}", null);
+                }
+                default:
+                    return json(400, "{\"detail\":\"Unknown\"}", null);
+            }
+        } catch (Exception e) {
+            Map<String, String> h = new HashMap<>();
+            h.put("X-Parlor-Offline", "1"); // no network is not a refusal: the token stays
+            return json(504, "{\"detail\":\"Can't reach Parlor\"}", h);
+        }
+    }
+
+    /**
+     * /_parlor/app: this app's own version, for the update check (the page compares it with /api/app/android).
+     * ?do=update hands the newest build to Android's download manager, signed in with the app's cookie; the notification
+     * it leaves opens the installer.
+     */
+    private WebResourceResponse app(String what) {
+        try {
+            Context ctx = bridge.getContext();
+            if ("update".equals(what)) {
+                String server = prefs.getString("server", "");
+                if (server.isEmpty()) return json(409, "{\"detail\":\"The app isn't connected to a Parlor\"}", null);
+                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(server + "/api/app/android.apk"))
+                        .setTitle("Parlor update").setMimeType("application/vnd.android.package-archive")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, "parlor.apk");
+                String cookie = CookieManager.getInstance().getCookie(server);
+                if (cookie != null) r.addRequestHeader("Cookie", cookie);
+                ((DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+                return json(200, "{\"started\":true}", null);
+            }
+            PackageInfo p = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            return json(200, new JSONObject().put("code", p.getLongVersionCode()).put("version", p.versionName).toString(), null);
+        } catch (Exception e) {
+            return json(500, "{\"detail\":\"The app couldn't do that\"}", null);
+        }
+    }
+
+    private HttpURLConnection post(String server, String path, String body) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(server + path).openConnection();
+        c.setRequestMethod("POST");
+        c.setConnectTimeout(8000);
+        c.setReadTimeout(15000);
+        c.setDoOutput(true);
+        c.setRequestProperty("X-Requested-With", "parlor"); // what the server wants on a change (core.HEADERS)
+        c.setRequestProperty("Content-Type", "application/json");
+        String cookie = CookieManager.getInstance().getCookie(server);
+        if (cookie != null && CookieHandler.getDefault() == null) c.setRequestProperty("Cookie", cookie); // Capacitor's cookie handler adds them otherwise
+        try (OutputStream out = c.getOutputStream()) {
+            out.write(body.getBytes(StandardCharsets.UTF_8));
+        }
+        return c;
+    }
+
+    private static String read(HttpURLConnection c) throws IOException {
+        try (InputStream in = c.getInputStream()) {
+            byte[] got = new byte[4096]; // a token's answer is tiny
+            int n = in.read(got);
+            return n <= 0 ? "" : new String(got, 0, n, StandardCharsets.UTF_8);
+        }
+    }
+
     private WebResourceResponse server(String set) {
         try {
             if (set == null) return json(200, new JSONObject().put("server", prefs.getString("server", "")).toString(), null);
             if (set.trim().isEmpty()) {
                 prefs.edit().remove("server").apply();
+                token.forget(); // it belongs to that Parlor
                 CookieManager.getInstance().removeAllCookies(null);
                 return json(200, "{\"server\":\"\"}", null);
             }
@@ -143,7 +251,10 @@ public class ParlorClient extends BridgeWebViewClient {
             if (n <= 0 || !new String(got, 0, n, StandardCharsets.UTF_8).contains("\"setup\"")) {
                 return json(400, "{\"detail\":\"Something answered there, but it isn't Parlor\"}", null);
             }
-            if (!url.equals(prefs.getString("server", ""))) CookieManager.getInstance().removeAllCookies(null);
+            if (!url.equals(prefs.getString("server", ""))) {
+                token.forget();
+                CookieManager.getInstance().removeAllCookies(null);
+            }
             prefs.edit().putString("server", url).apply();
             return json(200, new JSONObject().put("server", url).toString(), null);
         } catch (Exception e) {
