@@ -110,8 +110,12 @@ with sync_playwright() as p:
         page.evaluate("document.querySelector('#jfVideo').currentTime = 7")
         page.wait_for_function("document.querySelector('#jfVideo').currentTime > 7.3", timeout=30000)
         page.evaluate("document.querySelector('#jfVideo').pause()")
-        page.wait_for_timeout(800)
-        saved = [b for i, b in SAVES if i == FILM and b.get("PlaybackPositionTicks", 0) >= 7 * T]
+        saved = []
+        for _ in range(100):  # the pause sends it; a loaded machine takes a moment
+            saved = [b for i, b in SAVES if i == FILM and b.get("PlaybackPositionTicks", 0) >= 7 * T]
+            if saved:
+                break
+            page.wait_for_timeout(100)
         checks["the film plays, seeks, and its place is saved in Jellyfin"] = bool(saved)
         page.screenshot(path=str(OUT / "player-desk.png"))
         page.goto(BASE + "/#/jf")
@@ -193,6 +197,10 @@ with sync_playwright() as p:
         closed.goto(BASE + "/#/jf")
         closed.wait_for_selector("main .home, main .note", timeout=30000)
         status = closed.evaluate("fetch('/api/jf/views').then((r) => r.status)")
+        try:  # the refusal is drawn after the page's first paint
+            closed.wait_for_function("document.querySelector('main')?.innerText.includes(\"isn't open to your account\")", timeout=30000)
+        except Exception:
+            pass
         checks["a member without Library is refused"] = status == 403 and closed.locator("#side [data-g=library]").count() == 0 and "isn't open to your account" in closed.inner_text("main")
 
         # an admin gives Parlor a Jellyfin of their own: its API key and who plays
