@@ -442,6 +442,12 @@ class NewSet(BaseModel):
     mac: str = Field("", pattern=r"^(([0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2})?$")  # for switching on an LG or a Samsung
 
 
+class SetEdit(BaseModel):
+    name: str = Field(min_length=1, max_length=40, pattern=r"\S")
+    host: str = Field("", max_length=253)
+    mac: str = Field("", pattern=r"^(([0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2})?$")
+
+
 class Users(BaseModel):
     users: list[int] = Field(max_length=500)
 
@@ -483,6 +489,22 @@ def add_set(body: NewSet, _=Depends(admin)):
     cur = db().execute("INSERT INTO tv_sets(kind, name, host, mac, created) VALUES (?, ?, ?, ?, ?)",
                        (body.kind, body.name.strip(), host, re.sub(r"[:-]", "", body.mac).lower(), time.time()))
     return {"id": cur.lastrowid}
+
+
+@router.put("/sets/{sid}")
+def edit_set(sid: int, body: SetEdit, _=Depends(admin)):
+    """a set's name, address and MAC, changed in place: its kind, pairing and who may use it stay"""
+    s = one("SELECT kind FROM tv_sets WHERE id = ?", sid)
+    if not s:
+        raise HTTPException(404, "No such TV set")
+    host = body.host.strip()
+    if s["kind"] == "cec":
+        if host:
+            raise Refused("An HDMI-CEC adapter is plugged into the server: it has no address")
+    else:
+        checked_ip(host)
+    db().execute("UPDATE tv_sets SET name = ?, host = ?, mac = ? WHERE id = ?", (body.name.strip(), host, re.sub(r"[:-]", "", body.mac).lower(), sid))
+    return {"ok": True}
 
 
 @router.delete("/sets/{sid}")

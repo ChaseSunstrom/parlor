@@ -625,7 +625,11 @@ async function drawTvPanel() {
   const members = users.filter((u) => !u.admin);
   const hwRow = (s) => `<li data-hw-set="${s.id}"><span class="dot${s.paired || !s.pairs ? " on" : ""}"></span>
     <div><b>${esc(s.name)}</b><small class="dim">${esc(hw.kinds[s.kind])}${s.host ? ` · ${esc(s.host)}` : ""}${s.pairs ? (s.paired ? " · paired" : " · not paired yet") : ""}</small></div>
-    <span class="hwacts"><button class="ghost" data-hw-test>${s.pairs && !s.paired ? "Pair" : "Test"}</button><button class="ghost danger" data-hw-drop>Remove</button></span>
+    <span class="hwacts"><button class="ghost" data-hw-test>${s.pairs && !s.paired ? "Pair" : "Test"}</button><button class="ghost" data-hw-edit aria-expanded="false">Edit</button><button class="ghost danger" data-hw-drop>Remove</button></span>
+    <form class="actions hwedit" data-hw-form hidden><label class="field"><span>Its name</span><input name="name" maxlength="40" value="${esc(s.name)}" required></label>
+      ${s.kind === "cec" ? "" : `<label class="field"><span>Its address</span><input name="host" maxlength="253" value="${esc(s.host || "")}" autocomplete="off" spellcheck="false"></label>`}
+      ${["webos", "tizen"].includes(s.kind) ? `<label class="field"><span>Its MAC, to switch it on (optional)</span><input name="mac" maxlength="17" value="${esc((s.mac || "").replace(/(..)(?!$)/g, "$1:"))}" placeholder="a0:b1:c2:d3:e4:f5" autocomplete="off" spellcheck="false"></label>` : ""}
+      <button class="primary small">Save</button></form>
     <div class="hwwho"><span class="dim">Who may use it (admins always can):</span>${members.length ? members.map((u) => `<label class="check"><input type="checkbox" value="${u.id}"${s.users.includes(u.id) ? " checked" : ""}>${esc(u.name)}</label>`).join("") : `<span class="dim">no other accounts yet</span>`}</div></li>`;
   const hwPanel = `<section class="panel" id="hwPanel"><h3>TV sets</h3><p>Power, input and volume on the TV itself, from the remote: a Roku, an LG, a Samsung, an Android TV, or anything on an HDMI-CEC adapter plugged into the server. Parlor only connects to addresses on your home network.</p>
     ${hw.sets.length ? `<ul class="tvlist hwlist">${hw.sets.map(hwRow).join("")}</ul>` : ""}
@@ -661,7 +665,20 @@ document.addEventListener("click", (e) => {
     test.disabled = true;
     if (test.textContent === "Pair") toast("Look at the TV: accept Parlor there");
     post(`/api/tv/sets/${li.dataset.hwSet}/test`).then((r) => toast(r.said), (err) => toast(err.message)).then(drawTvPanel);
+  } else if (e.target.closest("[data-hw-edit]")) {
+    const b = e.target.closest("[data-hw-edit]"), f = li.querySelector("[data-hw-form]");
+    f.hidden = !f.hidden;
+    b.setAttribute("aria-expanded", String(!f.hidden));
+    if (!f.hidden) f.querySelector("input").focus();
   } else if (e.target.closest("[data-hw-drop]") && confirm("Remove this TV set? Its pairing goes with it.")) del(`/api/tv/sets/${li.dataset.hwSet}`).then(drawTvPanel, (err) => toast(err.message));
+});
+document.addEventListener("submit", (e) => { // a set's name, address and MAC, changed where it is: its pairing stays
+  const f = e.target.closest("[data-hw-form]");
+  if (!f) return;
+  e.preventDefault();
+  const v = (n) => f.elements[n]?.value.trim() ?? "";
+  put(`/api/tv/sets/${f.closest("[data-hw-set]").dataset.hwSet}`, { name: v("name"), host: v("host"), mac: v("mac") })
+    .then(() => { toast("Saved: its pairing is kept"); drawTvPanel(); }, (err) => toast(err.status === 422 ? "Check the name, and the MAC (six pairs like a0:b1:c2:d3:e4:f5)" : err.message));
 });
 document.addEventListener("change", (e) => {
   const li = e.target.closest(".hwwho")?.closest("[data-hw-set]");

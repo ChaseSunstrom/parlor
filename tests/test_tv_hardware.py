@@ -277,6 +277,20 @@ class RokuAndTheRules(Case):
         self.assertEqual(self.admin.delete(f"/api/tv/sets/{sid}", headers=H).status_code, 200)
         self.assertEqual(self.admin.get("/api/tv/sets").json()["sets"], [])
 
+    def test_an_admin_edits_a_set_in_place_and_its_pairing_stays(self):
+        sid = self.add("webos")
+        core.db().execute("UPDATE tv_sets SET secret = 'kept-key' WHERE id = ?", (sid,))  # pragma: allowlist secret (made up)
+        edit = lambda who=None, **body: (who or self.admin).put(f"/api/tv/sets/{sid}", json={"name": "Den", "host": "127.0.0.1", "mac": "", **body}, headers=H)  # noqa: E731
+        self.assertEqual(edit(name="Living room", mac="A0-B1-C2-D3-E4-F5").status_code, 200)
+        row = core.one("SELECT name, host, mac, secret, kind FROM tv_sets WHERE id = ?", sid)
+        self.assertEqual(dict(row), {"name": "Living room", "host": "127.0.0.1", "mac": "a0b1c2d3e4f5", "secret": "kept-key", "kind": "webos"})  # pragma: allowlist secret (made up)
+        self.assertEqual(edit(who=self.member, name="Mine").status_code, 403)
+        tvhw.ALSO = set()  # as Parlor runs: an address off the home network is refused here as when adding
+        self.assertEqual(edit(host="8.8.8.8").status_code, 400)
+        self.assertEqual(edit(mac="not-a-mac").status_code, 422)
+        self.assertEqual(self.admin.put("/api/tv/sets/999999", json={"name": "X", "host": "", "mac": ""}, headers=H).status_code, 404)
+        self.assertEqual(core.one("SELECT name, host FROM tv_sets WHERE id = ?", sid)["name"], "Living room")
+
     def test_an_address_off_the_lan_is_refused_when_adding(self):
         tvhw.ALSO = set()  # as Parlor runs: the tests' own 127.0.0.1 isn't let in either (setUp's patch puts it back)
         for host in ("8.8.8.8", "127.0.0.1", "127.0.0.2", "169.254.169.254", "localhost", "http://192.168.1.4/", ""):

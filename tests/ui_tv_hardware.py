@@ -120,6 +120,14 @@ with sync_playwright() as pw:
         boss.check(f"#hwPanel li:has-text('{name}') .hwwho input")
     checks["an admin ticks who may use a set"] = until(lambda: core.one("SELECT COUNT(*) AS n FROM tv_access")["n"] == 2)
     boss.wait_for_timeout(600)
+    # Edit: the LG gets a MAC in place, and keeps its pairing and who may use it
+    row = "#hwPanel li:has-text('Den LG')"
+    boss.click(f"{row} [data-hw-edit]")
+    boss.fill(f"{row} [data-hw-form] input[name=mac]", "a0:b1:c2:d3:e4:f5")
+    boss.screenshot(path=str(OUT / "tvsets-edit-desk.png"))
+    boss.click(f"{row} [data-hw-form] .primary")
+    lg_row = lambda: core.one("SELECT mac, secret, (SELECT COUNT(*) FROM tv_access a WHERE a.set_id = tv_sets.id) AS n FROM tv_sets WHERE kind = 'webos'")  # noqa: E731
+    checks["Edit gives a set a MAC in place: its pairing and who may use it stay"] = until(lambda: lg_row()["mac"] == "a0b1c2d3e4f5") and lg_row()["secret"] == lg.KEY and lg_row()["n"] == 1
     boss.locator("#hwPanel").screenshot(path=str(OUT / "settings-tv-sets.png"))
 
     # a paired TV, for its remote (the pairing itself is ui_tv.py's)
@@ -195,6 +203,6 @@ print("page errors:", errors or "none")
 if not all(checks.values()):
     print("presses:", answers, "\nthe LG heard:", lg.seen, "prompts", lg.prompts, "\nthe Roku heard:", roku.seen)
 print("screenshots:", ", ".join(sorted(x.name for x in OUT.glob("*.png"))), "in", OUT)
-ok = len(checks) == 16 and all(checks.values()) and not errors
+ok = len(checks) == 17 and all(checks.values()) and not errors
 print("RESULT:", "ok" if ok else "FAIL")
 sys.exit(0 if ok else 1)

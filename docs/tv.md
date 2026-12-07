@@ -213,6 +213,8 @@ With more than one set you pick which goes with the TV, and the phone remembers.
 | **Android TV / Google TV** | Developer options (press **Build** seven times in About) → **USB debugging** and **Network debugging** on; press **Test** in Parlor, then tick **Always allow from this computer** and **Allow** on the TV | Anyone on the network can ask an Android TV for a debugging connection: allow only Parlor's server, and never open port 5555 to the internet. Parlor keeps its adb key in its database, so a rebuilt container isn't asked about again. |
 | **HDMI-CEC adapter** | Nothing: it controls whatever is on the HDMI cable | The adapter is plugged into the server and passed into Parlor's container, e.g. `devices: ["/dev/ttyACM0:/dev/ttyACM0"]` for a USB adapter (`/dev/cec0` on a Raspberry Pi's own HDMI port). It has no address. **HDMI 1–4** tell the TV which of its ports to show. |
 
+A set's name, address and MAC are changed in place with **Edit** beside it in **Settings → TVs → TV sets**: its pairing and who may use it stay (adding a MAC no longer means removing the set and pairing it again).
+
 ### Only your home network
 
 - A set's address must be in 10.x, 172.16–31.x, 192.168.x or fc00::/7.

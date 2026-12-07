@@ -1354,6 +1354,8 @@ body.docked .tvbar { bottom: 104px; }
 .hwlist li { grid-template-columns: 14px minmax(0, 1fr) auto; }
 .hwlist li .hwacts, .hwlist li .hwwho { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .hwlist li .hwwho { grid-column: 1 / -1; font-size: .92rem; }
+.hwlist li .hwedit { grid-column: 1 / -1; align-items: end; } /* a set edited in place: its form across the row */
+.hwlist li .hwedit[hidden] { display: none; }
 .hwwho .check { margin-top: 0; }
 #hwAdd { align-items: end; }
 
