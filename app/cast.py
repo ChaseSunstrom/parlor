@@ -78,8 +78,9 @@ _lock = threading.Lock()
 
 
 class _Mask(logging.Filter):
-    """a link's name is all it takes to fetch the film: the access log gets the path without it"""
-    link = re.compile(r"(/cast/)[\w-]+")
+    """a link's name is all it takes to fetch the film, and a webhook's token (Lidarr's) to call it: the access log
+    gets the path without either"""
+    link = re.compile(r"(/cast/|/hooks/\w+/)[\w-]+")
 
     def filter(self, record):
         if isinstance(record.args, tuple):

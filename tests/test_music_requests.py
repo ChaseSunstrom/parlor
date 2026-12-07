@@ -440,6 +440,32 @@ class Webhook(Base):
             self.assertEqual(anon.post(url.split("8800", 1)[1], json={}).status_code, 423, "locked: a plain answer, not a crash")
 
 
+class HookTokenNotLogged(unittest.TestCase):
+    def test_the_access_log_gets_the_hook_path_without_its_token(self):
+        import logging
+        token = "Zq7wTokenForTheTestOnly_0123456789abcdef"  # pragma: allowlist secret (made up)
+        seen = []
+
+        class Keep(logging.Handler):
+            def emit(self, record):
+                seen.append(record.getMessage())
+
+        access = logging.getLogger("uvicorn.access")
+        keep, was = Keep(), (access.level, access.propagate, access.disabled)
+        access.setLevel(logging.INFO)
+        access.propagate, access.disabled = False, False
+        access.addHandler(keep)
+        try:
+            access.info('%s - "%s %s HTTP/%s" %d', "172.20.0.3:50262", "POST", f"/hooks/lidarr/{token}", "1.1", 200)  # what uvicorn writes
+        finally:
+            access.removeHandler(keep)
+            access.setLevel(was[0])
+            access.propagate, access.disabled = was[1], was[2]
+        self.assertEqual(len(seen), 1)
+        self.assertNotIn(token, seen[0])
+        self.assertIn("/hooks/lidarr/", seen[0])
+
+
 class Requests(Base):
     def test_requesting_through_the_page_starts_the_ledger(self):
         with mock.patch("activity.request_music", lambda kind, mbid: {"album_id": 9, "artist_id": 7, "title": "Asked", "already": False}):
