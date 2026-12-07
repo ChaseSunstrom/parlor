@@ -86,6 +86,24 @@ async function appServer() {
   return "";
 }
 
+/* ---------- the Android app stays signed in: a device token, kept sealed by the app (android/native/DeviceToken.java) ---------- */
+
+const device = (what) => fetch(`/_parlor/device?do=${what}`, { headers: APP });
+let signingIn = null;
+/** trade the app's device token for a fresh session: true when it worked. Calls that fail together share one trip. */
+function deviceSignIn() {
+  if (!NATIVE) return Promise.resolve(false);
+  return (signingIn ||= device("signin").then((r) => r.ok, () => false).finally(() => { signingIn = null; }));
+}
+/** signed in with a password: ask the server for a device token, once (a TV's session can't have one) */
+async function deviceEnroll() {
+  if (!NATIVE || ME?.tv) return;
+  const held = await device("held").then((r) => r.json(), () => ({ held: true })).catch(() => ({ held: true }));
+  if (!held.held) await device("enroll").catch(() => {});
+}
+/** signing out: the app lets go of its token (the server ends the session, and with it the token) */
+const deviceForget = () => (NATIVE ? device("forget").catch(() => {}) : Promise.resolve());
+
 function showServerScreen(error = "", value = "") {
   ME = null;
   $("#gate").innerHTML = `<div class="gate">${aurora}<form id="serverForm" autocomplete="on">
@@ -112,8 +130,8 @@ function appServerHtml() {
 }
 document.addEventListener("click", async (e) => {
   if (!e.target.closest("#changeServer") || !confirm("Sign out here and connect to another Parlor?")) return;
-  if (ME) await post("/api/auth/logout").catch(() => {});
-  await fetch("/_parlor/server?set=", { headers: APP }).catch(() => {}); // the app forgets the address and its cookies
+  if (ME) await deviceForget().then(() => post("/api/auth/logout")).catch(() => {});
+  await fetch("/_parlor/server?set=",{ headers: APP }).catch(() => {}); // the app forgets the address and its cookies
   SERVER = "";
   location.reload();
 });
@@ -137,12 +155,44 @@ function deviceHtml() {
   } else if (apple) text = "On iPhone and iPad: the Share button, then Add to Home Screen.";
   else text = "Your browser's menu has Install Parlor (or Add to home screen) when it can install it.";
   const saved = offWorks ? `<p><a href="#/offline">Saved for offline</a>: the music and videos this device keeps, and the space they take.</p>` : "";
-  return `<h3>This device</h3><p id="deviceText">${text}</p>${appServerHtml()}${action}${saved}`;
+  return `<h3>This device</h3><p id="deviceText">${text}</p>${appServerHtml()}${action}<div id="appDl"></div>${saved}`;
+}
+
+/** Parlor's own Android app: a download anywhere but the app and the desktop app, and in the Android app an offer when the server's build is newer */
+async function drawAppDownload() {
+  if (DESKTOP || !$("#appDl")) return;
+  const now = await api("/api/app/android").catch(() => null); // 404: no build kept on this Parlor
+  const box = $("#appDl");
+  if (!now || !box) return;
+  const what = `${esc(now.version)}, ${bytes(now.size)}`;
+  if (!NATIVE) {
+    box.innerHTML = `<p>Parlor's Android app (${what}): <a href="${esc(now.url)}" download="parlor.apk">Download</a>, then open the file to install it. Android asks once to let your browser install apps.</p>`;
+    return;
+  }
+  const own = await fetch("/_parlor/app", { headers: APP }).then((r) => r.json()).catch(() => ({}));
+  if (!(now.code > own.code)) {
+    box.innerHTML = `<p>This app is up to date${own.version ? ` (${esc(own.version)})` : ""}.</p>`;
+    return;
+  }
+  box.innerHTML = `<p>A newer Parlor app is ready (${what}).</p><div class="actions"><button class="primary small" id="appUpdate">${ICON.dl}Download the update</button></div>`;
+  $("#appUpdate").addEventListener("click", async () => {
+    const r = await fetch("/_parlor/app?do=update", { headers: APP }).catch(() => null);
+    toast(r?.ok ? "Downloading: open it from the notification to install" : "The app couldn't start the download");
+  });
+}
+/** in the Android app, once per newer build, when it opens */
+async function appUpdateCheck() {
+  if (!NATIVE) return;
+  const [now, own] = await Promise.all([api("/api/app/android").catch(() => null), fetch("/_parlor/app", { headers: APP }).then((r) => r.json()).catch(() => ({}))]);
+  if (!now || !(now.code > own.code) || localStorage.getItem("parlor:app-offered") === String(now.code)) return;
+  localStorage.setItem("parlor:app-offered", String(now.code));
+  toast("A newer Parlor app is ready: Settings, This device");
 }
 function drawDevice() {
   const box = $("#devicePanel");
   if (!box) return;
   box.innerHTML = deviceHtml();
+  drawAppDownload();
   $("#installApp")?.addEventListener("click", async () => {
     installPrompt.prompt();
     await installPrompt.userChoice.catch(() => {});

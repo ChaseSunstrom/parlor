@@ -68,11 +68,14 @@ The app is kept on the device by a service worker.
 
 ## The Android app
 
-`scripts/build-android.sh` builds `dist/parlor.apk` in Docker (Capacitor, every version pinned; about two minutes the first time).
+`scripts/build-android.sh` builds a signed release, `dist/parlor.apk`, and `dist/parlor.json` (its version) in Docker (Capacitor, every version pinned; about two minutes the first time).
 
-- **Later builds**: they install over it, keeping what's saved.
-- **Start over**: `--clean` starts over with a new signing key, which means uninstalling the old app first.
-- **Install**: put it on the phone (allow installing from your file manager).
+- **Later builds**: they install over it, keeping what's saved. The version is the build's date and commit, and a newer build always counts as an update.
+- **Start over**: `--clean` starts over with a new signing key, which means uninstalling the old app first. The key lives in the Docker volume `parlor-android-gradle` (`parlor.jks`), the one an earlier debug build used when there is one: anyone who can read that volume can sign an update, so keep it as private as the server.
+- **Download from Parlor**: copy `dist/parlor.apk` and `dist/parlor.json` into the data folder's `apps/`. Anyone signed in then finds it, with its version and size, in **Settings → This device** (and at `/api/app/android.apk`); the app asks `/api/app/android` for the newest version.
+- **Install**: put it on the phone, or download it from Parlor on the phone (allow installing from your browser or file manager).
+- **Stays signed in**: after you sign in with a password the app asks Parlor for a device token and keeps it sealed with a key in the Android Keystore, which never leaves the phone. When the app's session has expired, it trades the token for a new one and opens signed in, with no password. Signing out, **You → Devices → Remove**, signing out everywhere or a new password on another device ends it, and the app asks for the password again. A token nobody uses for a year stops working. It is stored hashed on the server, and a TV's pairing code is not one.
+- **Updates**: when the server's build is newer than the app, the app says so once and **Settings → This device** has **Download the update**; Android's download manager fetches it (signed in) and its notification opens the installer.
 - **Open it**: type Parlor's address, the one you use in a browser, like `http://192.168.1.20:8800`; then sign in as usual.
 - **How it works**: the app carries Parlor's page with it and passes its requests on to your server, so everything works as in the browser, saving for offline included, over plain http on your home network.
 - **Music**: it keeps playing with the screen off, with a media notification and lock-screen controls.

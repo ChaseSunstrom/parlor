@@ -394,7 +394,7 @@ async function showSettings(t) {
     (err) => { toast(err.message); if (!$("#pinPw").value) $("#pinPw").focus(); });
   $("#pinForm")?.addEventListener("submit", (e) => { e.preventDefault(); setPin($("#pinNew").value); });
   $("#pinDrop")?.addEventListener("click", () => ($("#pinPw").value ? setPin(null) : (toast("Enter your password to remove the PIN"), $("#pinPw").focus())));
-  $("#everywhere").addEventListener("click", () => confirm("Sign out on every device, this one too?") && post("/api/auth/logout-everywhere").finally(() => location.reload()));
+  $("#everywhere").addEventListener("click", () => confirm("Sign out on every device, this one too?") && deviceForget().then(() => post("/api/auth/logout-everywhere")).finally(() => location.reload()));
   if (me.admin) adminPanels(t);
 }
 
@@ -768,6 +768,8 @@ async function boot() {
     return; // otherwise api() showed the sign-in screen
   }
   keepMe();
+  deviceEnroll(); // the Android app asks for its device token once (pwa.js)
+  appUpdateCheck(); // ...and offers a newer build of itself
   applyAccess();
   offRun(); // anything still being saved for offline carries on
   jfFlush(); // places in films made with no server, not sent yet
