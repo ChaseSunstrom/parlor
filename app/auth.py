@@ -206,24 +206,34 @@ def device_signin(body: DeviceToken, request: Request, response: Response):
     key = f"ip:{_client(request)}"
     if _throttled(key):
         raise HTTPException(429, "Too many wrong tokens. Wait a few minutes and try again.")
+    digest = _digest(body.token)
+    token = secrets.token_urlsafe(32)
+    # the read and the swap share one write transaction: two signins at once can't both copy the old row (each would leave a session).
     # ponytail: a scan, not an index (SQLite can't add a unique column to a table that exists); a Parlor has a handful of sessions
-    row = one("SELECT token, seen FROM sessions WHERE device = ?", _digest(body.token)) if body.token.startswith("pd_") else None
-    if row and time.time() - row["seen"] > DEVICE_DAYS * 86400:
-        db().execute("DELETE FROM sessions WHERE token = ?", (row["token"],))
-        row = None
+    con = db()
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        row = one("SELECT token, seen FROM sessions WHERE device = ?", digest) if body.token.startswith("pd_") else None
+        if row and time.time() - row["seen"] > DEVICE_DAYS * 86400:
+            con.execute("DELETE FROM sessions WHERE token = ?", (row["token"],))
+            row = None
+        if row:
+            new, old = _digest(token), row["token"]
+            # the row moves to its new cookie in steps that a failure rolls back whole (a TV's row points at the session's token,
+            # and SQLite can't change a token that something points at)
+            con.execute("INSERT INTO sessions(token, user_id, created, seen, agent) SELECT ?, user_id, created, ?, agent FROM sessions WHERE token = ?", (new, time.time(), old))
+            con.execute("UPDATE tvs SET session = ? WHERE session = ?", (new, old))  # a TV's app stays that TV
+            con.execute("DELETE FROM sessions WHERE token = ?", (old,))
+            con.execute("UPDATE sessions SET device = ? WHERE token = ?", (digest, new))
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
     if not row:
         _failed(key)
         raise HTTPException(401, "Sign in again")
-    token = secrets.token_urlsafe(32)
-    new, old = _digest(token), row["token"]
-    # the row moves to its new cookie in steps that each leave the database whole (a TV's row points at the session's token,
-    # and SQLite can't change a token that something points at); a failure between them drops the device token: it fails closed
-    db().execute("INSERT INTO sessions(token, user_id, created, seen, agent) SELECT ?, user_id, created, ?, agent FROM sessions WHERE token = ?", (new, time.time(), old))
-    db().execute("UPDATE tvs SET session = ? WHERE session = ?", (new, old))  # a TV's app stays that TV
-    db().execute("DELETE FROM sessions WHERE token = ?", (old,))
-    db().execute("UPDATE sessions SET device = ? WHERE token = ?", (_digest(body.token), new))
     import private  # late: it imports this module
-    private.drop_digest(row["token"])  # a private item's key opened under the old cookie isn't carried over: the passphrase is asked again
+    private.drop_digest(old)  # a private item's key opened under the old cookie isn't carried over: the passphrase is asked again
     set_cookie(response, request, token)
     return {"ok": True}
 

@@ -130,6 +130,15 @@ class DeviceToken(unittest.TestCase):
         self.assertEqual(mine["name"], "Den")
         self.assertEqual(self.exchange(self.token).status_code, 200, "and again")
 
+    def test_two_signins_at_once_leave_one_session_for_the_token(self):
+        # the app asks several times at once with one token: each must see the row the others moved, not copy the old one
+        from concurrent.futures import ThreadPoolExecutor
+        clients = [env.client() for _ in range(6)]
+        with ThreadPoolExecutor(6) as pool:
+            codes = list(pool.map(lambda c: self.exchange(self.token, c).status_code, clients))
+        self.assertEqual(codes.count(200), 6, codes)
+        self.assertEqual(len(core.rows("SELECT token FROM sessions WHERE device = ?", core._digest(self.token))), 1)
+
     def test_guessing_is_throttled(self):
         for _ in range(auth.FAIL_LIMIT):
             self.assertEqual(self.exchange("pd_" + "B" * 43).status_code, 401)
