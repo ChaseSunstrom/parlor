@@ -1319,6 +1319,9 @@ body.tv :is(#appKeys, #apiKeys, #devices, #account, #cookies, #pinPanel) { displ
 .tvbar b, .tvbar small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvbar small { color: var(--dim); font-size: .78rem; }
 .tvbar .icon-btn { flex: none; color: var(--text); }
+/* the TV bar keeps the bottom right: the update bar, a toast and the small player go up above it (a margin, so each keeps its own bottom) */
+body:has(#tvBar:not([hidden])) :is(.updatebar, .toast, #mini .player) { margin-bottom: 68px; }
+body:has(#tvBar:not([hidden])) #mini .minibar { margin-bottom: 68px; }
 
 /* ---------- the small player: a film left while it plays, in the corner (T-0218); its page is kept, unseen ---------- */
 #mini { --mw: min(400px, calc(100vw - 32px)); --mb: calc(20px + env(safe-area-inset-bottom)); position: fixed; z-index: 28; right: 0; bottom: 0; width: 0; height: 0; visibility: hidden; }
