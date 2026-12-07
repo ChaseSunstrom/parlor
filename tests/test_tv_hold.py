@@ -113,6 +113,16 @@ class PressTime(unittest.TestCase):
             self.assertEqual(self.tv.post("/api/tv/state", json={"state": {"ack": n, "page": "#/", "took": 9, "paint": 140}}, headers=H).status_code, 200)
         self.assertTrue(any(f"TV {self.tid} answered a press in" in line and "(acting 9 ms, to its frame 140 ms)" in line for line in said.output), said.output)
 
+    def test_sound_held_back_or_not_decoded_is_logged_once_each_time_it_starts(self):
+        say = lambda **st: self.tv.post("/api/tv/state", json={"state": {"page": "#/", **st}}, headers=H)  # noqa: E731
+        with self.assertLogs("parlor.tv", "INFO") as said:
+            for st in ({"blocked": True}, {"blocked": True}, {}, {"playing": True, "silent": True}, {"playing": True, "silent": True}):
+                self.assertEqual(say(**st).status_code, 200)
+        lines = [x for x in said.output if f"TV {self.tid}:" in x]
+        self.assertEqual(len(lines), 2, said.output)
+        self.assertIn("holds sound back until a key is pressed on the TV", lines[0])
+        self.assertIn("no sound decoded", lines[1])
+
     def test_a_tv_s_odd_numbers_never_break_its_answer(self):
         n = self.press(self.owner).json()["n"]
         with self.assertLogs("parlor.tv", "INFO") as said:  # NaN and Infinity are JSON to Python, and a string could carry a new line

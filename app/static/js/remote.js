@@ -193,9 +193,10 @@ async function showRemote(t, id, everyone) {
     $("#rBy").textContent = s.by || (f && f.kind) || "";
     const art = tvOwn(s.title ? s.image : f?.image), img = $("#rArt");
     if (img.dataset.src !== art) { img.dataset.src = art; img.hidden = !art; if (art) img.src = art; }
-    $("#rWarn").hidden = !(s.blocked || s.muted);
+    $("#rWarn").hidden = !(s.blocked || s.muted || s.silent);
     $("#rWarn").textContent = s.blocked ? "The TV's browser is holding this back until a key is pressed on the TV itself. A browser left running as a TV needs --autoplay-policy=no-user-gesture-required."
-      : s.muted ? "The sound is muted on the TV's page: press + to turn it on." : "";
+      : s.muted ? "The sound is muted on the TV's page: press + to turn it on."
+      : s.silent ? "The TV plays this without sound: its browser can't play this sound track, or it has none. A film's other sound track, or Parlor's Quality menu (it converts), may play." : "";
     $("#rToggle").innerHTML = s.playing ? ICON.pause : ICON.play;
     $("#rToggle").setAttribute("aria-label", s.playing ? "Pause" : "Play");
     const volume = Math.round((s.volume ?? 1) * 100);

@@ -110,7 +110,9 @@ A change of row moves every row at once, so it costs the most; the frame times s
 A browser won't start sound that nobody pressed a key for, and a phone's press doesn't count as one on the TV.
 
 - Start a kiosk's Chromium with `--autoplay-policy=no-user-gesture-required`.
-- Without it, the TV shows **Press OK to play** and the remote says the TV is holding the sound back.
+- A TV's own browser (an LG's, a Samsung's) can't be started that way. There, the TV shows **Press OK to play** and the remote says the TV is holding the sound back. The first key pressed on the TV's own remote, any but Back, starts it with sound (Back closes the question) (a Watch video's picture and sound both). From then on the phone's presses play with sound at once, until the TV's page reloads (after a Parlor update, or switched off and on).
+- A film that plays with no sound decoded (a sound track the TV's browser can't play, or none) is said on the remote too.
+- The box's log says which: `docker compose logs parlor | grep "TV [0-9]*:"` prints `holds sound back until a key is pressed on the TV` or `plays with no sound decoded`.
 - A muted TV page says so on the remote too; turning the volume up takes the mute off.
 
 ### Updates

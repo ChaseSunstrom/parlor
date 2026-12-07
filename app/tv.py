@@ -583,6 +583,10 @@ class State(BaseModel):
     state: dict
 
 
+SOUNDLESS = (("blocked", "its browser holds sound back until a key is pressed on the TV (a kiosk's Chromium needs --autoplay-policy=no-user-gesture-required)"),
+             ("silent", "it plays with no sound decoded: its browser can't play that sound track, or it has none"))
+
+
 @router.post("/state")
 async def state(body: State, request: Request, user=Depends(me)):
     """The TV says what it's doing (title, playing or not, position, volume, page): every remote of its account hears it.
@@ -594,6 +598,10 @@ async def state(body: State, request: Request, user=Depends(me)):
     if len(json.dumps(body.state)) > 4000:
         raise HTTPException(413, "Too much state")
     sent = hub.sent[tv["id"]].pop(body.state.get("ack"), None) if type(body.state.get("ack")) is int else None
+    was = hub.state.get(tv["id"]) or {}
+    for flag, why in SOUNDLESS:  # once each time it starts: what keeps the TV quiet, for whoever reads the box's log
+        if body.state.get(flag) is True and was.get(flag) is not True:
+            log.warning("TV %s: %s", tv["id"], why)
     hub.state[tv["id"]] = {**body.state, "seen": _now(), **({"lag": round((time.monotonic() - sent) * 1000)} if sent else {})}  # "at" is where it is in what's playing
     if sent:  # the box's log says how quick the TV is: from a press reaching the server to the TV's frame that shows it
         log.info("TV %s answered a press in %s ms (acting %s ms, to its frame %s ms)", tv["id"], hub.state[tv["id"]]["lag"],

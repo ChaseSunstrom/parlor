@@ -46,7 +46,7 @@ function tvMove(dir) {
 }
 
 function tvBack() {
-  if ($("#tvAsk")) { tvBlocked = null; $("#tvAsk").remove(); return tvReport(true); }
+  if ($("#tvAsk")) { tvHeld.clear(); $("#tvAsk").remove(); return tvReport(true); }
   if (byId("queueMenu")) return byId("queueMenu").close(true);
   if (!byId("queuePanel").hidden) return queueShow(false);
   if (history.length > 1 && location.hash && location.hash !== "#/") history.back();
@@ -244,18 +244,28 @@ function tvPlay(p) {
   p.play().catch(() => tvRefused(p));
 }
 
-/** The browser won't start sound that nobody pressed a key for. A TV's own remote can press OK; a press that comes
-    from a phone doesn't count as one, so the remotes are told too (a kiosk's browser needs
-    --autoplay-policy=no-user-gesture-required). Anything on this page that tries to play comes through here. */
-let tvBlocked = null; // the player that was refused
+/** The browser won't start sound that nobody pressed a key for. A TV's own remote can press one; a press that comes
+    from a phone doesn't count, so the remotes are told too (a kiosk's browser needs
+    --autoplay-policy=no-user-gesture-required). Anything on this page that tries to play comes through here, and every
+    player held back is kept (a Watch video is a picture and its sound): the first key pressed on the TV, whichever it is,
+    starts them all, and from then on the browser lets the phone's presses play with sound until the page reloads. */
+const tvHeld = new Set(); // every player held back (its remotes are told)
 function tvRefused(p) {
   if (!p.paused) return;
-  tvBlocked = p;
+  tvHeld.add(p);
   tvReport(true);
   if ($("#tvAsk")) return;
   document.body.insertAdjacentHTML("beforeend", `<div class="tvask" id="tvAsk"><button class="primary" id="tvAskGo">${ICON.play}Press OK to play</button></div>`);
-  $("#tvAskGo").addEventListener("click", () => { $("#tvAsk").remove(); p.play().catch(() => {}); });
+  $("#tvAskGo").addEventListener("click", tvResume);
   $("#tvAskGo").focus();
+}
+/** a key pressed on the TV: everything held back plays, with sound */
+function tvResume() {
+  const held = [...tvHeld];
+  tvHeld.clear();
+  $("#tvAsk")?.remove();
+  for (const p of held) if (p.paused) { p.muted = false; p.play().catch(() => {}); } // one with nothing to play just says so
+  tvReport(true);
 }
 {
   const play = HTMLMediaElement.prototype.play;
@@ -264,7 +274,13 @@ function tvRefused(p) {
     r?.catch((err) => { if (err.name === "NotAllowedError" && tvMe) tvRefused(this); }); // only on a TV (at /tv, or its session at any address)
     return r;
   };
-  document.addEventListener("playing", (e) => { if (e.target === tvBlocked) { tvBlocked = null; $("#tvAsk")?.remove(); } }, true);
+  document.addEventListener("playing", (e) => { tvHeld.delete(e.target); if (!tvHeld.size) $("#tvAsk")?.remove(); }, true);
+  addEventListener("keydown", (e) => { // first, before the TV's own keys: this key starts the sound instead (Back still just closes the question)
+    if (!tvHeld.size || !e.isTrusted || /^(Escape|Backspace|BrowserBack|GoBack|XF86Back)$/.test(e.key)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    tvResume();
+  }, true);
 }
 
 const tvHex = (s) => /^[0-9a-f]{32}$/.test(s || "");
@@ -297,6 +313,12 @@ function tvFocused() {
 }
 let tvSleep = 0, tvSleepVolume = null, tvSleepEnd = false; // when this TV pauses and goes dark by itself (a remote's sleep timer); the volume it had before the fade; whether that moment is the end of what plays
 
+/** playing a while with no sound decoded: a sound track this browser can't play (Chromium counts what it decoded; a
+    Watch video's sound is its own player) */
+function tvSilent(p) {
+  const snd = p?.id === "video" && $("#audio")?.getAttribute("src") ? $("#audio") : p;
+  return !!p && !p.paused && p.currentTime > 4 && !snd.muted && snd.volume > 0 && snd.webkitAudioDecodedByteCount === 0;
+}
 /** what this TV is doing, for its remotes: at most twice a second, and on every change */
 let tvSaid = 0, tvSayTimer = 0;
 function tvReport(now = false) {
@@ -304,13 +326,14 @@ function tvReport(now = false) {
   clearTimeout(tvSayTimer);
   if (!now && Date.now() - tvSaid < 500) { tvSayTimer = setTimeout(() => tvReport(true), 500); return; }
   tvSaid = Date.now();
-  if (tvBlocked && tvBlocked.paused === false) { tvBlocked = null; $("#tvAsk")?.remove(); } // the music dock's player isn't on the page: its "playing" isn't heard there
+  for (const h of tvHeld) if (!h.paused || (h.isConnected === false && h !== dock.audio && h !== dock.spare)) tvHeld.delete(h); // playing (the music dock's player isn't on the page: its "playing" isn't heard there), or its page was left
+  if (!tvHeld.size) $("#tvAsk")?.remove();
   const p = tvPlayer(), x = p === dock.audio ? dock.queue[dock.at] : null;
   const state = {
     page: location.hash || "#/", title: x?.title || (p ? (p.closest("#mini") || document).querySelector(".vinfo h1, .jplay h1, .offline-video h1, .hero h1")?.textContent || "" : ""),
     by: x?.by || "", kind: p ? (p === dock.audio ? "audio" : "video") : null, playing: !!p && !p.paused, at: p ? Math.floor(p.currentTime || 0) : 0,
     length: p && isFinite(p.duration) ? Math.floor(p.duration) : 0, volume: p ? Math.round(p.volume * 100) / 100 : 1,
-    ...(p?.muted ? { muted: true } : {}), ...(tvBlocked ? { blocked: true } : {}), ...tvAck,
+    ...(p?.muted ? { muted: true } : {}), ...(tvHeld.size ? { blocked: true } : {}), ...(tvSilent(p) ? { silent: true } : {}), ...tvAck,
     image: x?.image || (p && p !== dock.audio ? p.getAttribute("poster") : "") || "", // its picture, and below: is it still loading, does the screen want text, when it sleeps
     ...(p && !p.paused && p.readyState < 3 ? { waiting: true } : {}), ...(document.activeElement?.matches?.("input:not([type=range]):not([type=checkbox]), textarea") || $("#tvSearch") ? { input: true } : {}),
     ...(tvSleep ? { sleep: Math.round(tvSleep / 1000) } : {}), ...(tvSleepEnd ? { sleepEnd: true } : {}),

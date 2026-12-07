@@ -386,6 +386,20 @@ with sync_playwright() as pw:
         other.click("#tvBar button")
         screen.wait_for_function("!dock.audio.paused", timeout=5000)
         checks["a bar on Parlor's other pages says what the TV plays, and pauses it"] = other.evaluate("byId('tvBar').querySelector('a').hash") == f"#/tvs/{tid}"
+        # what else sits at the bottom (the update bar, a toast, the small player) goes above the TV bar, on a phone and a computer
+        apart = []
+        for w, h in ((390, 844), (1280, 800)):
+            other.set_viewport_size({"width": w, "height": h})
+            other.evaluate("pwaUpdated(); toast('Saved'); document.body.insertAdjacentHTML('beforeend', '<div id=\"mini\"><div class=\"minipage\"><div class=\"player\"></div></div></div>')")
+            other.wait_for_timeout(400)
+            apart.append(other.evaluate("""(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), bar = r('#tvBar');
+              const hit = (b) => !(b.right <= bar.left || b.left >= bar.right || b.bottom <= bar.top || b.top >= bar.bottom);
+              return ['#updateBar', '.toast.show', '#mini .player'].filter((s) => hit(r(s))); })()"""))
+            other.evaluate("byId('updateBar').remove(); byId('mini').remove()")
+        other.set_viewport_size({"width": 1280, "height": 844})
+        if apart != [[], []]:
+            print("  under the TV bar (390 px, 1280 px):", apart)
+        checks["the update bar, a toast and the small player sit above the TV bar, on a phone and a computer"] = apart == [[], []]
         # play/pause, volume, then a film cast from its page, seeking on it
         phone.click("#rToggle")
         screen.wait_for_function("dock.audio.paused", timeout=5000)
@@ -466,15 +480,16 @@ with sync_playwright() as pw:
         press(screen, "Enter")  # playing again
         # a TV that blocks playing without a press asks for OK: the arrows stay on it, Back closes it and stays put
         was = screen.evaluate("location.hash")
-        screen.evaluate("tvPlay({ paused: true, play: () => Promise.reject(new Error('blocked')) })")
+        screen.evaluate("window.held = { paused: true, n: 0, play() { this.n++; return Promise.reject(new Error('blocked')); } }; tvPlay(held)")
         screen.wait_for_selector("#tvAsk")
         phone.wait_for_function("!byId('rWarn').hidden && byId('rWarn').textContent.includes('key is pressed on the TV')", timeout=5000)  # the remote says why nothing plays
-        press(screen, "ArrowLeft")
-        press(screen, "ArrowUp")
-        stays = screen.evaluate("document.activeElement.id") == "tvAskGo"
+        press(screen, "ArrowLeft")  # any key on the TV starts it (ui_tv_sound.py hears it), and does nothing else
+        started = screen.evaluate("held.n === 2 && !document.querySelector('#tvAsk')") and screen.evaluate("location.hash") == was
+        screen.evaluate("tvPlay(held)")
+        screen.wait_for_selector("#tvAsk")
         press(screen, "Escape")
         screen.wait_for_timeout(300)
-        checks["“Press OK to play” keeps the arrows, Back closes it"] = stays and screen.evaluate("!document.querySelector('#tvAsk')") and screen.evaluate("location.hash") == was
+        checks["“Press OK to play”: any key on the TV starts it, Back closes it and stays put"] = started and screen.evaluate("!document.querySelector('#tvAsk') && held.n === 3") and screen.evaluate("location.hash") == was
         phone.wait_for_function("byId('rWarn').hidden", timeout=5000)
         # a page that was muted says so on the remote, and turning the sound up takes the mute off
         screen.evaluate("tvPlayer().muted = true; tvReport(true)")  # the film has ended by now: the music dock is what plays
@@ -654,6 +669,6 @@ for k, v in checks.items():
 print("page errors:", errors or "none")
 shots = sorted(x.name for x in OUT.glob("*.png"))
 print("screenshots:", ", ".join(shots))
-ok = len(checks) == (41 if REMOTE else 15) and all(checks.values()) and not errors
+ok = len(checks) == (42 if REMOTE else 15) and all(checks.values()) and not errors
 print("RESULT:", "ok" if ok else f"FAIL: {[k for k, v in checks.items() if not v] or ''} {errors or ''} {len(checks)} checks")  # the last line says why: it is what a runner keeps
 sys.exit(0 if ok else 1)
