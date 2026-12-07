@@ -224,9 +224,10 @@ public class ParlorClient extends BridgeWebViewClient {
 
     private static String read(HttpURLConnection c) throws IOException {
         try (InputStream in = c.getInputStream()) {
-            byte[] got = new byte[4096]; // a token's answer is tiny
-            int n = in.read(got);
-            return n <= 0 ? "" : new String(got, 0, n, StandardCharsets.UTF_8);
+            byte[] got = new byte[4096]; // a token's answer is tiny, but one read may bring only part of it
+            int len = 0, n;
+            while (len < got.length && (n = in.read(got, len, got.length - len)) > 0) len += n;
+            return new String(got, 0, len, StandardCharsets.UTF_8);
         }
     }
 

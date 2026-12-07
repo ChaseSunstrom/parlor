@@ -36,7 +36,8 @@ RULES = [
     ("/api/users", ADMIN), ("/api/settings", ADMIN), ("/api/stack", ADMIN), ("/api/qbit", ADMIN), ("/qbit", ADMIN),
     ("/api/access/", ADMIN), ("/api/vault/key", ADMIN), ("/api/vault/passphrase", ADMIN),
     ("/api/art", EVERYONE),  # artwork for any page (art.py)
-    ("/api/health", EVERYONE), ("/api/auth/", EVERYONE), ("/api/vault/", EVERYONE), ("/api/me/app-passwords", EVERYONE),
+    ("/api/health", EVERYONE), ("/api/app/", EVERYONE), ("/api/auth/", EVERYONE),  # /api/app/: the Android app's own download, for anyone signed in (appdl.py)
+    ("/api/vault/", EVERYONE), ("/api/me/app-passwords", EVERYONE),
     ("/api/me/password", EVERYONE), ("/api/me", EVERYONE),
     ("/hooks/lidarr/", SECRET),  # Lidarr's webhook (musicreq.lidarr_hook)
     ("/lookup/games/", SECRET),  # Questarr's game lookups, with the key setup wrote for it (gamelookup.py)

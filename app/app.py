@@ -89,6 +89,8 @@ def open_files() -> Counter:
         m = re.fullmatch(r"socket:\[(\d+)\]", what)
         if m:
             sockets[m[1]] += 1
+        elif what.endswith(" (deleted)"):  # each has its own name: one kind per folder
+            held[f"deleted files in {os.path.dirname(what)}"] += 1
         else:
             held[re.sub(r"\[\d+\]", "", what)] += 1
     for name in ("tcp", "tcp6"):

@@ -67,27 +67,29 @@ class OpenFiles(unittest.TestCase):
         files = [tempfile.TemporaryFile() for _ in range(20)]
         try:
             parlor.files_check.last = 0
+            warn = sum(parlor.open_files().values()) - 10  # what this process held before, other tests' files included
             with self.assertLogs("parlor", "WARNING") as said:
-                parlor.files_check(warn=10)
-                parlor.files_check(warn=10)  # no more than before: quiet
+                parlor.files_check(warn=warn)
+                parlor.files_check(warn=warn)  # no more than before: quiet
                 parlor.log.warning("end")
             self.assertEqual(len(said.output), 2, said.output)
             self.assertIn("open files", said.output[0])
-            self.assertIn("(deleted)", said.output[0])  # what they are: unnamed temporary files here
+            self.assertIn(f"20 deleted files in {tempfile.gettempdir()}", said.output[0])  # what they are: unnamed temporary files here
         finally:
             for f in files:
                 f.close()
 
     def test_a_second_climb_after_it_came_down_is_said_again(self):
         parlor.files_check.last = 0
+        warn = sum(parlor.open_files().values()) + 20
         files = [tempfile.TemporaryFile() for _ in range(30)]
         with self.assertLogs("parlor", "WARNING") as said:
-            parlor.files_check(warn=20)
+            parlor.files_check(warn=warn)
             for f in files[5:]:
                 f.close()
-            parlor.files_check(warn=20)  # down below the line: quiet, and it forgets the peak
+            parlor.files_check(warn=warn)  # down below the line: quiet, and it forgets the peak
             files[5:] = [tempfile.TemporaryFile() for _ in range(20)]  # 25: under the old peak, over the line
-            parlor.files_check(warn=20)
+            parlor.files_check(warn=warn)
         for f in files:
             f.close()
         self.assertEqual(len(said.output), 2, said.output)
