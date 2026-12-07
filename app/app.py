@@ -5,7 +5,13 @@ Run from the music folder (music-fndr writes relative to the working directory):
 """
 
 import logging
+import os
+import re
+import resource
+import socket
 import threading
+import time
+from collections import Counter
 
 import anyio
 from fastapi import FastAPI, Request
@@ -43,6 +49,84 @@ import vault
 import yt
 
 log = logging.getLogger("parlor")
+
+
+# --- open files: a Parlor left running keeps answering ----------------------------------------
+# Linux gives a process 1024 open files unless it asks for more. On the live box a slow leak reached that after about
+# two days: asyncio couldn't accept a connection ("Too many open files"), so pages never loaded until a restart. Parlor
+# takes the hard limit, and says what it holds once the count is high and still growing, so a leak names itself.
+
+def raise_file_limit() -> int:
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if hard == resource.RLIM_INFINITY:
+        hard = 1 << 20
+    if soft == resource.RLIM_INFINITY or soft < hard:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (hard, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))
+    return resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+
+
+def _ip(h: str) -> str:
+    """an address as /proc/net/tcp writes it (hex, each 4 bytes backwards)"""
+    b = bytes.fromhex(h)
+    b = b"".join(b[i:i + 4][::-1] for i in range(0, len(b), 4))
+    ip = socket.inet_ntop(socket.AF_INET if len(b) == 4 else socket.AF_INET6, b)
+    return ip.removeprefix("::ffff:")
+
+
+TCP_STATES = {"01": "open", "06": "closing", "08": "closed by the other end", "0A": "listening"}  # the rest: "other"
+
+
+def open_files() -> Counter:
+    """what this process holds open: a file by its path, a socket by the address at its other end and its state, pipes
+    and the like by kind. /proc/net/tcp lists the whole network's sockets: only this process's are decoded"""
+    held, sockets = Counter(), Counter()
+    for fd in os.listdir("/proc/self/fd"):
+        try:
+            what = os.readlink(f"/proc/self/fd/{fd}")
+        except OSError:
+            continue
+        m = re.fullmatch(r"socket:\[(\d+)\]", what)
+        if m:
+            sockets[m[1]] += 1
+        else:
+            held[re.sub(r"\[\d+\]", "", what)] += 1
+    for name in ("tcp", "tcp6"):
+        try:
+            with open(f"/proc/net/{name}") as table:
+                next(table)
+                for line in table:
+                    f = line.split()
+                    if f[9] in sockets:
+                        held[f"socket to {_ip(f[2].split(':')[0])} ({TCP_STATES.get(f[3], 'other')})"] += sockets.pop(f[9])
+        except (OSError, ValueError, IndexError, StopIteration):
+            continue
+    if sockets:
+        held["socket, not TCP"] += sum(sockets.values())
+    return held
+
+
+def files_check(warn=512):
+    """over `warn` open files and more than when it last said: what they are, most first"""
+    held = open_files()
+    total = sum(held.values())
+    if total <= warn:
+        files_check.last = 0  # back down: the next climb is said again
+    elif total > files_check.last:
+        files_check.last = total
+        log.warning("Parlor holds %d open files (it may hold %d); most: %s", total, resource.getrlimit(resource.RLIMIT_NOFILE)[0],
+                    ", ".join(f"{n} {what}" for what, n in held.most_common(8)))
+
+
+files_check.last = 0
+
+
+def watch_files():
+    while True:
+        time.sleep(600)
+        try:
+            files_check()
+        except Exception:  # a look, never a reason to stop
+            log.exception("couldn't count the open files")
 
 
 def _close_idle_only():
@@ -163,6 +247,8 @@ app.mount("/music", music.app)  # its API answers at /music/api/...
 async def startup():
     # each stream to a player holds a worker thread for as long as it plays
     anyio.to_thread.current_default_thread_limiter().total_tokens = 200
+    log.info("Parlor may hold %d open files", raise_file_limit())
+    threading.Thread(target=watch_files, daemon=True, name="open-files").start()
     await anyio.to_thread.run_sync(start)
 
 

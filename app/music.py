@@ -910,6 +910,14 @@ def serve_one(job, downloader, resolve):
 BATCH_LIMIT = 30 * 60  # seconds one batch of songs may take before it's cut off
 
 
+def done_with(downloader):
+    """a Downloader that is no longer used: its event loop (and the loop's threads and files) closed, once it has stopped.
+    One left open per hung batch or quality change held its files for good, and enough of them filled the server's open files"""
+    loop = getattr(downloader, "loop", None)
+    if loop is not None and not loop.is_running() and not loop.is_closed():
+        loop.close()
+
+
 class Watched:
     """spotdl's Downloader with a time limit on each batch. A song that hangs
     (a lyrics site or YouTube call that never answers) used to hold the batch,
@@ -926,7 +934,8 @@ class Watched:
     def download_multiple_songs(self, songs):
         now = (SETTINGS["format"], SETTINGS["bitrate"])
         if self.downloader is None or self.made_as != now:  # the last swap failed, or the quality was changed
-            self.downloader, self.made_as = self.make(), now
+            old, self.downloader, self.made_as = self.downloader, self.make(), now
+            done_with(old)
         out, downloader = {}, self.downloader
         downloader.settings["output"] = self.output or SETTINGS["output"]  # a fresh downloader gets it too
         loop = getattr(downloader, "loop", None)
@@ -940,6 +949,8 @@ class Watched:
                 out["results"] = downloader.download_multiple_songs(songs)
             except BaseException as exc:  # handed back to the caller below
                 out["error"] = exc
+            if self.downloader is not downloader:  # it hung and was replaced while it ran: its loop and threads go now
+                done_with(downloader)
 
         batch = threading.Thread(target=go, daemon=True, name="download-batch")
         batch.start()

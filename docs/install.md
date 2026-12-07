@@ -114,3 +114,11 @@ docker compose pull && docker compose build --pull && docker compose up -d
 Get the new version of this folder first (`git pull` in a clone). The build step is what picks a change up: `docker compose up -d` alone starts the image you already have. A tab that was open shows **Parlor was updated**: press **Reload**.
 
 yt-dlp updates itself: see [Watching YouTube](youtube.md#keeping-up-with-youtube).
+
+## When pages stop loading
+
+A Parlor left running should keep answering. Parlor asks the system for as many open files as it allows: the usual 1024 ran out on a real server after about two days (the log said `Too many open files`), and pages stopped loading until a restart. What leaked isn't known for sure yet (it came after a day of YouTube refusing music downloads; a stuck download's leftovers are now closed). If its open files still climb past 512, the log says so and lists what they are:
+
+```sh
+docker compose logs parlor | grep "open files"
+```
