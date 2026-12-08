@@ -186,8 +186,32 @@ with sync_playwright() as pw:
     press(screen, "Escape")
     screen.wait_for_selector("#tvh .tvt:focus", timeout=10000)
     checks["Back from a title returns to the tile it was opened from"] = screen.evaluate("[document.activeElement.getAttribute('href'), document.activeElement.closest('.tvh-row').dataset.r]") == tile
+    # a pointer (a mouse, an LG Magic Remote) moving over another poster takes the focus there; the row stays put under it
+    screen.wait_for_timeout(600)
+    aim = screen.evaluate("""() => { const fits = (a) => { const b = a.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+        return x > 0 && x < innerWidth && y > 0 && y < innerHeight && a.contains(document.elementFromPoint(x, y)); };
+      const t = [...document.querySelectorAll('#tvhStack .tvh-row')].flatMap((r) => [...r.querySelectorAll('a.tvt')]).find((a) => fits(a) && a !== document.activeElement && a.nextElementSibling);  // the TV shows one row: the focused one
+      if (!t) return null; const b = t.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2, label: t.getAttribute('aria-label'), r: t.closest('.tvh-row').dataset.r, i: t.dataset.i,
+               stack: getComputedStyle(document.querySelector('#tvhStack')).transform, track: getComputedStyle(t.parentElement).transform }; }""")
+    pointed = False
+    print("pointer aim:", aim)
+    if aim:
+        screen.mouse.move(aim["x"] - 30, aim["y"])
+        screen.mouse.move(aim["x"], aim["y"], steps=4)
+        screen.wait_for_timeout(800)
+        now = screen.evaluate("""() => { const a = document.activeElement; return { r: a.closest?.('.tvh-row')?.dataset.r, i: a.dataset?.i, hero: document.querySelector('#tvhHero h1')?.textContent,
+                                  stack: getComputedStyle(document.querySelector('#tvhStack')).transform, track: getComputedStyle(a.parentElement).transform }; }""")
+        press(screen, "ArrowRight")
+        nxt = screen.evaluate("[document.activeElement.closest('.tvh-row')?.dataset.r, document.activeElement.dataset.i]")
+        pointed = (now["r"], now["i"], now["hero"], now["stack"], now["track"]) == (aim["r"], aim["i"], aim["label"], aim["stack"], aim["track"]) and nxt == [aim["r"], str(int(aim["i"]) + 1)]
+        print("pointer:", aim, now, nxt)
+        screen.mouse.move(0, 0)
+    checks["a pointer over a poster takes the focus there, the rows don't slide under it, and the arrows carry on from there"] = pointed
+    tile = screen.evaluate("[document.activeElement.getAttribute('href'), document.activeElement.closest('.tvh-row').dataset.r]")  # where waking up must return
     # nobody presses anything: the household's pictures, one after another, with their name and a clock in a corner that
     # changes with each; with no pictures the screen goes dark with a clock; the first key only wakes it, where it was
+    held = screen.evaluate("[document.activeElement.getAttribute('href'), document.activeElement.closest('.tvh-row')?.dataset.r]")  # where the pointer check left it
     screen.evaluate("tvIdleAfter = 400; tvAwake()")
     screen.wait_for_selector("#tvIdle:not(.bare) .tvidle-art img.on", timeout=8000)
     screen.wait_for_timeout(2700)
@@ -207,7 +231,7 @@ with sync_playwright() as pw:
     screen.evaluate("tvSlidePics = keepPics; tvIdleAfter = 5 * 60e3; tvAwake()")
     print("idle:", was[1], "→", slid[0], "| card", was[2], "→", slid[1], "| bare clock:", bare)
     checks["an idle TV shows the household's pictures with their name and a clock that move, a dark clock with none, and the first key only wakes it"] = \
-        woke == tile and bool(was[1]) and slid[1] != was[2] and bare
+        woke == held and bool(was[1]) and slid[1] != was[2] and bare
     # burn-in: the chrome moves a few pixels every three minutes; two quiet minutes dim the screen, and a key brings it back
     rail = "document.querySelector('#side').getBoundingClientRect().left"
     left = screen.evaluate(rail)
@@ -669,6 +693,6 @@ for k, v in checks.items():
 print("page errors:", errors or "none")
 shots = sorted(x.name for x in OUT.glob("*.png"))
 print("screenshots:", ", ".join(shots))
-ok = len(checks) == (42 if REMOTE else 15) and all(checks.values()) and not errors
+ok = len(checks) == (43 if REMOTE else 16) and all(checks.values()) and not errors
 print("RESULT:", "ok" if ok else f"FAIL: {[k for k, v in checks.items() if not v] or ''} {errors or ''} {len(checks)} checks")  # the last line says why: it is what a runner keeps
 sys.exit(0 if ok else 1)

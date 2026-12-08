@@ -95,7 +95,7 @@ function tvhDraw(rows) {
 }
 
 /** put the focus on tile i of row r: slide the rows and the row's track so that tile sits in the frame, light the hero */
-function tvhFocus(r, i, take = true) {
+function tvhFocus(r, i, take = true, slide = true) {
   const rows = TVH.rows, stack = $("#tvhStack");
   if (!rows.length || !stack) return;
   r = Math.max(0, Math.min(rows.length - 1, r));
@@ -105,8 +105,8 @@ function tvhFocus(r, i, take = true) {
   TVH.at[row.key] = i;
   TVH.ids[row.key] = row.items[i].id;
   for (const other of stack.children) other.classList.toggle("on", other === el);
-  stack.style.transform = `translate3d(0,${-el.offsetTop}px,0)`;
-  track.style.transform = `translate3d(${-Math.min(tile.offsetLeft, Math.max(0, track.scrollWidth - el.clientWidth + 48))}px,0,0)`; // + the left margin at the end too: the last tile lifted and glowing stays whole
+  if (slide) stack.style.transform = `translate3d(0,${-el.offsetTop}px,0)`;
+  if (slide) track.style.transform = `translate3d(${-Math.min(tile.offsetLeft, Math.max(0, track.scrollWidth - el.clientWidth + 48))}px,0,0)`; // + the left margin at the end too: the last tile lifted and glowing stays whole
   if (take) tile.focus({ preventScroll: true });
   clearTimeout(TVH.timer); // the hero waits for the focus to rest: a held arrow doesn't load a picture per tile
   TVH.timer = setTimeout(() => tvhHero(row, row.items[i]), TVH.shown ? 240 : 0);
@@ -180,6 +180,12 @@ function tvhKey(key) {
   else return false;
   return true;
 }
+
+// a pointer (a mouse, an LG Magic Remote) moving over a poster takes the focus there; the rows stay put, so the poster under it stays the one it points at
+document.addEventListener("pointermove", (e) => {
+  const tile = e.pointerType === "touch" ? null : e.target.closest?.("#tvhStack a.tvt");
+  if (tile && tile !== document.activeElement) tvhFocus(+tile.closest(".tvh-row").dataset.r, +tile.dataset.i, true, false);
+});
 
 // a tile that takes the focus any other way (the browser's own Tab, a screen reader) is slid into the frame like any other
 document.addEventListener("focusin", (e) => {
