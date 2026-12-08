@@ -358,7 +358,7 @@ async function showSettings(t) {
     <section class="setgroup" id="setDevice"><h2>This device</h2><div class="settings-grid">
       <section class="panel" id="devicePanel"></section>
     </div></section>
-    <div id="adminSide">${me.admin ? `<section class="panel"><div class="head"><h3>Admin</h3></div><div class="wrap" style="padding:0">${SPIN}</div></section>` : ""}</div>
+    <div id="adminSide">${me.admin ? `<section class="setgroup" id="setPeople"><h2>People</h2><div class="settings-grid"><section class="panel"><div class="wrap" style="padding:0">${SPIN}</div></section></div></section>` : ""}</div>
   </div>`);
 
   drawSetBar();
