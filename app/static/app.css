@@ -363,6 +363,15 @@ a.ghost { display: inline-flex; align-items: center; }
 .lib-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 28px; }
 .lib-tools .filter { margin-top: 0; }
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 0 24px; align-items: start; }
+.settings-grid > div:empty { display: none; }
+.chips.secbar { position: sticky; z-index: 5; margin: 8px calc(-1 * var(--edge)) 0; padding: 10px var(--edge);
+  background: color-mix(in oklab, var(--bg) 86%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); }
+.setgroup { margin-top: 40px; }
+.setgroup > h2 { margin: 0; font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.setgroup > .settings-grid { display: block; columns: 460px 2; column-gap: 24px; margin-top: 14px; } /* columns, not grid rows: a short panel beside a tall one leaves no hole */
+.setgroup > .settings-grid > * { break-inside: avoid; }
+.setgroup > .settings-grid > .panel, .setgroup > .settings-grid > div > .panel { margin: 0 0 20px; }
+body.tv #setApps { display: none; }
 .table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .95rem; }
 .table th { text-align: left; color: var(--dim); font-weight: 600; font-size: .85rem; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .table td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }

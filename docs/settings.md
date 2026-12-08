@@ -2,7 +2,27 @@
 
 [← Parlor's README](../README.md)
 
-Set these in `.env` (see `.env.example`). Each group has its own table.
+## The Settings page
+
+**Settings** (under You) is in sections, and the bar at its top jumps to each one:
+
+| Section | What's in it |
+|---|---|
+| **Playing** | Playing videos (quality, autoplay, Shorts, spoiler shield, captions) and Skip automatically. These stay on the device. |
+| **Your account** | Your password and Sign out everywhere, your PIN for TVs, Signed-in devices and Private items |
+| **Apps and keys** | Your YouTube account (cookies), Music apps and API keys |
+| **This device** | Installing the app, its updates and which Parlor it opens |
+| **People** (admins) | Accounts, what each may use, the household and Add someone |
+| **Connections** (admins) | Seerr, and Jellyfin and signing in |
+| **Music and videos** (admins) | Music downloads, Music requests and Downloaded videos |
+| **TVs** (admins) | Paired TVs and TV sets |
+| **Server** (admins) | Services, VPN, Security and About |
+
+A TV shows only the sections that work from a TV.
+
+## Server settings
+
+The rest of this page is the server's own settings. Set these in `.env` (see `.env.example`). Each group has its own table.
 
 ## Folders and users
 

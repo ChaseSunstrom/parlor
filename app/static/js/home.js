@@ -290,8 +290,9 @@ async function showSettings(t) {
   const me = ME;
   const check = (id, label, on, note = "") => `<label class="check"><input type="checkbox" id="${id}"${on ? " checked" : ""}><span>${label}${note ? `<br><small class="dim">${note}</small>` : ""}</span></label>`;
   paint(t, `<section class="home">${aurora}<h1>Settings</h1><p>Signed in as <strong>${esc(me.name)}</strong>${me.admin ? ", an admin" : ""}.</p></section>
-  <div class="wrap settings-grid">
-    <div>
+  <div class="wrap settings">
+    <nav class="chips secbar" id="setSecs" aria-label="Settings sections"></nav>
+    <section class="setgroup" id="setPlay"><h2>Playing</h2><div class="settings-grid">
       <section class="panel"><h3>Playing videos</h3>
         <p>These stay on this device.</p>
         <label class="field"><span>Quality</span><select id="pQuality">${[["best", "Best available (up to 4K)"], ["2160", "2160p (4K)"], ["1440", "1440p"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["360", "360p"]]
@@ -306,6 +307,29 @@ async function showSettings(t) {
         <p>Parts of videos the SponsorBlock community has marked. You can always undo a skip.</p>
         ${SB_CHOICES.map(([k, l]) => check(`sb-${k}`, l, pref("skip").includes(k))).join("")}
       </section>
+    </div></section>
+    <section class="setgroup" id="setAccount"><h2>Your account</h2><div class="settings-grid">
+      ${tvMe ? `<section class="panel"><h3>Your account</h3><p>Passwords, PINs, keys and other devices are managed from your own phone or computer, not from a TV.</p></section>` : ""}
+      <section class="panel" id="account"><h3>Password and signing out</h3>
+        ${me.local ? `<form id="pwForm"><label class="field"><span>Current password</span><input type="password" id="pwOld" autocomplete="current-password" required></label>
+          <label class="field"><span>New password</span><input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></label>
+          <div class="actions"><button class="primary small">Change password</button></div></form>`
+          : `<p>You sign in with your Jellyfin account; change your password there.</p>`}
+        <div class="actions"><button class="ghost" id="everywhere">${ICON.door}Sign out everywhere</button></div>
+      </section>
+      ${me.household ? `<section class="panel" id="pinPanel"><h3>Your PIN for TVs</h3>
+        <p>A TV in the house can be switched to you: your rows, your place in films, your limits. With a PIN it asks for it first. ${me.has_pin ? "<strong>You have a PIN.</strong>" : "<strong>You have no PIN:</strong> anyone at the TV can pick you."}</p>
+        <form id="pinForm"><label class="field"><span>${me.has_pin ? "New PIN" : "PIN"} (4 to 8 digits)</span><input type="password" id="pinNew" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required></label>
+          <label class="field"><span>Your password</span><input type="password" id="pinPw" autocomplete="current-password" required></label>
+          <div class="actions"><button class="primary small">${me.has_pin ? "Change PIN" : "Set PIN"}</button>${me.has_pin ? `<button type="button" class="ghost" id="pinDrop">Remove PIN</button>` : ""}</div></form>
+      </section>` : ""}
+      <section class="panel" id="devices"><h3>Signed-in devices</h3>
+        <p>Where your account is signed in. Sign one out and it has to sign in again; only you can do this for your own devices.</p>
+        <div id="deviceList">${SPIN}</div>
+      </section>
+      <section class="panel" id="privatePanel"></section>
+    </div></section>
+    <section class="setgroup" id="setApps"><h2>Apps and keys</h2><div class="settings-grid">
       <section class="panel" id="cookies"><h3>Your YouTube account</h3>
         <p>Optional. Add your YouTube cookies to see YouTube's own recommendations, your YouTube subscriptions feed and watch later, and to play videos that need a sign-in.
           Export them with a "cookies.txt" browser extension while signed in to youtube.com. Only this server sees them. YouTube can flag accounts used like this, so a spare account is safer.</p>
@@ -330,30 +354,14 @@ async function showSettings(t) {
           <label class="field"><span class="vh">What it may do</span><select id="apiKeyScope"><option value="full">Search, download and request</option><option value="search">Search and read only</option></select></label>
           <button class="primary small">Make a key</button></form>
       </section>
-      <section class="panel" id="devices"><h3>Signed-in devices</h3>
-        <p>Where your account is signed in. Sign one out and it has to sign in again; only you can do this for your own devices.</p>
-        <div id="deviceList">${SPIN}</div>
-      </section>
+    </div></section>
+    <section class="setgroup" id="setDevice"><h2>This device</h2><div class="settings-grid">
       <section class="panel" id="devicePanel"></section>
-      <section class="panel" id="privatePanel"></section>
-      ${me.household ? `<section class="panel" id="pinPanel"><h3>Your PIN for TVs</h3>
-        <p>A TV in the house can be switched to you: your rows, your place in films, your limits. With a PIN it asks for it first. ${me.has_pin ? "<strong>You have a PIN.</strong>" : "<strong>You have no PIN:</strong> anyone at the TV can pick you."}</p>
-        <form id="pinForm"><label class="field"><span>${me.has_pin ? "New PIN" : "PIN"} (4 to 8 digits)</span><input type="password" id="pinNew" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required></label>
-          <label class="field"><span>Your password</span><input type="password" id="pinPw" autocomplete="current-password" required></label>
-          <div class="actions"><button class="primary small">${me.has_pin ? "Change PIN" : "Set PIN"}</button>${me.has_pin ? `<button type="button" class="ghost" id="pinDrop">Remove PIN</button>` : ""}</div></form>
-      </section>` : ""}
-      ${tvMe ? `<section class="panel"><h3>Your account</h3><p>Passwords, PINs, keys and other devices are managed from your own phone or computer, not from a TV.</p></section>` : ""}
-      <section class="panel" id="account"><h3>Your account</h3>
-        ${me.local ? `<form id="pwForm"><label class="field"><span>Current password</span><input type="password" id="pwOld" autocomplete="current-password" required></label>
-          <label class="field"><span>New password</span><input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></label>
-          <div class="actions"><button class="primary small">Change password</button></div></form>`
-          : `<p>You sign in with your Jellyfin account; change your password there.</p>`}
-        <div class="actions"><button class="ghost" id="everywhere">${ICON.door}Sign out everywhere</button></div>
-      </section>
-    </div>
+    </div></section>
     <div id="adminSide">${me.admin ? `<section class="panel"><div class="head"><h3>Admin</h3></div><div class="wrap" style="padding:0">${SPIN}</div></section>` : ""}</div>
   </div>`);
 
+  drawSetBar();
   const keep = (id, key, read) => $(id).addEventListener("change", () => { setPref(key, read($(id))); toast("Saved"); });
   keep("#pQuality", "quality", (el) => el.value);
   keep("#pAutoplay", "autoplay", (el) => el.checked);
@@ -398,6 +406,39 @@ async function showSettings(t) {
   if (me.admin) adminPanels(t);
 }
 
+/** Settings' bar: a button for each section shown, which brings it up under the bar; the one in view is marked */
+let secSpy = null;
+function drawSetBar() {
+  let held = 0;
+  const bar = $("#setSecs"), how = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  if (!bar) return;
+  const groups = [...document.querySelectorAll("main .setgroup")].filter((g) => g.offsetParent);
+  bar.innerHTML = groups.map((g) => `<button type="button" data-set="${g.id}">${esc(g.querySelector("h2").textContent)}</button>`).join("");
+  bar.style.top = `${$(".bar")?.offsetHeight || 0}px`;
+  const under = () => parseFloat(bar.style.top) + bar.offsetHeight + 12;  // where a section's top rests once the bar is stuck
+  const mark = (id) => bar.querySelectorAll("button").forEach((b) => (b.dataset.set === id ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
+  const spy = () => {
+    if (!document.contains(bar)) return removeEventListener("scroll", spy);
+    if (Date.now() < held) return;  // a jump is on its way: its button stays marked
+    const at = groups.filter((g) => g.getBoundingClientRect().top <= under() + 60).pop() || groups[0];
+    mark(at?.id);
+  };
+  bar.onclick = (e) => {
+    const b = e.target.closest("[data-set]");
+    if (!b) return;
+    const g = $("#" + b.dataset.set);
+    mark(g.id);
+    held = Date.now() + 800;
+    bar.scrollTo({ left: b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2, behavior: how });  // the bar's own row, not the page
+    g.style.scrollMarginTop = `${under()}px`;
+    g.scrollIntoView({ block: "start", behavior: how });
+  };
+  removeEventListener("scroll", secSpy);  // the one the page's first draw added
+  secSpy = spy;
+  addEventListener("scroll", spy, { passive: true });
+  spy();
+}
+
 async function adminPanels(t) {
   const [s, users, status, yt] = await Promise.all([api("/api/settings"), api("/api/users"), api("/api/seerr/status"), api("/api/yt/status").catch(() => ({}))]);
   const seerr = status.connected ? await api("/api/seerr/users").catch(() => ({ users: [], suggested: {} })) : { users: [], suggested: {} };
@@ -418,7 +459,19 @@ async function adminPanels(t) {
       <button class="ghost" data-admin-toggle="${u.admin ? 0 : 1}">${u.admin ? "Make member" : "Make admin"}</button>
       ${u.jellyfin ? "" : `<button class="ghost" data-reset>Reset password</button>`}
       ${u.id === ME.id ? "" : `<button class="ghost danger" data-delete-user>Delete</button>`}</div></td></tr>`;
-  $("#adminSide").innerHTML = `<div id="services"></div><div id="vpn"></div><div id="security"></div><div id="tvPanel"></div>
+  $("#adminSide").innerHTML = `
+    <section class="setgroup" id="setPeople"><h2>People</h2><div class="settings-grid">
+    <section class="panel"><h3>Accounts</h3>
+      <p>Each account has its own subscriptions, history, watch later and requests. Requests go to Seerr as the linked Seerr user, with their limits and approvals. Jellyfin sign-ins link to the same Jellyfin account in Seerr by themselves; link everyone else here.</p>
+      <table class="table"><thead><tr><th>Account</th><th>Seerr user</th><th></th></tr></thead><tbody>${users.map(userRow).join("")}</tbody></table>
+      <form id="addUser" style="margin-top:18px"><strong>Add someone</strong>
+        <label class="field"><span>Name</span><input id="newName" required maxlength="40" autocomplete="off"></label>
+        <label class="field"><span>Password</span><input id="newPw" type="password" required minlength="8" autocomplete="new-password"></label>
+        <label class="check"><input type="checkbox" id="newAdmin"><span>Admin</span></label>
+        <div class="actions"><button class="primary small">Add account</button></div></form>
+    </section>
+    </div></section>
+    <section class="setgroup" id="setLinks"><h2>Connections</h2><div class="settings-grid">
     <section class="panel"><div class="head"><div><h3>Seerr</h3><p>${status.connected ? `Connected${status.version ? `, version ${esc(status.version)}` : ""}.` : `Not connected${status.reason && status.reason !== "not set up" ? `: ${esc(status.reason)}` : "."}`}</p></div>
         ${pill(status.connected ? "available" : "failed", status.connected ? "Connected" : "Offline")}</div>
       <form id="seerrForm">
@@ -434,6 +487,8 @@ async function adminPanels(t) {
         <label class="check"><input type="checkbox" id="openSignup"${s.open_signup ? " checked" : ""}><span>Anyone who can reach this page can create an account</span></label>
         <div class="actions"><button class="primary small">Save</button></div></form>
     </section>
+    </div></section>
+    <section class="setgroup" id="setMedia"><h2>Music and videos</h2><div class="settings-grid">
     <section class="panel" id="musicQuality" hidden><h3>Music downloads</h3>
       <label class="field"><span>New downloads are saved as</span><select id="musicQualitySel"></select>
         <small id="musicQualityNote"></small></label>
@@ -441,15 +496,6 @@ async function adminPanels(t) {
     <section class="panel"><h3>Music requests</h3>
       <p>When Lidarr finds nothing for a requested album in 6 hours, or its download fails or stalls, Parlor gets it from YouTube instead and has Lidarr import it.</p>
       <label class="check"><input type="checkbox" id="fallbackWanted"${s.music_fallback_wanted ? " checked" : ""}><span>Do that for Lidarr's own wanted list too (albums added in Lidarr, or by watching an artist), a few at a time</span></label>
-    </section>
-    <section class="panel"><h3>People</h3>
-      <p>Each account has its own subscriptions, history, watch later and requests. Requests go to Seerr as the linked Seerr user, with their limits and approvals. Jellyfin sign-ins link to the same Jellyfin account in Seerr by themselves; link everyone else here.</p>
-      <table class="table"><thead><tr><th>Account</th><th>Seerr user</th><th></th></tr></thead><tbody>${users.map(userRow).join("")}</tbody></table>
-      <form id="addUser" style="margin-top:18px"><strong>Add someone</strong>
-        <label class="field"><span>Name</span><input id="newName" required maxlength="40" autocomplete="off"></label>
-        <label class="field"><span>Password</span><input id="newPw" type="password" required minlength="8" autocomplete="new-password"></label>
-        <label class="check"><input type="checkbox" id="newAdmin"><span>Admin</span></label>
-        <div class="actions"><button class="primary small">Add account</button></div></form>
     </section>
     <section class="panel"><h3>Downloaded videos</h3>
       <form id="keepForm">
@@ -461,7 +507,12 @@ async function adminPanels(t) {
         <label class="check"><input type="checkbox" id="keepWatched"${yt.retention?.watched_only ? " checked" : ""}><span>Only once someone has watched it to the end, counting from then</span></label>
         <div class="actions"><button class="primary small">Save</button></div></form>
     </section>
-    <section class="panel"><h3>About</h3><p>yt-dlp ${esc(yt.yt_dlp || "?")}, updated on every start and daily. Up to ${esc(yt.parallel || 2)} video downloads at once, saved to <code>${esc(yt.videos || "")}</code>.</p></section>`;
+    </div></section>
+    <section class="setgroup" id="setTvs"><h2>TVs</h2><div class="settings-grid" id="tvPanel"></div></section>
+    <section class="setgroup" id="setServer"><h2>Server</h2><div class="settings-grid">
+    <div id="services"></div><div id="vpn"></div><div id="security"></div>
+    <section class="panel"><h3>About</h3><p>yt-dlp ${esc(yt.yt_dlp || "?")}, updated on every start and daily. Up to ${esc(yt.parallel || 2)} video downloads at once, saved to <code>${esc(yt.videos || "")}</code>.</p></section>
+    </div></section>`;
 
   $("#seerrForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -500,6 +551,7 @@ async function adminPanels(t) {
   drawVpn(t);
   drawSecurity();
   drawTvPanel();
+  drawSetBar();
   $("#keepForm").addEventListener("submit", (e) => {
     e.preventDefault();
     put("/api/yt/retention", { days: +$("#keepDays").value, watched_only: $("#keepWatched").checked })

@@ -128,6 +128,7 @@ with sync_playwright() as pw:
     boss.click(f"{row} [data-hw-form] .primary")
     lg_row = lambda: core.one("SELECT mac, secret, (SELECT COUNT(*) FROM tv_access a WHERE a.set_id = tv_sets.id) AS n FROM tv_sets WHERE kind = 'webos'")  # noqa: E731
     checks["Edit gives a set a MAC in place: its pairing and who may use it stay"] = until(lambda: lg_row()["mac"] == "a0b1c2d3e4f5") and lg_row()["secret"] == lg.KEY and lg_row()["n"] == 1
+    boss.wait_for_function("!document.querySelector('#hwPanel [data-hw-form]:not([hidden])')", timeout=30000)  # Save draws the panel again: shoot the new one
     boss.locator("#hwPanel").screenshot(path=str(OUT / "settings-tv-sets.png"))
 
     # a paired TV, for its remote (the pairing itself is ui_tv.py's)

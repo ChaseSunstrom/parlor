@@ -166,6 +166,29 @@ def main():
                             p.emulate_media(reduced_motion="no-preference")
                         p.mouse.move(0, 0)
                         p.wait_for_timeout(300)
+                    if name == "settings":  # every panel in a named section, in a set order, and the bar jumps to each and stays in view
+                        try:
+                            p.wait_for_selector("#setTvs .panel", timeout=15000)  # the admin sections fill in after the page
+                        except Exception:
+                            bad.append(f"{label} settings: the admin sections never filled in")
+                        got = p.evaluate("""() => ({ loose: [...document.querySelectorAll('main .panel')].filter((e) => !e.closest('.setgroup')).map((e) => e.id || e.querySelector('h3')?.textContent),
+                          groups: [...document.querySelectorAll('main .setgroup')].map((g) => g.querySelector('h2')?.textContent.trim()),
+                          bar: [...document.querySelectorAll('#setSecs button')].map((b) => b.textContent.trim()) })""")
+                        want = ["Playing", "Your account", "Apps and keys", "This device", "People", "Connections", "Music and videos", "TVs", "Server"]
+                        if got["loose"] or got["groups"] != want or got["bar"] != want:
+                            bad.append(f"{label} settings: sections {got}")
+                        else:
+                            p.wait_for_load_state("networkidle")
+                            p.click("#setSecs button >> text=TVs")
+                            p.wait_for_timeout(1500)
+                            at = p.evaluate("""() => { const bar = document.querySelector('#setSecs').getBoundingClientRect(), g = document.querySelector('#setTvs').getBoundingClientRect();
+                              return { bar: bar.top >= 0 && bar.bottom <= innerHeight, top: Math.round(g.top - bar.bottom), on: document.querySelector('#setSecs [aria-current]')?.textContent.trim(),
+                                       end: Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 2 }; }""")
+                            if not (at["bar"] and (-4 <= at["top"] <= 90 or at["end"] and at["top"] > 0) and at["on"] == "TVs"):  # at the page's end it goes as far as it can
+                                bad.append(f"{label} settings: the bar's TVs didn't bring TVs up under it: {at}")
+                            p.screenshot(path=str(OUT / f"settings-tvs-{label}.png"))
+                            p.evaluate("scrollTo(0, 0)")
+                            p.wait_for_timeout(300)
                     if name == "home":  # the rows stay put whatever the hero shows: its tallest form and its shortest
                         tall = """tvhHero({ title: 'Continue watching', accent: 'var(--amber)' }, { title: 'Spider-Man: Far From Home, the Extended Fan Cut', kind: 'Film',
                           meta: ['2019', '2h 9m', 'PG-13', 'Action · Adventure · Science Fiction'], over: 'Peter Parker and his friends go on a summer trip to Europe. '.repeat(6),

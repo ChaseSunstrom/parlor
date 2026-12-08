@@ -155,7 +155,7 @@ function deviceHtml() {
   } else if (apple) text = "On iPhone and iPad: the Share button, then Add to Home Screen.";
   else text = "Your browser's menu has Install Parlor (or Add to home screen) when it can install it.";
   const saved = offWorks ? `<p><a href="#/offline">Saved for offline</a>: the music and videos this device keeps, and the space they take.</p>` : "";
-  return `<h3>This device</h3><p id="deviceText">${text}</p>${appServerHtml()}${action}<div id="appDl"></div>${saved}`;
+  return `<h3>The app on this device</h3><p id="deviceText">${text}</p>${appServerHtml()}${action}<div id="appDl"></div>${saved}`;
 }
 
 /** Parlor's own Android app: a download anywhere but the app and the desktop app, and in the Android app an offer when the server's build is newer */
