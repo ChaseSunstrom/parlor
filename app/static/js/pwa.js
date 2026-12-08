@@ -141,7 +141,7 @@ document.addEventListener("click", async (e) => {
 function deviceHtml() {
   const installed = APPED || matchMedia("(display-mode: standalone)").matches || navigator.standalone;
   const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  let text, action = "";
+  let text, action = "", web = false; // web: the text is about installing the website (an Android phone's app download replaces it)
   if (NATIVE) text = "This is Parlor's Android app.";
   else if (DESKTOP) text = "This is Parlor's desktop app. Films and episodes open in mpv when this computer has it, and play in this window when it doesn't.";
   else if (installed) text = "Parlor is installed here, and opens as an app of its own.";
@@ -151,11 +151,12 @@ function deviceHtml() {
       and open Parlor at its https address. The Android app works without either.`;
   } else if (installPrompt) {
     text = "Install Parlor to open it like any other app, from the home screen or the dock, with the system's media controls.";
+    web = true;
     action = `<div class="actions"><button class="primary small" id="installApp">${ICON.dl}Install Parlor</button></div>`;
   } else if (apple) text = "On iPhone and iPad: the Share button, then Add to Home Screen.";
-  else text = "Your browser's menu has Install Parlor (or Add to home screen) when it can install it.";
+  else [text, web] = ["Your browser's menu has Install Parlor (or Add to home screen) when it can install it.", true];
   const saved = offWorks ? `<p><a href="#/offline">Saved for offline</a>: the music and videos this device keeps, and the space they take.</p>` : "";
-  return `<h3>The app on this device</h3><p id="deviceText">${text}</p>${appServerHtml()}${action}<div id="appDl"></div>${saved}`;
+  return `<h3>The app on this device</h3><p id="deviceText"${web ? " data-web" : ""}>${text}</p>${appServerHtml()}${action}<div id="appDl"></div>${saved}`;
 }
 
 /** Parlor's own Android app: a download anywhere but the app and the desktop app, and in the Android app an offer when the server's build is newer */
@@ -165,6 +166,19 @@ async function drawAppDownload() {
   const box = $("#appDl");
   if (!now || !box) return;
   const what = `${esc(now.version)}, ${bytes(now.size)}`;
+  if (!NATIVE && /Android/i.test(navigator.userAgent)) { // on an Android phone the app Android installs leads; the browser's install of the website comes second
+    box.innerHTML = `<p>Get Parlor's Android app (${what}): it stays signed in. Open the file once it's downloaded to install it; Android asks once to let your browser install apps.</p>
+      <div class="actions"><a class="primary small" href="${esc(now.url)}" download="parlor.apk" type="application/vnd.android.package-archive">${ICON.dl}Download the Android app</a></div>`;
+    const web = $("#installApp");
+    if (web) {
+      web.className = "ghost";
+      web.lastChild.textContent = "Install the web version instead";
+      box.after(web.closest(".actions"));
+    }
+    const said = $("#deviceText[data-web]");
+    if (said) said.hidden = true;
+    return;
+  }
   if (!NATIVE) {
     box.innerHTML = `<p>Parlor's Android app (${what}): <a href="${esc(now.url)}" download="parlor.apk">Download</a>, then open the file to install it. Android asks once to let your browser install apps.</p>`;
     return;
