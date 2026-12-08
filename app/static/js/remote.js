@@ -295,6 +295,8 @@ async function showRemote(t, id, everyone) {
     send({ cmd: "type", text: $("#rText").value, key: "enter" }).then((ok) => { if (ok) { $("#rText").value = ""; $("#rFound").hidden = true; toast("Typed on the TV"); } });
   });
   $("#rFound").addEventListener("click", (e) => {
+    const show = e.target.closest("[data-show], [data-season]");
+    if (show) return remoteShow(show.dataset.show || show.dataset.of, show.dataset.season);
     const b = e.target.closest("[data-found]");
     if (!b) return;
     const [kind, item] = b.dataset.found.split(":");
@@ -314,10 +316,25 @@ async function remoteFind(t, q) {
   if (t !== ticket || !box || byId("rText").value.trim() !== q) return; // typed on since
   const items = found?.items || found || [];
   box.hidden = !q || !libraryOpen();
-  box.innerHTML = items.length ? items.map((x) => `<li><button type="button" data-found="${x.type === "Series" ? "item" : "jf"}:${esc(x.id)}">${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : "<i></i>"}
+  box.innerHTML = items.length ? items.map((x) => `<li><button type="button" ${x.type === "Series" ? `data-show="${esc(x.id)}"` : `data-found="jf:${esc(x.id)}"`}>${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : "<i></i>"}
       <span><b>${esc(x.type === "Episode" ? x.series || x.name : x.name)}</b><small class="dim">${esc([TVH_KIND[x.type], x.type === "Episode" ? [epCode(x), x.name].filter(Boolean).join(" · ") : x.year].filter(Boolean).join(" · "))}</small></span>
       ${x.type === "Series" ? chev(0) : ICON.play}</button></li>`).join("")
     : `<li class="dim">Nothing in the library for “${esc(q)}”. Send searches everything, on the TV.</li>`;
+}
+
+/** a show found by the quick search: its seasons and their episodes on the phone, on the season of its next episode;
+    the episode picked plays on the TV, and Open on the TV opens the show's page there */
+async function remoteShow(id, season) {
+  const show = await api(`/api/jf/item/${encodeURIComponent(id)}`).catch(() => null);
+  const seasons = show?.seasons || [], s = seasons.find((x) => x.id === (season || show?.next_up?.season_id)) || seasons[0];
+  const eps = s ? (await api(`/api/jf/item/${encodeURIComponent(s.id)}`).catch(() => null))?.episodes || [] : [];
+  const box = byId("rFound");
+  if (!box || !show) return show || toast("Couldn't open that show");
+  box.innerHTML = `<li class="rshow"><b>${esc(show.name)}</b>${s ? `<div class="chips">${seasons.map((x) =>
+      `<button type="button" data-season="${esc(x.id)}" data-of="${esc(id)}" aria-pressed="${x === s}">${esc(x.name)}</button>`).join("")}</div>` : ""}</li>
+    ${eps.map((e) => `<li><button type="button" data-found="jf:${esc(e.id)}">${e.image ? `<img src="${esc(e.image)}" alt="" loading="lazy">` : "<i></i>"}
+      <span><b>${esc(e.name)}</b><small class="dim">${esc([epCode(e), e.played ? "Watched" : ""].filter(Boolean).join(" · "))}</small></span>${ICON.play}</button></li>`).join("")}
+    <li><button type="button" data-found="item:${esc(id)}"><i></i><span><b>Open on the TV</b><small class="dim">The show's own page, to choose there</small></span>${chev(0)}</button></li>`;
 }
 
 /** Who's watching, from a phone: the people a TV can act as. Someone with a PIN is asked for it (not for their own, on

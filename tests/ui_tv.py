@@ -564,6 +564,21 @@ with sync_playwright() as pw:
         screen.wait_for_function("document.querySelector('#tvq')?.textContent === 'Gal'", timeout=10000)
         checks["the remote's box finds a title and plays it on the TV, and types into the TV's own search"] = stayed and phone.evaluate("byId('rFound').hidden")
         phone.fill("#rText", "")
+        # a show found opens a picker of its seasons and episodes on the phone; the episode picked plays on the TV
+        phone.click("[data-r='key:home']")
+        phone.wait_for_function("remote.tv.state.page === '#/' && !remote.tv.state.input", timeout=10000)
+        phone.fill("#rText", "Harbour")
+        phone.wait_for_selector(f"#rFound [data-show='{jfs.SERIES}']", timeout=10000)
+        phone.click(f"#rFound [data-show='{jfs.SERIES}']")
+        phone.wait_for_selector(f"#rFound [data-found='jf:{jfs.EP2}']", timeout=10000)
+        picker = phone.evaluate("""[[...document.querySelectorAll('#rFound [data-season]')].map((b) => [b.textContent.trim(), b.getAttribute('aria-pressed')]),
+          [...document.querySelectorAll("#rFound [data-found^='jf:']")].map((b) => b.querySelector('b').textContent), !!document.querySelector("#rFound [data-found^='item:']")]""")
+        print("picker:", picker)
+        phone.screenshot(path=str(OUT / "remote-episodes.png"))
+        phone.click(f"#rFound [data-found='jf:{jfs.EP2}']")
+        screen.wait_for_function(f"location.hash.startsWith('#/jf/play/{jfs.EP2}')", timeout=10000)
+        checks["a show found on the remote opens its seasons and episodes there, and the one picked plays on the TV"] = picker == [[["Season 1", "true"]], ["Low Tide", "Fog Bell"], True]
+        screen.evaluate("go('#/')")
         # the TV drops off: the remote says so, and it comes back by itself
         # Parlor restarts behind a proxy: the TV's stream and its pairing check both get the proxy's 502, which ends an
         # EventSource for good. The TV has to open it again by itself once Parlor answers.
@@ -711,6 +726,6 @@ for k, v in checks.items():
 print("page errors:", errors or "none")
 shots = sorted(x.name for x in OUT.glob("*.png"))
 print("screenshots:", ", ".join(shots))
-ok = len(checks) == (44 if REMOTE else 17) and all(checks.values()) and not errors
+ok = len(checks) == (45 if REMOTE else 17) and all(checks.values()) and not errors
 print("RESULT:", "ok" if ok else f"FAIL: {[k for k, v in checks.items() if not v] or ''} {errors or ''} {len(checks)} checks")  # the last line says why: it is what a runner keeps
 sys.exit(0 if ok else 1)

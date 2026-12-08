@@ -1251,6 +1251,10 @@ body.tvdimmed .tvdim { opacity: .55; transition-duration: 3s; }
 .rfound { list-style: none; margin: -6px 0 0; padding: 6px; display: grid; gap: 2px; border-radius: 14px; background: var(--raise); border: 1px solid var(--line); }
 .rfound[hidden] { display: none; }
 .rfound li.dim { padding: 10px; }
+.rfound .rshow { padding: 8px 8px 4px; }
+.rfound .rshow .chips { padding: 8px 0 0; }
+.rfound .rshow .chips button { display: inline-flex; width: auto; padding: 0 14px; border: 1px solid var(--line); background: var(--raise); }
+.rfound .rshow .chips [aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .rfound button { display: grid; grid-template-columns: 40px minmax(0, 1fr) 24px; gap: 12px; align-items: center; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; }
 .rfound button:hover, .rfound button:focus-visible { background: var(--sunk); }
 .rfound img, .rfound i { width: 40px; height: 56px; border-radius: 6px; object-fit: cover; background: var(--sunk); }
