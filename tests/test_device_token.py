@@ -20,6 +20,7 @@ class DeviceToken(unittest.TestCase):
         core.db().execute("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE name LIKE 'tok-%')")
         self.app = signed_in("tok-owner")
         self.token = self.enroll(self.app)
+        self.addCleanup(auth._failures.clear)  # the wrong tokens sent here would throttle the next module's sign-ins
 
     def enroll(self, c):
         r = c.post("/api/auth/device", headers=H)
