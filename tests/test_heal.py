@@ -59,6 +59,20 @@ class Wiring(unittest.TestCase):
                 music.restart_wanted.clear()
 
 
+class NeverInstalls(unittest.TestCase):
+    def test_the_tests_never_install_yt_dlp_or_restart(self):
+        """a test that turns healing on and reaches the real update would pip-install into the dev venv and end the run
+        (exit 3): the test env stubs both"""
+        with mock.patch.object(music.subprocess, "run", side_effect=AssertionError("a test ran pip")) as run:
+            self.assertFalse(music.update_ytdlp())
+            self.assertFalse(music.update_ytdlp(pre=True))
+        run.assert_not_called()
+        with mock.patch.object(music.os, "_exit", side_effect=AssertionError("a test ended the process")) as end:
+            with self.assertRaises(RuntimeError):
+                music.restart()
+        end.assert_not_called()
+
+
 class Heal(unittest.TestCase):
     def setUp(self):
         self.healed = []
