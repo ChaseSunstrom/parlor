@@ -32,6 +32,9 @@ class Resp:
             raise ValueError("no json")
         return self._body
 
+    def close(self):  # a requests.Response that's let go (jf.need, on an answer that isn't 2xx)
+        pass
+
 
 class FakeStack:
     """Sonarr, Radarr, Lidarr, Prowlarr, qBittorrent, Jellyfin, Seerr, Bazarr and Cleanuparr, enough to set up."""

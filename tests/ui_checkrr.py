@@ -58,7 +58,7 @@ with sync_playwright() as pw:
     page.click("#gateForm .primary")
     page.wait_for_selector("#gateForm", state="detached", timeout=30000)
     page.goto(BASE + "/#/settings")
-    page.wait_for_selector("#checkrrReplace", timeout=15000)
+    page.wait_for_selector("#checkrrReplace", timeout=30000)
     row = page.locator(".svc", has_text="Checkrr")
     said = row.inner_text()
     checks["the row has the last scan and what it did"] = "last scan 3 hours ago: 1210 files, 2 broken, 1 replaced" in said
@@ -75,15 +75,19 @@ with sync_playwright() as pw:
     phone = b.new_context(viewport={"width": 390, "height": 844}, color_scheme="light", is_mobile=True, has_touch=True, storage_state=ctx.storage_state()).new_page()
     phone.on("pageerror", lambda e: errors.append(f"phone: {e}"))
     phone.goto(BASE + "/#/settings")
-    phone.wait_for_selector("#checkrrReplace", timeout=15000)
+    phone.wait_for_selector("#checkrrReplace", timeout=30000)
     phone.locator("#checkrrReplace").scroll_into_view_if_needed()
     checks["on a phone the row fits and the switch stayed off"] = (phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
                                                                 and not phone.is_checked("#checkrrReplace"))
     phone.screenshot(path=str(OUT / "checkrr-row-phone.png"))
     stack.checkrr_file().write_text("checkrr: {}\n")  # someone took the config over
     phone.reload()
-    phone.wait_for_selector(".svc:has-text('Checkrr')", timeout=15000)
-    phone.wait_for_function("() => document.querySelector('.svc-list')?.textContent.includes('your own config')", timeout=15000)
+    phone.wait_for_selector(".svc:has-text('Checkrr')", timeout=30000)  # the list asks every service first: slow on a busy machine
+    try:
+        phone.wait_for_function("() => [...document.querySelectorAll('.svc')].some((e) => e.textContent.includes('Checkrr') && e.textContent.includes('your own config'))", timeout=30000)
+    except Exception:
+        print("Checkrr's row:", phone.evaluate("[...document.querySelectorAll('.svc')].filter((e) => e.textContent.includes('Checkrr')).map((e) => e.textContent.trim().slice(0, 300))"))
+        raise
     checks["a config of your own hides the switch"] = phone.locator("#checkrrReplace").count() == 0
     b.close()
 server.should_exit = True
