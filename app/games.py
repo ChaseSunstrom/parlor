@@ -597,35 +597,37 @@ async def stream_ws(path: str, ws: WebSocket):
     except (OSError, websockets.WebSocketException):
         await ws.close(code=1011)
         return
-    await ws.accept(subprotocol=upstream.subprotocol)
+    try:  # the bridge's side closes on every path, a browser gone mid-handshake included
+        await ws.accept(subprotocol=upstream.subprotocol)
 
-    async def down():
-        async for msg in upstream:
-            await (ws.send_bytes(msg) if isinstance(msg, bytes) else ws.send_text(msg))
+        async def down():
+            async for msg in upstream:
+                await (ws.send_bytes(msg) if isinstance(msg, bytes) else ws.send_text(msg))
 
-    async def up():
-        while (msg := await ws.receive())["type"] != "websocket.disconnect":
-            await upstream.send(msg["bytes"] if msg.get("bytes") is not None else msg["text"])
+        async def up():
+            while (msg := await ws.receive())["type"] != "websocket.disconnect":
+                await upstream.send(msg["bytes"] if msg.get("bytes") is not None else msg["text"])
 
-    async def still():  # a stream runs for hours: signing out, or losing Games, ends it
-        while True:
-            await anyio.sleep(30)
-            try:
-                await _person(ws.cookies, path)
-            except HTTPException:
-                return
+        async def still():  # a stream runs for hours: signing out, or losing Games, ends it
+            while True:
+                await anyio.sleep(30)
+                try:
+                    await _person(ws.cookies, path)
+                except HTTPException:
+                    return
 
-    async with anyio.create_task_group() as tg:
-        async def pump(f):
-            try:
-                await f()
-            except Exception:  # either side gone: close both
-                pass
-            tg.cancel_scope.cancel()
-        tg.start_soon(pump, down)
-        tg.start_soon(pump, up)
-        tg.start_soon(pump, still)
-    await upstream.close()
+        async with anyio.create_task_group() as tg:
+            async def pump(f):
+                try:
+                    await f()
+                except Exception:  # either side gone: close both
+                    pass
+                tg.cancel_scope.cancel()
+            tg.start_soon(pump, down)
+            tg.start_soon(pump, up)
+            tg.start_soon(pump, still)
+    finally:
+        await upstream.close()
     try:
         await ws.close()
     except RuntimeError:  # already closed

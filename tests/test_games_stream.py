@@ -17,6 +17,7 @@ from starlette.websockets import WebSocketDisconnect
 from yeerr_test_env import client, signed_in
 
 bridge = FastAPI()
+ended = []  # the bridge's websockets that have closed
 
 
 @bridge.api_route("/games/stream/{path:path}", methods=["GET", "POST", "DELETE"])
@@ -34,6 +35,8 @@ async def echo_ws(path: str, ws: WebSocket):
             await ws.send_text("echo:" + await ws.receive_text())
     except WebSocketDisconnect:
         pass
+    finally:
+        ended.append(path)
 
 
 with socket.socket() as s:
@@ -105,6 +108,25 @@ class Stream(unittest.TestCase):
             with self.assertRaises(WebSocketDisconnect):
                 with who.websocket_connect("/games/stream/api/host/stream", headers=headers) as ws:
                     ws.receive_text()
+
+    def test_a_browser_gone_mid_handshake_leaves_nothing_open_at_the_bridge(self):
+        self.admin.get("/games/stream/")
+        ended.clear()
+
+        real = WebSocket.accept
+
+        async def gone(ws, *a, **k):  # Parlor's accept fails; the bridge's (it is told who's asking) works
+            if not any(name == b"x-parlor-user" for name, _ in ws.scope["headers"]):
+                raise RuntimeError("the browser left mid-handshake")
+            return await real(ws, *a, **k)
+        with mock.patch.object(WebSocket, "accept", gone):
+            with self.assertRaises(Exception):
+                with self.member.websocket_connect("/games/stream/api/host/left", headers=SAME) as ws:
+                    ws.receive_text()
+        end = time.time() + 5
+        while "api/host/left" not in ended and time.time() < end:
+            time.sleep(0.05)
+        self.assertIn("api/host/left", ended, "the bridge's side was closed, not left to garbage collection")
 
 
 if __name__ == "__main__":
