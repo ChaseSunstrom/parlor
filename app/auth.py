@@ -1,6 +1,7 @@
 """Accounts: first-run admin setup, sign in (local or Jellyfin), users and settings."""
 
 import json
+import logging
 import re
 import secrets
 import time
@@ -12,11 +13,12 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
-from core import (COOKIE, OLD_COOKIE, session_cookie, _digest, admin, check_password, db, drop_session, hash_password, me, new_session, one, rows, unpick,
+from core import (COOKIE, OLD_COOKIE, session_cookie, _digest, admin, check_password, db, drop_session, SESSION_DAYS, hash_password, me, new_session, one, rows, unpick,
                   set_cookie, set_setting, setting, valid_name, valid_password)
 import stack
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger("parlor.auth")
 
 # a few wrong passwords per name or address, then a pause: slows down guessing
 _failures: dict = defaultdict(list)
@@ -179,6 +181,18 @@ def logout_everywhere(response: Response, user=Depends(me)):
 
 
 DEVICE_DAYS = 365  # an app's device token that goes unused this long is done
+
+
+def purge():
+    """At start: the sessions nobody came back to (a cookie past its days; a device token unused past DEVICE_DAYS), which
+    are otherwise only removed when they are tried again. A paired TV's session is left to its next visit (its owner still
+    sees it under TVs until then)."""
+    now = time.time()
+    gone = db().execute("""DELETE FROM sessions WHERE seen < ? AND (device IS NULL OR seen < ?)
+                           AND NOT EXISTS (SELECT 1 FROM tvs WHERE tvs.session = sessions.token)""",
+                        (now - SESSION_DAYS * 86400, now - DEVICE_DAYS * 86400)).rowcount
+    if gone:
+        log.info("removed %d sessions nobody came back to", gone)
 
 
 @router.post("/auth/device")

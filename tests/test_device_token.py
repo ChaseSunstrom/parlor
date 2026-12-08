@@ -77,6 +77,37 @@ class DeviceToken(unittest.TestCase):
         self.assertEqual(self.app.post("/api/auth/logout", headers=H).status_code, 200)
         self.assertEqual(self.exchange(self.token).status_code, 401)
 
+    def test_signing_out_with_an_expired_cookie_still_revokes_it(self):
+        self.age(40)  # the cookie has run out, the device token hasn't
+        self.assertEqual(self.app.post("/api/auth/logout", headers=H).status_code, 200)
+        self.assertEqual(self.exchange(self.token).status_code, 401, "signed out: the token goes with the row")
+
+    def test_start_up_clears_the_sessions_that_have_run_out(self):
+        plain = signed_in("tok-plain")
+        who = "(SELECT id FROM users WHERE name = 'tok-plain')"
+        core.db().execute(f"UPDATE sessions SET seen = seen - ? WHERE user_id = {who}", (40 * DAY,))
+        auth.purge()
+        self.assertIsNone(core.one(f"SELECT 1 AS x FROM sessions WHERE user_id = {who}"), "a cookie past its 30 days")
+        self.age(40)  # a phone put away for a month: its cookie has run out, its device token hasn't
+        auth.purge()
+        self.assertEqual(self.exchange(self.token).status_code, 200, "a device token unused for less than a year stays")
+        self.age(400)
+        auth.purge()
+        self.assertIsNone(core.one("SELECT 1 AS x FROM sessions WHERE device IS NOT NULL AND user_id = (SELECT id FROM users WHERE name = 'tok-owner')"),
+                          "a device token unused for a year")
+        self.assertEqual(plain.get("/api/me").status_code, 401)
+
+    def test_start_up_leaves_a_paired_tv_to_its_next_visit(self):
+        user = core.one("SELECT id FROM users WHERE name = 'tok-owner'")
+        token = core.new_session(user["id"], "tv")
+        core.db().execute("INSERT INTO tvs(user_id, name, session, created) VALUES (?, 'Attic', ?, ?)", (user["id"], core._digest(token), time.time()))
+        core.db().execute("UPDATE sessions SET seen = seen - ? WHERE token = ?", (40 * DAY, core._digest(token)))
+        try:
+            auth.purge()
+            self.assertIsNotNone(core.one("SELECT 1 AS x FROM tvs WHERE name = 'Attic'"), "its owner still sees it under TVs")
+        finally:
+            core.db().execute("DELETE FROM sessions WHERE token = ?", (core._digest(token),))
+
     def test_signing_out_everywhere_revokes_it(self):
         self.assertEqual(self.app.post("/api/auth/logout-everywhere", headers=H).status_code, 200)
         self.assertEqual(self.exchange(self.token).status_code, 401)

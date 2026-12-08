@@ -152,7 +152,8 @@ def _close_idle_only():
 _close_idle_only()
 app = FastAPI(title="Parlor", description=api.__doc__, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json",
               swagger_ui_oauth2_redirect_url=None)  # the docs need a sign-in like the rest of /api
-PUBLIC = {"/api/health", "/api/auth/state", "/api/auth/login", "/api/auth/setup", "/api/auth/signup", "/api/auth/device/signin",
+# /api/auth/logout too: it only drops the cookie it is sent, and an expired one must still take its device token with it
+PUBLIC = {"/api/health", "/api/auth/state", "/api/auth/login", "/api/auth/logout", "/api/auth/setup", "/api/auth/signup", "/api/auth/device/signin",
           "/api/tv/code", "/api/tv/claim", "/api/tv/me"} | security.PUBLIC  # a TV pairs before it has a session
 # what a TV's session never does, whoever it acts as: it sits in the living room, and its owner or the person picked on it
 # manages their account from their own phone (passwords, PINs, keys, other devices, pairing more screens)
@@ -262,6 +263,7 @@ def start():
         security.on_unlock = lambda: threading.Thread(target=start, daemon=True, name="start").start()
         return
     core.db()  # creates the tables (and encrypts an old plain database once)
+    auth.purge()  # sessions nobody came back to
     vault.lock_down(core.DATA)
     private.sweep()  # what a crash mid-change left behind
     core.start_backups()  # a copy of the database each night, the last 7 kept
