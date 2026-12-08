@@ -112,7 +112,14 @@ async function api(path, options = {}, retried = false) {
     throw Object.assign(err, { offline: true });
   }
   serverBack();
-  const body = await res.json().catch(() => ({}));
+  const unread = {};
+  let body = await res.json().catch(() => unread);
+  if (body === unread) {
+    // an ok answer that says it's JSON and can't be read was cut short (a dropped connection, a page leaving mid-read):
+    // an error, never {} that a caller takes for data (a TV's shelf once got {} for a list)
+    if (res.ok && /json/.test(res.headers.get("content-type") || "")) throw new Error("Parlor's answer was cut short: try again");
+    body = {};
+  }
   if (res.status === 423) {
     showUnlock();
     throw new Error("Parlor is locked");
