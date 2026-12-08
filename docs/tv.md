@@ -80,6 +80,8 @@ With more than one TV, a list beside the name switches between them. With more t
 
 While a TV plays, Parlor's other pages show a small **On TV** bar: what plays, a button to pause it, and a press on it opens the remote.
 
+**On the phone's lock screen (the Android app).** While a TV plays a film, an episode or a song, the app's media notification and the phone's lock screen show it: its title, its picture, which TV, and a line of where it is, with play, pause, back 10 s, forward 30 s and a drag along the line, each sent to the TV. It follows the TV with the screen off, from any page of the app, and goes when the TV stops. A film in a TV set's own player (below) shows the same way. Music the phone plays itself keeps the lock screen; the TV takes it back once that music is closed. A phone's browser can't do this: a web page only gets lock-screen controls while it plays sound itself, and a silent track would stop the phone's own music. `tests/ui_lockscreen.py` checks it.
+
 - **Two phones** can drive the same TV; both see what it does.
 - **A computer's** arrow keys, Enter and Space work it too.
 - **Volume**: the remote's volume is Parlor's on the TV. The TV set's own power, input and volume are under it, once an admin has added the set (below).

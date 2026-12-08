@@ -100,7 +100,7 @@ const avatar = (name) => `<span class="avatar" style="--h:${[...String(name)].re
 const TV_PLACES = [["#/tvsearch", "Search"], ["#/search", "Search"], ["#/jf", "Library"], ["#/watch", "Watch"], ["#/yt", "Watch"], ["#/live", "Live"], ["#/music", "Music"], ["#/library", "Music"],
   ["#/request", "Request"], ["#/games", "Games"], ["#/who", "Who's watching"], ["#/settings", "Settings"]];
 const tvPlace = (hash = "") => TV_PLACES.find(([h]) => hash.startsWith(h))?.[1] || "Home"; // where a TV is, in a word
-const tvOwn = (url) => (/^\/(?!\/)/.test(url || "") ? url : ""); // a picture a TV names: only from Parlor itself
+const tvOwn = (url) => (/^\/(?![/\\])/.test(url || "") ? url : ""); // a picture a TV names: only from Parlor itself (not //host, nor /\host, which a browser reads alike)
 /** send only the newest value while an earlier one is still on its way (a slider being dragged, a box being typed in) */
 const latest = (send) => {
   let busy = false, next = null;
@@ -221,6 +221,7 @@ async function showRemote(t, id, everyone) {
     $("#remote").classList.toggle("held", !!h && !mine && !outranks);
     $("#rHere").hidden = !here;
     if (here) $("#rHere").href = `${here[0]}/${Math.max(0, Math.floor(r.now()) - 3)}`;
+    tvLock(`tv${id}`, tvNow(x), tvActs(id, all));
     tick();
   });
   /** who the TV is acting as, when its household has more than one person */
@@ -391,19 +392,27 @@ function drawHw(tvId, sets) {
       <p class="dim rnone" id="hwIdle" hidden>To play something on it, open a film or an episode in the <a href="#/jf">Library</a>, or a video in <a href="#/yt">Watch</a>, and press <b>On TV</b>. The buttons to pause and skip show here.</p>` : ""}
     ${row(["power", "input", "voldown", "mute", "volup"])}${row(["hdmi1", "hdmi2", "hdmi3", "hdmi4"])}${row(["parlor"])}`;
   byId("rHwSet")?.addEventListener("change", (e) => { setPref(`hw${tvId}`, +e.target.value); drawHw(tvId, sets); });
+  hwShown = set.plays ? set.id : 0;
+  if (hwShown) hwNow(hwShown);
   clearInterval(hwTimer);
-  if (set.plays) { hwNow(set.id); hwTimer = setInterval(() => hwNow(set.id), 3000); }
+  hwTimer = setInterval(hwTick, 3000);
 }
 
-/** what Parlor is playing in a TV set's own player (cast.py), asked every few seconds while its box is on the page */
-let hwTimer = 0, hwLength = 0;
+/** what Parlor is playing in a TV set's own player (cast.py), asked every few seconds: the set on the remote's page, and
+    the set on the lock screen (on other pages and with the screen off too, every 12 s then) */
+let hwTimer = 0, hwLength = 0, hwShown = 0, hwTicks = 0;
+function hwTick() {
+  const held = Number(/^hw(\d+)$/.exec(tvLockKey)?.[1] || 0), page = byId("hwNow") && !document.hidden ? hwShown : 0;
+  if (!byId("hwNow") && !held) return clearInterval(hwTimer);
+  if (page) hwNow(page);
+  if (held && held !== page && (!document.hidden || ++hwTicks % 4 === 0)) hwNow(held);
+}
 async function hwNow(sid) {
-  const box = byId("hwNow");
-  if (!box) return clearInterval(hwTimer);
-  if (document.hidden || +box.closest("[data-set]").dataset.set !== sid) return;  // a late answer for the set shown before
   const r = await api(`/api/tv/hw/${sid}/playing`).catch(() => null), p = r?.playing;
+  if (r) tvLock(`hw${sid}`, p && { title: p.title, by: "", playing: p.state !== "paused", at: p.at || 0, length: p.length || 0 }, hwActs(sid));
+  const box = byId("hwNow");
+  if (!box || +box.closest("[data-set]").dataset.set !== sid) return; // another set's page, or none
   if (r?.said) toast(r.said);
-  if (!box.isConnected) return;
   const shown = !box.hidden;
   box.hidden = !p;
   byId("hwIdle").hidden = !!p || !r;
@@ -509,6 +518,46 @@ function tvSend(id, body, all = "", quiet = false) {
   });
 }
 
+/* ---------- the phone's lock screen: what a TV plays, with play, pause, the jumps and the seek line ---------- */
+
+/** In the Android app, its media notification and lock screen (player.js's session: the app's own, which needs no sound
+    from the phone; a browser shows one only while it plays sound itself, and a silent track would stop the phone's own
+    music). One TV holds it until what it plays stops; music this phone has loaded keeps it. `key` names the TV, `now`
+    says what it plays (null: nothing), `acts` are the session's actions for it. */
+let tvLockKey = "", tvLockShown = "";
+function tvLock(key, now, acts) {
+  if (!NATIVE || dock.playing) return void (tvLockKey = tvLockShown = ""); // the music's own song and buttons are on it
+  if (tvLockKey && tvLockKey !== key) return;
+  if (!now) {
+    if (tvLockKey) { tvLockKey = tvLockShown = ""; session.state(null); }
+    return;
+  }
+  if (!tvLockKey) {
+    tvLockKey = key;
+    for (const a of ["play", "pause", "seekbackward", "seekforward", "seekto", "nexttrack", "previoustrack"]) session.action(a, acts[a] || null);
+  }
+  const shown = JSON.stringify([now.title, now.by, now.album, now.image]);
+  if (shown !== tvLockShown) { tvLockShown = shown; session.meta(now); } // the app fetches the picture each time it's told
+  session.state(now.playing);
+  session.position(now.length, Math.min(now.at, now.length), 1); // no length (live): no line, not the last film's
+}
+/** what a paired TV (one of tvKnown's) plays, for the lock screen */
+const tvNow = (x) => {
+  const s = x?.online && x.state;
+  return s?.title ? { title: s.title, by: s.by || "", album: x.name ? `On ${x.name}` : "", image: tvOwn(s.image), playing: !!s.playing, at: s.at || 0, length: s.length || 0 } : null;
+};
+const tvActs = (id, all = "") => {
+  const go = (body) => () => tvSend(id, body, all, true);
+  return { play: go({ cmd: "play" }), pause: go({ cmd: "pause" }), seekbackward: go({ cmd: "seek", by: -10 }), seekforward: go({ cmd: "seek", by: 30 }),
+    seekto: (d) => d?.seekTime != null && tvSend(id, { cmd: "seek", to: Math.round(d.seekTime) }, all, true) };
+};
+/** the same for a TV set playing in its own player (cast.py) */
+const hwActs = (sid) => {
+  const go = (body) => post(`/api/tv/hw/${sid}/playing`, body).catch(() => {});
+  return { play: () => go({ do: "play" }), pause: () => go({ do: "pause" }), seekbackward: () => go({ do: "seek", by: -10 }),
+    seekforward: () => go({ do: "seek", by: 30 }), seekto: (d) => d?.seekTime != null && go({ do: "seek", to: Math.round(d.seekTime) }) };
+};
+
 /** a button of the remote: it acts the moment it is touched (not when the finger lifts), dips so the thumb knows, and
     shakes when the press didn't get to the TV */
 function remotePress(b) {
@@ -545,7 +594,7 @@ document.addEventListener("keydown", (e) => { // a computer's keyboard works the
     current, and shows what plays with a way to pause it and a way to the remote */
 let tvBarFeed = null;
 function tvBar() {
-  const want = !tvMe && tvKnown.length && !document.hidden && !/^#\/tvs\/\d/.test(location.hash);
+  const want = !tvMe && tvKnown.length && (!document.hidden || tvLockKey) && !/^#\/tvs\/\d/.test(location.hash); // the lock screen's TV: kept up to date with the screen off
   if (!want) {
     tvBarFeed?.close();
     tvBarFeed = null;
@@ -561,9 +610,10 @@ function tvBar() {
     else if (!x) return;
     else if (m.type === "state") x.state = m.state;
     else if (m.type === "online" || m.type === "offline") x.online = m.type === "online";
-    else if (m.type === "gone") tvs = tvs.filter((y) => y !== x);
+    else if (m.type === "gone") { tvs = tvs.filter((y) => y !== x); tvLock(`tv${x.id}`, null); }
     else return;
     tvKnown = tvs;
+    for (const y of tvs) tvLock(`tv${y.id}`, tvNow(y), tvActs(y.id));
     const on = tvs.find((x) => x.online && x.state?.title);
     if (!byId("tvBar")) document.body.insertAdjacentHTML("beforeend", `<div class="tvbar" id="tvBar" hidden><a>${ICON.tv}<span><b></b><small></small></span></a><button class="icon-btn"></button></div>`);
     const bar = byId("tvBar");
