@@ -491,6 +491,78 @@ class Link(Case):
         self.assertEqual(client().get(first).status_code, 404, "now the first link ends")
         self.assertEqual(len([t for t, x in cast._links.items() if x["sid"] == sid]), 1)
 
+    def power(self, sid, off, woke=None):
+        """the remote's Power on the set: an LG that is off doesn't answer (its network side sleeps), so Parlor wakes it"""
+        core.db().execute("UPDATE tv_sets SET mac = 'a0b1c2d3e4f5' WHERE id = ?", (sid,))
+
+        def lg(s, key, ip, url=""):
+            if off:
+                raise tvhw.Off()
+        with mock.patch.dict(tvhw.DRIVERS, {"webos": lg}), mock.patch.object(tvhw, "_wake", lambda ip, mac: woke is not None and woke.append(mac)):
+            return self.admin.post(f"/api/tv/hw/{sid}/press", json={"key": "power"}, headers=H)
+
+    def carried(self, p, n, wait=3.0):
+        end = time.monotonic() + wait
+        while time.monotonic() < end and p.did().count("SetAVTransportURI") == n:
+            time.sleep(0.05)
+        return p.did().count("SetAVTransportURI") > n
+
+    def test_power_that_wakes_the_set_carries_on_with_its_film_from_where_it_got_to(self):
+        p, sid = self.player()
+        self.play(sid)
+        self.now(sid)  # the remote's poll: 10:00 in, playing
+        uri, n = p.uri, p.did().count("SetAVTransportURI")
+        p.state, p.at, p.uri = "NO_MEDIA_PRESENT", 0, ""  # switched off: the TV forgot the film
+        woke = []
+        with mock.patch.object(cast, "WAKE_EVERY", 0.05):
+            self.assertEqual(self.power(sid, off=True, woke=woke).status_code, 200)
+            self.assertTrue(self.carried(p, n), "the film is sent again once the TV answers")
+            end = time.monotonic() + 5
+            while time.monotonic() < end and (p.state, p.at) != ("PLAYING", 600):  # then played and taken to its place
+                time.sleep(0.05)
+        self.assertEqual(woke, ["a0b1c2d3e4f5"])
+        self.assertEqual((p.uri, p.state, p.at), (uri, "PLAYING", 600), "the same film, playing, from where it got to")
+        self.assertEqual(self.now(sid)["state"], "playing")
+        n = p.did().count("SetAVTransportURI")
+        p.state, p.uri = "NO_MEDIA_PRESENT", ""  # off again: two presses while it wakes send it once
+        with mock.patch.object(cast, "WAKE_EVERY", 0.05):
+            self.power(sid, off=True), self.power(sid, off=True)
+            self.assertTrue(self.carried(p, n))
+            time.sleep(0.5)
+        self.assertEqual(p.did().count("SetAVTransportURI"), n + 1, "a second Power while it wakes doesn't send it twice")
+
+    def test_a_film_that_had_got_to_its_end_is_not_carried_on(self):
+        p, sid = self.player()
+        self.play(sid)
+        token = next(iter(cast._links))
+        cast._links[token].update(seen=True, at=cast._links[token]["runtime"] - 2)  # the remote last saw its last seconds
+        n = p.did().count("SetAVTransportURI")
+        with mock.patch.object(cast, "WAKE_EVERY", 0.05):
+            self.assertEqual(self.power(sid, off=True).status_code, 200)
+            self.assertFalse(self.carried(p, n, wait=0.5))
+
+    def test_power_carries_on_nothing_when_it_switches_off_or_the_set_had_no_film(self):
+        p, sid = self.player()
+        with mock.patch.object(cast, "WAKE_EVERY", 0.05):
+            self.assertEqual(self.power(sid, off=True).status_code, 200)  # woken with no film: nothing to send
+            self.assertFalse(self.carried(p, 0, wait=0.5))
+            self.play(sid)
+            n = p.did().count("SetAVTransportURI")
+            self.assertEqual(self.power(sid, off=False).status_code, 200)  # it was on: Power switched it off
+            self.assertFalse(self.carried(p, n, wait=0.5), "switching off sends nothing")
+
+    def test_a_newer_film_sent_while_the_set_wakes_is_not_replaced(self):
+        p, sid = self.player()
+        self.play(sid)
+        n = p.did().count("SetAVTransportURI")
+        with mock.patch.object(cast, "WAKE_EVERY", 1.5):  # the TV takes its time to wake
+            self.assertEqual(self.power(sid, off=True).status_code, 200)
+            self.play(sid, start=0)  # someone sends a film meanwhile: it is the set's now
+            newest = p.uri
+            time.sleep(2.5)
+        self.assertEqual(p.uri, newest, "the carried-on film didn't take the set back")
+        self.assertEqual(p.did().count("SetAVTransportURI"), n + 1)
+
     def test_a_film_that_froze_is_sent_again_from_where_it_was(self):
         """On a real LG a film an hour in froze after Parlor restarted: it said playing but its time stood still. The
         remote's poll nudges it back from that spot by itself."""

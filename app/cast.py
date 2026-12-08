@@ -69,6 +69,7 @@ NO_PLAYER = ("The TV didn't answer as a network player. It must be on, and the s
              "(UDP port 1900 or TCP ports 1024-9999, then the port the TV names)")
 NOTHING = "Nothing from Parlor is playing on that TV"
 STATES = {"PLAYING": "playing", "PAUSED_PLAYBACK": "paused", "TRANSITIONING": "starting"}  # anything else: stopped
+WAKE_WAIT, WAKE_EVERY = 90, 5  # seconds a TV that Power woke has to bring its player up, and how often it's asked meanwhile
 STALL = 25  # seconds a film may say it's playing without its time moving before Parlor sends it again (the stream was cut)
 
 _links: dict = {}  # a link's name -> the film it stands for
@@ -671,6 +672,57 @@ def _send(ctl: str, link: dict, seek: float = 0):
         except Failed:
             if n == SEEK_TRIES - 1:
                 log.warning("TV set %s wouldn't seek to where the film was left: it plays from the start", link["sid"])
+
+
+def _carry_on(s: dict):
+    """Power woke this set: the film Parlor had on it is sent again from where the remote last saw it (an LG forgets
+    it in standby), once its player answers. A film that ended, a newer film sent meanwhile, or the set's removal
+    leaves the set alone; a second Power while it wakes doesn't start a second try."""
+    if s["kind"] not in tvhw.PLAYS:
+        return
+    _recall()
+    sid = s["id"]
+    with _lock:
+        link = _links.get(_on.get(sid, ""))
+        if not link or link["until"] < time.time() or not link.get("url") or "waking" in link:
+            return
+        at, length = link.get("at", 0), link.get("runtime") or 0
+        if link.get("seen") and length and at >= length - 5:  # it had got to its end
+            return
+        link["waking"] = time.monotonic()
+    mine = lambda: _links.get(_on.get(sid, "")) is link  # noqa: E731
+
+    def resend(ip):
+        if not mine():
+            return
+        link["seen"], link["sent"] = False, time.monotonic()  # it starts again: not taken for a film that ended
+        _send(_player(sid, ip), link, seek=at)
+
+    def go():
+        try:
+            wait()
+        finally:
+            link.pop("waking", None)  # done: a later Power may carry on again
+
+    def wait():
+        end = time.monotonic() + WAKE_WAIT
+        while time.monotonic() < end and mine():
+            time.sleep(WAKE_EVERY)
+            now = core.one("SELECT id, kind, name, host, mac, secret FROM tv_sets WHERE id = ?", sid)  # as it is now: edited or removed meanwhile
+            if not now:
+                return
+            try:
+                return tvhw._run(now, "", resend, tvhw.TIMEOUT)
+            except Exception as e:  # asleep still, or busy: ask again (the class only: its text can hold the link)
+                _found.pop(sid, None)  # its player may answer at another port once awake: looked for afresh next time
+                log.debug("TV set %s not up yet: %s", sid, type(e).__name__)
+        if mine():
+            log.warning("TV set %s: Power woke it, but its player didn't answer in %d s to carry on with the film", sid, WAKE_WAIT)
+
+    threading.Thread(target=go, daemon=True, name=f"carry-on-{sid}").start()
+
+
+tvhw.on_wake = _carry_on
 
 
 @router.post("/hw/{sid}/play")

@@ -407,6 +407,10 @@ def _wake(ip: str, mac: str):
         raise Failed() from None
 
 
+WOKE = "woke"  # _run's answer when Power found the set off and woke it
+on_wake = None  # cast.py's: a set Power woke carries on with the film Parlor had on it
+
+
 def _run(s, key, call, wait):
     """one press or test on a set: its address checked now, one at a time, and whatever goes wrong said in plain words
     (never the exception's own text: it can hold an address with a token in it)"""
@@ -420,7 +424,8 @@ def _run(s, key, call, wait):
         return call(ip)
     except Off:
         if key == "power" and s["mac"]:
-            return _wake(ip, s["mac"])
+            _wake(ip, s["mac"])
+            return WOKE
         log.warning("TV set %s (%s) didn't answer", s["id"], s["kind"])
         raise Failed() from None
     except HTTPException as e:  # Failed, Unpaired: already in plain words
@@ -615,5 +620,6 @@ def press(sid: int, body: Press, request: Request, user=Depends(me)):
         url = parlor_address(request) + "/tv"
         _run(s, body.key, lambda ip: _lg(s, body.key, ip, url), TIMEOUT)
         return {"ok": True}
-    _run(s, body.key, lambda ip: DRIVERS[s["kind"]](s, body.key, ip), TIMEOUT)
+    if _run(s, body.key, lambda ip: DRIVERS[s["kind"]](s, body.key, ip), TIMEOUT) == WOKE and on_wake:
+        on_wake(s)
     return {"ok": True}
