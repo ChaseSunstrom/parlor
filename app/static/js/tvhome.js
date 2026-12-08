@@ -33,21 +33,30 @@ function tvhFromYoutube(v) {
 
 async function tvhLoad() {
   const watch = !closedTo("watch"), quiet = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 8000, null))]).catch(() => null); // one slow service never holds back the rest
-  const [jf, cont, feed, later, mine] = await Promise.all([
+  const [jf, cont, feed, later, mine, ready] = await Promise.all([
     libraryOpen() ? quiet(jfHomeLoad()) : null,
     watch ? quiet(api("/api/me/history?unfinished=true&limit=12")) : null,
     watch ? quiet(api("/api/yt/feed?limit=24")) : null,
     watch ? quiet(api("/api/me/later")) : null,
     libraryOpen() ? quiet(api("/api/jf/items?filters=IsFavorite&types=Movie,Series&sort=SortName&limit=24")) : null, // the hearts: this person's list
+    closedTo("media") ? null : quiet(api("/api/seerr/requests?filter=available")), // their requests that arrived (none without Seerr)
   ]);
-  return { jf, follows: feed ? !!feed.channels : null, cont: cont?.items || [], feed: feed?.channels ? hideShorts(feed.items).slice(0, 16) : [], later: (later?.items || []).slice(0, 16), mine: mine?.items || [] };
+  return { jf, follows: feed ? !!feed.channels : null, cont: cont?.items || [], feed: feed?.channels ? hideShorts(feed.items).slice(0, 16) : [], later: (later?.items || []).slice(0, 16), mine: mine?.items || [],
+    ready: (ready?.items || []).filter((q) => Date.now() - Date.parse(q.created) < READY_DAYS * 864e5).slice(0, 16) };
 }
 
-function tvhRows({ jf, cont = [], feed = [], later = [], mine = [] }) {
+const READY_DAYS = 30; // a request that arrived longer ago than this has had its turn on Home
+
+/** a request of yours that arrived: it opens its own page, which plays it */
+const tvhFromRequest = (q) => ({ id: `req:${q.id}`, title: q.title, img: q.poster, href: `#/${q.type === "tv" ? "tv" : "movie"}/${q.tmdb}`,
+  kind: q.type === "tv" ? "Show" : "Film", meta: [q.year, "You asked for it"].filter(Boolean), over: "", pct: 0, go: "Open" });
+
+function tvhRows({ jf, cont = [], feed = [], later = [], mine = [], ready = [] }) {
   const rows = [], lib = "var(--sky)", yt = "var(--coral)";
   const add = (key, title, accent, shape, items, more) => { if (items.length) rows.push({ key, title, accent, shape, items, more }); }; // more: the row's own page, linked from its name off a TV
   add("continue", "Continue watching", "var(--amber)", "wide", [...(jf?.resume || []).map((x) => tvhFromLibrary(x, true)), ...cont.map(tvhFromYoutube)]);
   add("next", "Next up", lib, "wide", (jf?.next || []).map((x) => tvhFromLibrary(x, true)), "#/jf");
+  add("ready", "Ready for you", "var(--mint)", "tall", ready.map(tvhFromRequest), "#/requests/mine/available");
   add("mine", "My list", "var(--coral)", "tall", mine.map((x) => tvhFromLibrary(x, false)));
   jfShelves(jf?.views || []).forEach((v, n) => add(`new:${v.id}`, `New in ${v.name}`, v.collection === "music" ? "var(--amber)" : lib,
     v.collection === "music" ? "square" : "tall", [].concat(jf.latest?.[n] || []).filter((x) => x?.id).map((x) => tvhFromLibrary(x, false)), `#/jf/view/${esc(v.id)}`));

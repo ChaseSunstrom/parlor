@@ -101,6 +101,13 @@ with sync_playwright() as pw:
     tvctx = b.new_context(viewport={"width": 1920, "height": 1080}, color_scheme="dark")
     screen = tvctx.new_page()
     screen.on("pageerror", lambda e: errors.append(f"tv: {e}"))
+    # Seerr's answer for this person's requests that arrived: one this week, one from long ago (it stays off the row)
+    lately = lambda days: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - days * 86400))  # noqa: E731
+    READY = {"items": [*({"id": 7 + n, "type": "movie", "tmdb": 603 + n, "title": f"The Ready Film {n + 1}", "year": "1999", "poster": None, "status": "approved",
+                          "media": "available", "created": lately(n + 1)} for n in range(3)),  # three: a row at either end of Home has three tiles to walk
+                       {"id": 3, "type": "tv", "tmdb": 1399, "title": "An Old Request", "year": "2011", "poster": None, "status": "approved", "media": "available",
+                        "created": "2025-01-02T10:00:00.000Z"}], "pages": 1, "linked": True}
+    tvctx.route("**/api/seerr/requests*", lambda r: r.fulfill(json=READY))
 
     # /tv: a pairing code, no password
     screen.goto(BASE + "/tv")
@@ -127,6 +134,10 @@ with sync_playwright() as pw:
         bar: getComputedStyle(document.querySelector('.bar')).display, rail: document.querySelector('#side').getBoundingClientRect().width, lifted: getComputedStyle(t).transform !== 'none',
         scroll: getComputedStyle(document.documentElement).overflowY === 'hidden', onScreen: box.left >= 0 && box.right <= innerWidth + 2, clock: document.querySelector('#tvhClock')?.textContent }; })()""")
     print("home:", home)
+    ready = screen.evaluate("""[...document.querySelectorAll('.tvh-row')].filter((r) => r.querySelector('h2').textContent === 'Ready for you')
+      .map((r) => [...r.querySelectorAll('a.tvt')].map((a) => [a.getAttribute('aria-label'), a.getAttribute('href')]))""")
+    print("ready:", ready)
+    checks["Home has a Ready for you row of the person's requests that arrived lately, each opening its page"] = ready == [[[f"The Ready Film {n + 1}", f"#/movie/{603 + n}"] for n in range(3)]]
     screen.screenshot(path=str(OUT / "tv-home.png"))
     # the hero's tallest form (a two-line title, three facts, three lines of overview, Resume and its progress) ends above the
     # rows and starts on the screen: a long title once put the first row's name on the Resume button
@@ -157,7 +168,9 @@ with sync_playwright() as pw:
       return a.matches('#tvh .tvt, #side a') && b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight && scrollY === 0; })()"""
     for n, key in enumerate(walk):
         screen.keyboard.press(key)
-        lost += not screen.evaluate("document.activeElement.matches('#tvh .tvt, #side a')")  # at once: the focus is on a tile or the menu
+        if not screen.evaluate("document.activeElement.matches('#tvh .tvt, #side a')"):  # at once: the focus is on a tile or the menu
+            lost += 1
+            print("  lost after", n + 1, "presses:", key, screen.evaluate("[document.activeElement.tagName, document.activeElement.id, document.activeElement.className]"))
         if n % 6 == 5:  # and when the slide has come to rest, that tile is whole on the screen
             screen.wait_for_timeout(450)
             if not screen.evaluate(in_sight):  # a loaded machine can stall a 0.3 s slide: give it once more to come to rest
@@ -167,10 +180,15 @@ with sync_playwright() as pw:
                 print("  out of sight after", n + 1, "presses:", screen.evaluate("(() => { const a = document.activeElement, b = a.getBoundingClientRect(); return [a.tagName, a.className, a.getAttribute('aria-label'), Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom), innerWidth, innerHeight, scrollY]; })()"))
     for end, away in (("ArrowDown", "ArrowUp"), ("ArrowUp", "ArrowDown")):  # past the last row and the first, the focus stays on its tile
         press(screen, end, 10)
+        was = screen.evaluate("+document.activeElement.dataset.i")  # the row remembers where it was walked to
         press(screen, "ArrowRight", 2)
-        at = screen.evaluate("document.activeElement.getAttribute('href') + document.activeElement.dataset.i")
+        where = "[document.activeElement.getAttribute('href'), +document.activeElement.dataset.i, document.activeElement.parentElement.children.length]"
+        at = screen.evaluate(where)
         press(screen, end)
-        lost += screen.evaluate("document.activeElement.getAttribute('href') + document.activeElement.dataset.i") != at or not at.endswith("2")
+        stays = screen.evaluate(where)
+        if stays != at or at[1] != min(was + 2, at[2] - 1):
+            lost += 1
+            print("  past the", end, "end:", at, "->", stays)
     screen.wait_for_timeout(1100)  # the slide and the hero settle
     lost += not screen.evaluate(in_sight) or not screen.evaluate("document.activeElement.matches('#tvh .tvt') && document.querySelector('#tvhHero h1').textContent === document.activeElement.getAttribute('aria-label')")
     screen.screenshot(path=str(OUT / "tv-home-walked.png"))
@@ -693,6 +711,6 @@ for k, v in checks.items():
 print("page errors:", errors or "none")
 shots = sorted(x.name for x in OUT.glob("*.png"))
 print("screenshots:", ", ".join(shots))
-ok = len(checks) == (43 if REMOTE else 16) and all(checks.values()) and not errors
+ok = len(checks) == (44 if REMOTE else 17) and all(checks.values()) and not errors
 print("RESULT:", "ok" if ok else f"FAIL: {[k for k, v in checks.items() if not v] or ''} {errors or ''} {len(checks)} checks")  # the last line says why: it is what a runner keeps
 sys.exit(0 if ok else 1)
