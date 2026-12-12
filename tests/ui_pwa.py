@@ -91,6 +91,12 @@ def menu(page, button, choice):
     page.click(f"#queueMenu [data-qm={choice}]")
 
 
+def middle(page, sel):
+    """scroll to the middle of the screen, as a person would to tap what sits under the music's bar"""
+    page.locator(sel).evaluate("(e) => e.scrollIntoView({ block: 'center' })")
+    page.wait_for_timeout(300)
+
+
 def to_end(page, left=1.2):
     """skip to the last moments of the song playing"""
     page.wait_for_function("dock.audio.duration > 0 && !dock.audio.paused", timeout=30000)
@@ -165,8 +171,9 @@ with sync_playwright() as pw:
         el.addEventListener('ended', () => gaps.push(['ended', performance.now()]));
         el.addEventListener('playing', () => gaps.push(['playing', performance.now()]));
       } }""")
+    # loaded ahead: before skipping to the last moments (else a busy machine races the 1.2 s left against the check)
+    page.wait_for_function("dock.spare.src.includes('Lantern') && dock.spare.readyState >= 3", timeout=20000)
     to_end(page)
-    page.wait_for_function("dock.spare.src.includes('Lantern') && dock.spare.readyState >= 3", timeout=10000)
     page.wait_for_function(f"{NOW} === 'Lantern' && !dock.audio.paused && dock.audio.currentTime > 0.1", timeout=15000)
     marks = page.evaluate("gaps")
     ended = next(t for k, t in marks if k == "ended")
@@ -293,6 +300,8 @@ with sync_playwright() as pw:
     checks["offline, the saved film plays from the device with seeking and its subtitles, and its place is kept"] = (
         cue == "The night train never stops" and [b["position"] for b in kept.values() if b["id"] == jfs.FILM] == [8])
     page.goto(BASE + "/#/offline")
+    page.click("#mini [data-mini='close']")  # the paused film went small in the corner, over the last row: closed, as a person would
+    middle(page, ".vcard[data-off]:has-text('Harbour Lights') a.t")  # and the last card sits under the music's bar until scrolled up
     page.click(".vcard[data-off]:has-text('Harbour Lights') a.t")
     page.wait_for_function("window.jfVideo?.src.startsWith('blob:') && jfVideo.currentTime > 0.3", timeout=15000)
     checks["offline, the saved episode plays too"] = page.evaluate("jfVideo.duration > 5 && $('#jfSubs').hidden")
