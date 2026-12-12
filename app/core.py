@@ -282,11 +282,29 @@ def backup_due(now: datetime.datetime) -> bool:
     return now.hour >= BACKUP_HOUR and not (DATA / BACKUPS / f"yeerr-{now.date().isoformat()}.db").exists()
 
 
+def wal_lost() -> list:
+    """the database's side files that are gone while Parlor has it open (it always holds them): something deleted them
+    under it, so what it writes now is in a file only it can see, and lost on its next restart. Read from the files this process
+    holds open: a -wal another program made again in its place (the box on 2026-12-12) is still not the one it writes"""
+    held = set()
+    for fd in Path("/proc/self/fd").glob("*"):  # Linux, as in its container; elsewhere nothing is said
+        try:
+            held.add(os.readlink(fd))
+        except OSError:  # closed meanwhile
+            pass
+    path = DATA / "yeerr.db"
+    return [name for name in (path.name + "-wal", path.name + "-shm") if f"{path.with_name(name)} (deleted)" in held]
+
+
 def start_backups():
-    """A copy each night (called once at startup; the loop looks hourly, so a Parlor that was off at 3 catches up)."""
+    """A copy each night (called once at startup; the loop looks hourly, so a Parlor that was off at 3 catches up).
+    Each hour it also looks for the database's side files deleted under it, and says so."""
     def loop():
         while True:
             try:
+                if lost := wal_lost():
+                    log.error("%s was deleted while Parlor runs: what it writes now is lost if it simply restarts. Before restarting it, "
+                              "see docs/security.md, 'If the database's WAL is deleted'", " and ".join(lost))
                 if backup_due(now := datetime.datetime.now()):
                     log.info("copied the database to %s", backup_db(now.date()).name)
             except Exception:

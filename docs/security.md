@@ -37,6 +37,14 @@ Everything Parlor itself writes is encrypted at rest, all with one random 256-bi
   - There's no recovery: forget the passphrase and only a backed-up key opens the data.
   - Turning it off puts the plain key back.
 - **A copy every night**: after 3 am Parlor writes a copy of the database to `backups/yeerr-YYYY-MM-DD.db` in the data folder and keeps the last 7. The copy is encrypted with the same key, so it opens only with `db.key`; back that up as above. To go back to one, stop Parlor and put the file in place of `yeerr.db`. It is on the same disk as the database, so it covers a mistake or a broken file, not a lost disk: copy `backups/` elsewhere for that.
+- **If the database's WAL is deleted**: while Parlor runs, `yeerr.db-wal` and `yeerr.db-shm` sit beside `yeerr.db`, and Parlor writes its newest changes there first. If something deletes them while it runs, Parlor keeps writing to the deleted WAL. Nothing else can read those changes, and a plain restart loses them. Each hour Parlor checks for this, and its log says `yeerr.db-wal was deleted while Parlor runs`. To restart without losing anything:
+  1. Wait until nothing is playing.
+  2. On the server, pause Parlor's process: `kill -STOP <pid of uvicorn>`.
+  3. Copy its WAL out of `/proc`: `ls -l /proc/<pid>/fd` shows `yeerr.db-wal (deleted)`, then `cp /proc/<pid>/fd/<n> /root/yeerr.db-wal`.
+  4. Stop the container (`docker compose stop parlor`).
+  5. Put the copy in the data folder as `yeerr.db-wal`, remove `yeerr.db-shm`, and start Parlor.
+
+  SQLite reads the WAL back in on its first open.
 - `ENCRYPT=0` keeps a new install plain; a database that's already encrypted stays encrypted and keeps opening with its key.
 - **What it protects against:** a stolen disk, a copied backup or another user on the server reading Parlor's data. It doesn't protect against someone who controls the running server: an admin who changes Parlor's code can read what it opens.
 - **What isn't covered:** the apps' own configs and your media, which Jellyfin, the *arrs and qBittorrent read and write directly. Encrypt the disk they're on instead:

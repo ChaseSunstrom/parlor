@@ -148,6 +148,25 @@ class Backups(Place):
         core.backup_db(datetime.date(2026, 3, 5))
         self.assertFalse(core.backup_due(night(4)), "today's is there")
 
+    def test_the_hourly_look_says_when_the_wal_was_deleted_under_parlor(self):
+        """While Parlor runs, its database's -wal and -shm are always there; one deleted under it (on the box, by
+        something never found) splits what it writes from what anything else reads, and a restart loses it."""
+        core.db().execute("INSERT INTO settings(key, value) VALUES ('a', 'b')")
+        self.assertEqual(core.wal_lost(), [])
+        (self.data / "yeerr.db-wal").unlink()
+        self.assertEqual(core.wal_lost(), ["yeerr.db-wal"])
+        (self.data / "yeerr.db-wal").write_bytes(b"")  # another program made a new one: still not the one Parlor writes
+        self.assertEqual(core.wal_lost(), ["yeerr.db-wal"])
+        with self.assertLogs("parlor.core", "ERROR") as said, mock.patch.object(core.time, "sleep", side_effect=SystemExit), \
+                mock.patch.object(core, "backup_due", return_value=False), mock.patch.object(core.threading, "Thread") as thread:
+            core.start_backups()
+            with self.assertRaises(SystemExit):
+                thread.call_args.kwargs["target"]()
+        self.assertIn("yeerr.db-wal", said.output[0])
+        core._local.db.close()
+        core._local.__dict__.clear()
+        self.assertEqual(core.wal_lost(), [], "nothing open: nothing lost")
+
     def test_encrypt_0_makes_a_plain_copy_that_is_still_private(self):
         with mock.patch.dict(os.environ, {"ENCRYPT": "0"}):
             self.fresh().execute("INSERT INTO settings(key, value) VALUES ('a', 'b')")
