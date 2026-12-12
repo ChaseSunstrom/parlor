@@ -1337,7 +1337,8 @@ body:has(#tvBar:not([hidden])) :is(.updatebar, .toast, #mini .player) { margin-b
 body:has(#tvBar:not([hidden])) #mini .minibar { margin-bottom: 68px; }
 
 /* ---------- the small player: a film left while it plays, in the corner (T-0218); its page is kept, unseen ---------- */
-#mini { --mw: min(400px, calc(100vw - 32px)); --mb: calc(20px + env(safe-area-inset-bottom)); position: fixed; z-index: 28; right: 0; bottom: 0; width: 0; height: 0; visibility: hidden; }
+body { --mw: min(400px, calc(100vw - 32px)); --mb: calc(20px + env(safe-area-inset-bottom)); } /* the small player's width and its gap from the bottom: main reads them too */
+#mini { position: fixed; z-index: 28; right: 0; bottom: 0; width: 0; height: 0; visibility: hidden; }
 #mini .minipage { position: fixed; inset: 0; overflow: hidden; }
 #mini .player { visibility: visible; position: fixed; z-index: 1; right: 16px; bottom: var(--mb); width: var(--mw); height: auto; max-height: none; aspect-ratio: 16 / 9; margin: 0;
   border-radius: 12px; box-shadow: 0 22px 60px -14px rgb(0 0 0 / .7), 0 0 0 1px var(--line); animation: minin .3s var(--lift, ease); }
@@ -1347,13 +1348,14 @@ body:has(#tvBar:not([hidden])) #mini .minibar { margin-bottom: 68px; }
 #mini:not(.paused) .miniplay, #mini.paused .minipause { display: none; }
 @keyframes minin { from { opacity: 0; translate: 0 16px; } }
 @media (prefers-reduced-motion: reduce) { #mini .player, #mini .minibar { animation: none; } }
-body.docked #mini { --mb: calc(104px + env(safe-area-inset-bottom)); }
+body.docked { --mb: calc(104px + env(safe-area-inset-bottom)); }
 @media (max-width: 899px) {
-  #mini { --mw: min(260px, calc(100vw - 32px)); --mb: calc(84px + env(safe-area-inset-bottom)); }
-  body.docked #mini { --mb: calc(168px + env(safe-area-inset-bottom)); }
+  body { --mw: min(260px, calc(100vw - 32px)); --mb: calc(84px + env(safe-area-inset-bottom)); }
+  body.docked { --mb: calc(168px + env(safe-area-inset-bottom)); }
 }
-body.tv #mini { --mw: 420px; --mb: 40px; }
-body.tv.docked #mini { --mb: 124px; }
+body.tv { --mw: 420px; --mb: 40px; }
+body.tv.docked { --mb: 124px; }
+body:not(.tv):has(> #mini) main { padding-bottom: calc(var(--mb) + var(--mw) * 9 / 16 + 64px) !important; } /* the last row scrolls up above the small player and its buttons */
 .fsexit { display: none; }
 .player:fullscreen .fsexit { display: grid; place-items: center; position: absolute; z-index: 5; top: 20px; right: 20px; width: 48px; height: 48px; border-radius: 50%;
   color: #fff; background: rgb(0 0 0 / .45); opacity: 0; transition: opacity .25s ease; }

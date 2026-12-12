@@ -63,6 +63,17 @@ def play(p):
     p.evaluate("window.film = document.querySelector('#jfVideo'); film.playbackRate = 0.5")  # 12 s at half speed: time to look
 
 
+def end_clear(pg):
+    """a long page scrolled to its end: its last row sits above the small player's buttons, where it can be clicked"""
+    pg.evaluate("""document.querySelector('#view').insertAdjacentHTML('beforeend', '<div id="tall" style="height:2400px"></div><button id="lastRow">last</button>')""")
+    pg.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+    pg.wait_for_timeout(300)
+    got = pg.evaluate("""(() => { const r = document.querySelector('#lastRow').getBoundingClientRect(), bar = document.querySelector('#mini .minibar').getBoundingClientRect();
+      return r.bottom <= bar.top || { row: Math.round(r.bottom), bar: Math.round(bar.top) }; })()""")
+    pg.evaluate("document.querySelector('#tall').remove(); document.querySelector('#lastRow').remove(); scrollTo(0, 0)")
+    return got
+
+
 try:
     with sync_playwright() as pw:
         b = pw.chromium.launch(executable_path=str(SHELL) if SHELL else None, args=["--autoplay-policy=no-user-gesture-required"])
@@ -76,6 +87,7 @@ try:
                    corner: m.right > innerWidth - 40 && m.bottom > innerHeight - 40 && m.width < innerWidth / 2 }; })()""")
         checks["a film left while it plays keeps playing small in the bottom-right corner, the same player, as the next page shows"] = all(small.values()) or small
         p.screenshot(path=str(OUT / "mini-desk.png"))
+        desk_end = end_clear(p)
         p.keyboard.press("k")  # the player's play/pause key, on another page
         p.keyboard.press("i")
         checks["the player's keys do nothing while it is small"] = p.evaluate("!film.paused")
@@ -133,6 +145,8 @@ try:
         clear = ph.evaluate("""(() => { const m = document.querySelector('#mini .player').getBoundingClientRect(), bar = document.querySelector('header .nav, .nav');
           const top = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : innerHeight; return m.bottom <= top && m.right <= innerWidth && m.left >= 0; })()""")
         checks["on a phone it sits above the tab bar, inside the screen"] = clear
+        ends = {"desktop": desk_end, "phone": end_clear(ph)}
+        checks["a long page scrolled to its end shows its last row above the small player, on a desktop and a phone"] = all(v is True for v in ends.values()) or ends
         b.close()
 finally:
     server.should_exit = True
@@ -140,6 +154,6 @@ for k, v in checks.items():
     print(f"  {'✓' if v is True else '✗'} {k}" + ("" if v in (True, False) else f"  {v}"))
 print("page errors:", errors or "none")
 print("screenshots:", ", ".join(sorted(x.name for x in OUT.glob("*.png"))), "in", OUT)
-ok = len(checks) == 9 and all(v is True for v in checks.values()) and not errors
+ok = len(checks) == 10 and all(v is True for v in checks.values()) and not errors
 print("RESULT:", "ok" if ok else f"FAIL: {[k for k, v in checks.items() if v is not True]} {errors or ''} {len(checks)} checks")
 sys.exit(0 if ok else 1)
