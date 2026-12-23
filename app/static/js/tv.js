@@ -49,16 +49,25 @@ function tvLand(all) {
   if (tvSpot?.x != null && tvSpot.n === history.state?.n && !tvShown(tvSpot.el)) { // it was taken out, hidden or drawn again: the nearest thing to where it was (from the song's bar: where Down left the page)
     const far = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left - tvSpot.x, r.top + scrollY - tvSpot.y); };
     const near = tvSpot.el.closest("#dock") && all.includes(tvDockFrom) ? tvDockFrom : all.filter((el) => el.closest(tvSpot.view ? "#view" : "#view, #pages")).sort((a, b) => far(a) - far(b))[0];
-    if (near) { near.focus({ preventScroll: true }); return tvShow(near); }
+    if (near) { near.focus({ preventScroll: true }); tvPut = { el: near, until: Date.now() + 5000 }; return tvShow(near); }
     if (tvWaits()) return; // still being drawn: it is on its way
   }
   const first = (sel) => all.find((el) => el.matches(sel)); // a page that failed: Try again; one title: what it is for; else the row of pages, or the first thing in the page
   const to = first("#view [data-failed] button") || first("#view .actbar .primary") || first("#pages [aria-current]") || all.find((el) => el.closest("#view")) || (tvWaits() ? null : tvHere() || all[0]);
   if (to !== held) to?.focus({ preventScroll: true });
-  if (to?.closest("#view")) { const r = to.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) tvShow(to); } // never on what can't be seen
+  tvPut = to && { el: to, until: Date.now() + 5000 };
+  tvInView();
   if (tvParked !== to) tvParkedAt = Date.now();
   tvParked = to && Date.now() - tvParkedAt < 15e3 ? to : null; // what the page is for may come later (its answer, or Try again): it still gets the focus
 }
+/** where the focus was put by itself is never off the screen: looked at again for a few seconds, as the page may still grow, or jump to its top once it is painted. A key or a wheel ends it */
+let tvPut = null;
+function tvInView() {
+  if (!tvPut || tvPut.el !== document.activeElement || Date.now() > tvPut.until) return void (tvPut = null);
+  const r = tvPut.el.getBoundingClientRect();
+  if (tvPut.el.closest("#view") && (r.top < 0 || r.bottom > innerHeight)) tvShow(tvPut.el);
+}
+for (const k of ["keydown", "wheel"]) addEventListener(k, () => { tvPut = null; }, { capture: true, passive: true });
 document.addEventListener("focusin", (e) => {
   if (!onTv() || e.target === document.body) return;
   if (e.target !== tvSlider) tvGrip(null);

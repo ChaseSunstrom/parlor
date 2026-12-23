@@ -223,7 +223,10 @@ with sync_playwright() as pw:
         tv.wait_for_timeout(500)
         tv.screenshot(path=str(OUT / "tv-paused.png"))
         stands = tv.evaluate("[document.querySelector('.tvosd-pause').getClientRects().length, document.querySelector('.tvosd-hint').textContent.slice(0, 7)]")
-        return plays == [0, "OK pause"] and stands == [1, "OK play"] or [plays, stands]
+        tv.keyboard.press("Enter")
+        tv.wait_for_timeout(400)
+        waits = tv.evaluate("(() => { const v = document.querySelector('#jfVideo'); Object.defineProperty(v, 'readyState', { get: () => 1, configurable: true }); v.pause(); return new Promise((ok) => setTimeout(() => { delete v.readyState; ok(document.querySelector('.tvosd-pause').getClientRects().length); }, 300)); })()")
+        return plays == [0, "OK pause"] and stands == [1, "OK play"] and waits == 1 or [plays, stands, waits]
     check("tv: a paused film has a pause mark, and OK plays", paused)
 
     def no_quality():
@@ -272,6 +275,31 @@ with sync_playwright() as pw:
                 out.append([where, tv.evaluate("document.activeElement.outerHTML.slice(0, 160)")])
         return not out or out
     check("tv: Down goes to a page's first thing, and in a row of choices to the one in force", choices)
+
+    def from_link():
+        out = []
+        for where, downs, to in ((f"#/jf/item/{data.ALBUM}", 6, "#/jf"), ("#/movie/1001", 3, "#/request"), ("#/channel/UC1", 5, "#/yt/home")):
+            page = look.screen(browser, "tv link", errors, viewport={"width": 1920, "height": 1080})
+            page.context.add_cookies(tv.context.cookies())
+            page.add_init_script("sessionStorage.setItem('parlor:who', '1')")
+            broken(page)
+            page.goto(base + "/tv" + where)
+            page.wait_for_selector("#view .actbar :is(a, button), #view .detail :is(a, button)", timeout=20000)
+            page.wait_for_timeout(1200)
+            for _ in range(downs):
+                page.keyboard.press("ArrowDown")
+                page.wait_for_timeout(500)  # long enough for where the focus is to be measured
+            was = page.evaluate("scrollY")
+            page.keyboard.press("Escape")
+            for wait in (1500, 2500):  # as it comes, and once its rows are all there
+                page.wait_for_timeout(wait)
+                r = page.evaluate("(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return [location.hash, e.tagName, Math.round(r.top), Math.round(r.bottom), scrollY, e === document.querySelector('#pages [aria-current]') || e === document.querySelector('#view :is(a[href], button)')]; })()")
+                if not (r[0].startswith(to) and r[1] != "BODY" and r[2] >= 0 and r[3] <= 1080 and r[4] < 200 and r[5]):
+                    out.append([where, was, wait, r])
+            page.screenshot(path=str(OUT / f"tv-up-{to.split('/')[1]}.png"))
+            page.context.close()
+        return not out or out
+    check("tv: Back from a page opened by its address enters the page above at its first thing, in view", from_link)
 
     def reads():
         tv.evaluate("(h) => { location.hash = h; }", f"#/jf/read/{data.BOOK}")

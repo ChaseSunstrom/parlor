@@ -448,6 +448,7 @@ function goBack() {
   const to = up === location.hash ? "#/" : up;
   if (to === (location.hash || "#/")) return;
   hops = Math.max(0, (history.state?.n || 1) - 1); // it takes this page's place: a page of its own in the history, the next Back would lead down again
+  tvSpot = null; // another page at the same depth: where the focus stood on this one says nothing about it
   location.replace(to);
 }
 $("#back").addEventListener("click", goBack);

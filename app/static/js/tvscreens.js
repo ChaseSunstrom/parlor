@@ -20,7 +20,7 @@ function tvOsd() {
       <p class="tvosd-hint">OK <i>pause</i> · ◀ ▶ 10 seconds<span> · ▼ options</span> · Back to leave</p></div>`);
   }
   $(".tvosd-top b", box).textContent = $("#view .vinfo h1")?.textContent || "";
-  box.classList.toggle("paused", v.paused && !v.ended && v.readyState > 1);
+  box.classList.toggle("paused", v.paused && !v.ended && v.played.length > 0);
   $(".tvosd-hint i", box).textContent = v.paused ? "play" : "pause";
   $(".tvosd-hint span", box).hidden = !tvTools().length;
   tvOsdTime(v);
@@ -345,7 +345,7 @@ function tvScreenKey(key) {
   if (tvLayer()) return false; // what lies over the page has the keys: the arrows walk it, Back closes it
   return tvPlayerKey(key) || tvDockKey(key) || tvRailKey(key) || tvhKey(key);
 }
-setInterval(() => { if (onTv() && !$("#tvIdle")) { tvLand(); tvMeasure(); } }, 400); // what changes the page without a key (an answer that came late, a film's end, a phone) loses the focus for a moment, not for good
+setInterval(() => { if (onTv() && !$("#tvIdle")) { tvLand(); tvInView(); tvMeasure(); } }, 400); // what changes the page without a key (an answer that came late, a film's end, a phone) loses the focus for a moment, not for good
 
 /* ---------- Who's watching: the people this TV can act as (tv.py); picked, the TV starts again as them ---------- */
 
