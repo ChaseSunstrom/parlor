@@ -37,7 +37,7 @@ assert.deepStrictEqual(at("#/movie/603", "media"), ["media", null], "a film's ow
 assert.deepStrictEqual([navAt("#/gamereq", "gamereq").under, navAt("#/request", "media").under, navAt("#/jf/movies", "library").under], [true, false, false]);
 assert.deepStrictEqual(at("#/yt/rec", "watch"), ["watch", "#/yt/home"], "Recommended is a row of For you");
 assert.deepStrictEqual(at("#/yt/continue", "watch"), ["watch", "#/yt/home"], "Continue watching is a row of For you");
-assert.deepStrictEqual(at("#/playlists", "music"), ["music", "#/library"], "Playlists are part of Your library");
+assert.deepStrictEqual(at("#/playlists", "music"), ["music", "#/playlists"], "Playlists are Music's third page");
 assert.deepStrictEqual(at("#/jf/artists", "library"), ["library", "#/jf/music"], "Artists is the Library's Music, another way");
 assert.deepStrictEqual(at("#/jf/item/abc", "library"), ["library", "#/jf"]);
 

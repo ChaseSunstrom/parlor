@@ -82,7 +82,7 @@ h3 { font-size: var(--t-m); line-height: 1.4; }
 :is(.card, .vcard, .pcard, .tile).has-more { container-type: inline-size; } /* the button sits under the art, whose height is the card's width by its shape */
 .card-more .i { width: 20px; height: 20px; }
 .card-more:hover { color: var(--text); }
-:is(.card.wide, .vcard) > .card-more { top: calc(100cqw * 9 / 16 - 2px); } :is(.card.tall, .pcard) > .card-more { top: calc(100cqw * 3 / 2 - 2px); } :is(.card.square, .tile) > .card-more { top: calc(100cqw - 2px); }
+:is(.card.wide, .vcard) > .card-more { top: calc(100cqw * 9 / 16 - 2px); } :is(.card.tall, .pcard) > .card-more { top: calc(100cqw * 3 / 2 - 2px); } :is(.card.square, .card.round, .tile) > .card-more { top: calc(100cqw - 2px); }
 /* a press sinks it; a pointer or the keyboard lifts it and lights its edge */
 :is(.jart, .poster, .vthumb, .cover, .gcard .gart) { transition: transform .28s var(--lift), box-shadow .28s var(--lift); }
 body:not(.tv) :is(.jcard, .pcard, .tile, .vcard, .gcard, .card):active :is(.jart, .poster, .vthumb, .cover, .gart) { transform: scale(.98); transition-duration: .1s; }
@@ -190,7 +190,9 @@ body:not(.tv) :is(.pcard:focus-within:has(:focus-visible) .poster, .vcard:focus-
   body:not(.tv) .act { flex-direction: column; gap: 3px; height: 60px; padding: 0 2px; border-radius: var(--r-m); font-size: var(--t-xs); }
   body:not(.tv) .act .i { width: 22px; height: 22px; }
   body:not(.tv) .act span { max-width: 100%; }
+  body:not(.tv) .acts5 > .act:only-child { flex-direction: row; gap: var(--s2); height: 44px; border-radius: 24px; font-size: .9375rem; } /* one alone is a button, not a slab */
 }
+@media (max-width: 379px) { body:not(.tv) .act { padding: 0; letter-spacing: -.02em; } }
 
 @media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) { /* a phone on its side: one line */
   body:not(.tv) .actbar { display: flex; flex-wrap: nowrap; } body:not(.tv) .actbar .primary { width: auto; flex: none; }
