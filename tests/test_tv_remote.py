@@ -201,6 +201,21 @@ class Remote(unittest.TestCase):
         self.assertEqual(httpx.post(f"{BASE}/api/tv/{tid}/do", json={"cmd": "toggle"}, cookies=self.owner.cookies).status_code, 403,
                          "commands need the header other sites can't send")
 
+    def test_a_press_while_the_tv_reconnects_waits_for_it(self):
+        """an event stream that drops comes back by itself two seconds later: a press or a film sent in between was refused as "off\""""
+        t, tid = paired_tv(self.owner)
+        remote = Listen(self.owner)
+        remote.next("tvs")
+        with mock.patch.dict(tv.hub.seen, {tid: tv._now()}):  # heard from just now, no stream
+            back = []
+            threading.Timer(0.8, lambda: back.append(Listen(t))).start()
+            started = time.perf_counter()
+            r = self.owner.post(f"/api/tv/{tid}/do", json={"cmd": "toggle"})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertGreater(time.perf_counter() - started, 0.4)
+            self.assertEqual(back[0].next("do")["cmd"], "toggle")
+        remote.close()
+
     def test_a_tv_that_goes_quiet_shows_as_off(self):
         with mock.patch.object(tv, "PING", 0.5):
             t, tid = paired_tv(self.owner)

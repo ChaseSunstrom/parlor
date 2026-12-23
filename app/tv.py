@@ -33,9 +33,13 @@ router = APIRouter(prefix="/api/tv")
 page = APIRouter()  # /tv: the same page, which starts in TV mode there
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"  # no 0/O, no 1/I/L: 8 of them is about 40 bits
 CODE_LIFE = 300  # seconds a code lasts
+LAST_MINUTE = 60  # with less than this left, a TV that asks gets a fresh code
+PAIRING = "parlor_pairing"  # the cookie by which a TV showing a code is known when it asks again
 LIMITS = {"pair": 5, "link": 5, "code": 20, "claim": 120, "hw": 90, "hwtest": 10}  # tries a minute per address (hw: a TV set's buttons, tvhw.py)
 PING = 15  # seconds between keep-alives on an event stream (and between checks that its session still stands)
+BACK = 4  # seconds a press waits for a TV whose stream just dropped to come back
 _tries: dict = defaultdict(list)
+_claimed: dict = {}  # a claim that just became a session: when
 _now = time.time  # the clock (tests move it)
 
 
@@ -57,13 +61,27 @@ def tv_page():
 # --- pairing ----------------------------------------------------------------------
 
 @router.post("/code")
-def new_code(request: Request):
+def new_code(request: Request, response: Response):
     """The TV's pairing screen: a code to show, and a secret only the TV has, to claim the pairing with."""
     _throttle(request, "code")
-    code, claim, now = "".join(secrets.choice(ALPHABET) for _ in range(8)), secrets.token_urlsafe(32), _now()
+    now = _now()
     db().execute("DELETE FROM tv_codes WHERE created < ?", (now - CODE_LIFE,))
-    db().execute("INSERT INTO tv_codes(code, claim, created) VALUES (?, ?, ?)", (_hash(code), _hash(claim), now))
-    return {"code": code, "claim": claim, "expires": CODE_LIFE, "qr": _qr(request, code)}
+    # the same TV asking again (its page drawn anew) keeps its code: one that changes while it is being typed never pairs.
+    # It is known by a cookie with what it was given; near the code's end it gets a new one, and the one before stays good for its last minute
+    claim, _, code = (request.cookies.get(PAIRING) or "").partition(".")
+    row = one("SELECT * FROM tv_codes WHERE claim = ?", _hash(claim)) if claim and code else None
+    if not row or row["code"] != _hash(code) or (not row["user_id"] and now - row["created"] > CODE_LIFE - LAST_MINUTE):
+        old, code = row, "".join(secrets.choice(ALPHABET) for _ in range(8))
+        if old and not old["user_id"]:
+            db().execute("UPDATE tv_codes SET code = ?, before = ?, created = ? WHERE claim = ? AND user_id IS NULL", (_hash(code), old["code"], now, _hash(claim)))
+        else:
+            claim = secrets.token_urlsafe(32)
+            db().execute("INSERT INTO tv_codes(code, claim, created) VALUES (?, ?, ?)", (_hash(code), _hash(claim), now))
+        row = {"created": now}
+    left = max(1, math.ceil(row["created"] + CODE_LIFE - now))
+    response.set_cookie(PAIRING, f"{claim}.{code}", max_age=left, httponly=True, samesite="lax", path="/api/tv",
+                        secure=request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https")
+    return {"code": code, "claim": claim, "expires": left, "qr": _qr(request, code)}
 
 
 def _qr(request: Request, code: str, kind: str = "pair") -> str:
@@ -94,8 +112,8 @@ def pair(body: Pair, request: Request, user=Depends(me)):
     """A signed-in phone enters the TV's code: the TV may now claim a session of this account."""
     _throttle(request, "pair")
     code = _hash("".join(c for c in body.code.upper() if c in ALPHABET))
-    cur = db().execute("UPDATE tv_codes SET user_id = ?, name = ? WHERE code = ? AND user_id IS NULL AND created >= ?",
-                       (user["id"], body.name, code, _now() - CODE_LIFE))
+    cur = db().execute("UPDATE tv_codes SET user_id = ?, name = ? WHERE (code = ? OR (before = ? AND created >= ?)) AND user_id IS NULL AND created >= ?",
+                       (user["id"], body.name, code, code, _now() - LAST_MINUTE, _now() - CODE_LIFE))
     if cur.rowcount != 1:
         raise HTTPException(404, "That code isn't right, or it has run out: the TV shows a fresh one")
     return {"ok": True, "name": body.name}
@@ -110,12 +128,18 @@ def claim(body: Claim, request: Request, response: Response):
     """The TV asks every couple of seconds: once its code was entered, it gets its session (a cookie, like a sign-in)."""
     _throttle(request, "claim")
     row = one("SELECT * FROM tv_codes WHERE claim = ? AND created >= ?", _hash(body.claim), _now() - CODE_LIFE)
-    if not row:
+    if not row or not row["user_id"]:
+        if mine := tv_of(core.session_cookie(request)):  # the TV's page asks twice at once: it was signed in by the other answer
+            return {"paired": True, "name": mine["name"]}
+        if row or _now() - _claimed.get(_hash(body.claim), 0) < 10:  # that other answer is still on its way to it: ask again
+            return {"paired": False}
         raise HTTPException(404, "This code has run out")
-    if not row["user_id"]:
-        return {"paired": False}
     if db().execute("DELETE FROM tv_codes WHERE code = ?", (row["code"],)).rowcount != 1:
-        raise HTTPException(404, "This code has run out")  # claimed a moment ago: once only
+        return {"paired": False}  # claimed this very moment by its other question: once only
+    for k in [k for k, at in _claimed.items() if _now() - at > 10]:
+        _claimed.pop(k, None)
+    _claimed[row["claim"]] = _now()
+    response.delete_cookie(PAIRING, path="/api/tv")
     token = core.new_session(row["user_id"], f"TV: {row['name']}")
     db().execute("INSERT INTO tvs(user_id, name, session, created) VALUES (?, ?, ?, ?)", (row["user_id"], row["name"], _hash(token), _now()))
     core.set_cookie(response, request, token)
@@ -566,6 +590,9 @@ async def do(tid: int, body: Do, request: Request, everyone: bool = False, user=
     t = await anyio.to_thread.run_sync(allowed)
     if body.cmd == "cast" and not body.cast:
         raise HTTPException(422, "What to cast?")
+    end = time.monotonic() + BACK
+    while not hub.tvs.get(tid) and _now() - hub.seen.get(tid, 0) < 3 * PING and time.monotonic() < end:
+        await asyncio.sleep(0.1)  # heard from just now: its stream dropped and comes back by itself in two seconds
     listening = hub.tvs.get(tid)
     if not listening or not hub.online(tid):
         raise HTTPException(409, f"{t['name']} is off or not showing Parlor")

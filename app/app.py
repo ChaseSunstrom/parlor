@@ -193,7 +193,16 @@ async def guard(request: Request, call_next):
             lacking = await anyio.to_thread.run_sync(acl.allowed, user, path, request.method)
             if lacking:
                 return JSONResponse({"detail": f"{lacking} isn't open to your account; ask an admin"}, status_code=403)
+            renew = user.pop("renew", False)
             request.state.user = user
+            response = await call_next(request)
+            # the browser keeps the cookie 30 days from when it was given: given again while the device is in use, or it is signed
+            # out mid-use on day 31. Not on a picture (kept for weeks) nor on an answer that signs this device out
+            if renew and response.status_code < 400 and "set-cookie" not in response.headers and "max-age" not in response.headers.get("cache-control", ""):
+                token = core.session_cookie(request)
+                if await anyio.to_thread.run_sync(core.renew, token):
+                    core.set_cookie(response, request, token)
+            return response
     return await call_next(request)
 
 
