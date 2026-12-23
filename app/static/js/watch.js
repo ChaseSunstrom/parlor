@@ -166,7 +166,7 @@ async function showYt(t, [tab = "home", ...rest]) {
 const vstrip = (items, opts) => (items.length ? `<div class="vstrip">${items.map((v) => vcard(v, opts)).join("")}</div>` : "");
 /** one row, its own request: a row that failed says so, with the way to ask again */
 function vrow(t, id, title, path, make) {
-  const box = byId(id), show = (html) => { if (t === ticket && box?.isConnected) box.innerHTML = html; };
+  const box = byId(id), show = (html) => { if (t === ticket && box?.isConnected) swapGrid(box, html); }; // a TV's Back may have put the focus on its See all already
   return api(path).then((r) => show(make(r)), (err) => {
     show(`<div class="shelf-head"><h2>${esc(title)}</h2></div><div class="missed"><span>This row didn't load.</span><button class="ghost small again" type="button">Try again</button></div>`);
     if (t === ticket) $(".again", box)?.addEventListener("click", () => { show(shelf(title, skeletons(4, "v", "vstrip"))); vrow(t, id, title, path, make).catch(() => {}); });

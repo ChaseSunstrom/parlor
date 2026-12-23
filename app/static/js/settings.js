@@ -284,7 +284,7 @@ async function drawPeople(t, box) {
   const [users, status] = await Promise.all([setNeed("/api/users"), setNeed("/api/seerr/status").catch(() => ({}))]);
   if (t !== ticket) return;
   const line = (u) => [u.admin ? "Admin" : "Member", u.household && "at home", !u.admin && limits(u), u.seen ? `seen ${since(u.seen)}` : "never signed in"].filter(Boolean).join(" · ");
-  const unlinked = status.connected ? users.filter((u) => !u.seerr_id && !u.jellyfin) : []; // they can't ask for films and shows
+  const unlinked = status.connected ? users.filter((u) => !u.seerr_id && !u.jellyfin && !u.admin) : []; // they can't ask for films and shows; an admin asks as the key's owner
   box.innerHTML = `<div><section class="panel flush"><ul class="setrows">${users.map((u) => `<li><a class="setrow prow" data-user="${u.id}" href="#/settings/people/${u.id}">${avatar(u.name)}<span><b>${esc(u.name)}</b><small>${esc(line(u))}</small>${
       unlinked.includes(u) ? `<small class="warn">Can't request yet: no Seerr user</small>` : ""}</span>${ICON.chev}</a></li>`).join("")}</ul></section>
     <div class="actions"><button class="primary small" id="addPerson">${ICON.plus}Add someone</button></div></div>`;
@@ -328,7 +328,7 @@ async function showPerson(t, id) {
       ${switchLine("pHouse", "In the household", u.household, "Can be picked on the house's TVs, and work them from a phone.")}
       ${u.has_pin ? `<div class="pairline"><span>Has a PIN for TVs</span><button class="ghost small" data-clear-pin>Clear it</button></div>` : ""}</section>
     <section class="panel"><h3>Elsewhere</h3>
-      ${status.connected ? (seerr ? `<label class="field"><span>Asks for films and shows as</span><select data-seerr><option value="">${u.jellyfin ? "The same Jellyfin account" : "Nobody: can't request"}</option>${seerr.users.map((x) =>
+      ${status.connected ? (seerr ? `<label class="field"><span>Asks for films and shows as</span><select data-seerr><option value="">${u.jellyfin ? "The same Jellyfin account" : u.admin ? "The owner of Seerr's key" : "Nobody: can't request"}</option>${seerr.users.map((x) =>
           `<option value="${x.id}"${u.seerr_id === x.id ? " selected" : ""}>${esc(x.name)}${x.jellyfin && x.jellyfin !== x.name ? ` (${esc(x.jellyfin)})` : ""}</option>`).join("")}</select>
           <small>Their user in Seerr, with its limits.${guess ? ` It has one called ${esc(guess.name)}: pick it if that's them.` : ""}</small></label>` : `<div class="missed"><span>Seerr's users didn't load.</span><button class="ghost small" type="button" onclick="route()">Try again</button></div>`)
         : `<p>Seerr isn't connected, so nobody can request films and shows. <a href="#/settings/links">Connections</a></p>`}

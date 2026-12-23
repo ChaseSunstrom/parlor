@@ -50,6 +50,7 @@ function livePlayer(box, video, src, live = true) {
     const toEdge = () => { video.currentTime = edge(); video.play().catch(() => {}); };
     const low = (on) => { setPref("lowLatency", on); box.querySelector(".lowlat input").checked = on; start(); };
     badge.addEventListener("click", toEdge);
+    if (onTv()) badge.tabIndex = -1; // it says LIVE there; Back to live is among the options
     box.querySelector(".lowlat input").addEventListener("change", (e) => low(e.target.checked));
     const tools = box.closest(".watch")?.querySelector(".ptools"); // on a TV the badge and the switch are among the options under the picture: no arrow reaches over it
     if (onTv() && tools && !tools.querySelector("[data-golive]")) tools.insertAdjacentHTML("afterbegin", `<button class="ghost" data-golive>${ICON.next}Back to live</button><button class="ghost" data-lowlat></button>`);

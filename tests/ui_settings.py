@@ -73,6 +73,8 @@ with sync_playwright() as pw:
     check("Phone: each section opens, fits, and Back returns to the list", sections)
 
     def person():
+        go(p, "/#/settings/people", ".prow")
+        said = "Can't request" in p.inner_text("[data-user='2']") and "Can't request" not in p.inner_text("[data-user='1']")  # an admin asks as the key's owner
         go(p, "/#/settings/people/2", "[data-seerr]")
         box = "[data-user='2'] [data-seerr]"
         w = p.evaluate("(s) => document.querySelector(s).getBoundingClientRect().width", box)
@@ -80,7 +82,7 @@ with sync_playwright() as pw:
         p.select_option(box, "7")
         p.wait_for_selector("#toast.show:has-text('Saved')", timeout=5000)
         p.wait_for_timeout(500)
-        return w > 200 and not p.evaluate(WIDE) and p.evaluate("api('/api/users').then((u) => u.find((x) => x.id === 2).seerr_id)") == 7
+        return said and w > 200 and not p.evaluate(WIDE) and p.evaluate("api('/api/users').then((u) => u.find((x) => x.id === 2).seerr_id)") == 7
     check("Phone: a person's Seerr user can be read and chosen", person)
 
     def closed():

@@ -66,6 +66,7 @@ body.tv .crow b { font-size: var(--t-m); } body.tv .crow small { font-size: var(
 body.tv .strip.faces { grid-auto-columns: 132px; }
 body.tv .livebar { left: auto; right: 56px; top: 46px; } body.tv .livebar :is(.livefull, .lowlat) { display: none; } /* they are among the options */
 body.tvopts #view .tvtools .ghost:focus { background: var(--text); color: var(--bg); }
+body.tv .chips.tabs { overflow: visible; margin-bottom: 4px; }
 body.tv .missed { justify-content: flex-start; }
 
 /* the channel cards of a search, and Music's folder */
