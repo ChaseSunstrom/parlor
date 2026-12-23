@@ -165,10 +165,10 @@ async function showTwitch(t, login, sub, id) {
     paint(t, `<div class="watch twatch${what ? "" : " withchat"}">
       <div class="tplayer"><div class="player-wrap"><div class="player" id="player"><video id="video" playsinline controls poster="${esc(c.live?.preview || what?.thumb || "")}"></video></div></div>
         <div class="ptools tvtools">${what ? "" : `<button class="ghost" data-golive>${ICON.next}Back to live</button><button class="ghost" data-lowlat aria-pressed="${!!pref("lowLatency")}">Low latency: ${pref("lowLatency") ? "on" : "off"}</button>`}${follow("tw-in")}<a class="ghost" href="${twHref(c.login, "/about")}">${ICON.user}Broadcasts and clips</a></div></div>
-      ${what ? "" : `<aside class="tchat" aria-label="Chat"><h3>Chat <small class="dim">read-only</small></h3><ol id="chat" aria-live="off"><li class="dim" data-quiet>Quiet so far.</li></ol></aside>`}
       <div class="tinfo"><div class="vinfo"><h1>${esc(showing.title || c.name)}</h1>
         <div class="crow twho"><a href="${twHref(c.login, "/about")}">${faceOf(c.name, c.avatar)}<span><b>${esc(c.name)}</b><small>${esc(what ? "Twitch" : [watching(c.live.viewers), c.live.game].filter(Boolean).join(" · "))}</small></span></a>${what && c.live ? `<a class="ghost small" href="${twHref(c.login)}">Watch live</a>` : follow("small")}</div>
 </div></div>
+      ${what ? "" : `<aside class="tchat" aria-label="Chat"><h3>Chat <small class="dim">read-only</small></h3><ol id="chat" aria-live="off"><li class="dim" data-quiet>Quiet so far.</li></ol></aside>`}
       <div class="tmore">${lists}</div>
     </div>`);
   }

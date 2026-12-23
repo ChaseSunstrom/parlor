@@ -319,7 +319,7 @@ async function showPerson(t, id) {
     ${u.admin ? "" : `<form class="panel access"><h3>What ${esc(u.name)} can use</h3>
       ${Object.entries(SECTION_NAMES).map(([k, [label, note]]) => tick("section", k, !u.blocked.includes(k), label, note)).join("")}
       ${libs ? `<h4>Libraries they see</h4>${tick("all", "1", u.libraries === null, "All of them, new ones too")}
-        ${libs.map((l) => tick("lib", l.id, u.libraries === null || u.libraries.includes(l.id), l.name)).join("")}` : `<p>Jellyfin isn't connected, so its libraries can't be limited yet.</p>`}
+        ${libs.map((l) => tick("lib", l.id, u.libraries === null || u.libraries.includes(l.id), l.name)).join("")}` : `<p>Jellyfin didn't give its libraries: what they see there stays as it is.</p>`}
       ${ratings?.length ? `<label class="field"><span>Age limit</span><select name="rating"><option value="">None</option>${ratings.map((r) => `<option value="${r.value}"${u.max_rating === r.value ? " selected" : ""}>Up to ${esc(r.name)}</option>`).join("")}${
         u.max_rating != null && !ratings.some((r) => r.value === u.max_rating) ? `<option value="${u.max_rating}" selected>Up to rating ${u.max_rating}</option>` : ""}</select>
         <small>What is rated above it, or not at all, is hidden everywhere. YouTube has no ratings: switch Watch off for a child.</small></label>` : ""}
@@ -338,13 +338,14 @@ async function showPerson(t, id) {
       ${switchLine("pAdmin", "Admin", u.admin, "Can change everything in Settings.")}
       <div class="actions">${u.jellyfin ? "" : `<button class="ghost" data-reset>Set a new password</button>`}<button class="ghost danger" data-delete-user>Delete account</button></div></section>`}
     </div></div>`);
-  const change = (body, said) => patch(`/api/users/${u.id}`, body).then(() => { toast(said); keepScroll = true; route(); }, (err) => { toast(err.message); keepScroll = true; route(); });
+  const redraw = () => { keepScroll = true; route(); };
+  const change = (body, said, then = () => {}) => patch(`/api/users/${u.id}`, body).then(() => { toast(said); then(); }, (err) => { toast(err.message); redraw(); }); // what is ticked and not saved yet stays
   $("#pHouse").addEventListener("change", (e) => change({ household: e.target.checked }, e.target.checked ? `${u.name} can be picked on the TVs` : `${u.name} is off the TVs`));
-  $("#pAdmin")?.addEventListener("change", (e) => change({ admin: e.target.checked }, e.target.checked ? `${u.name} is an admin` : `${u.name} is a member`));
+  $("#pAdmin")?.addEventListener("change", (e) => change({ admin: e.target.checked }, e.target.checked ? `${u.name} is an admin` : `${u.name} is a member`, redraw));
   $("[data-seerr]")?.addEventListener("change", (e) => change(e.target.value ? { seerr_id: +e.target.value } : { unlink_seerr: true }, "Saved"));
   $("[data-jfform]")?.addEventListener("submit", (e) => { e.preventDefault(); change({ jf_user: $("[data-jf]").value.trim() }, "Saved"); }); // empty: back to the house's
-  $("[data-clear-pin]")?.addEventListener("click", () => sure(`Clear ${u.name}'s PIN?`, "TVs switch to them without asking until they set a new one.", "Clear it", () => change({ clear_pin: true }, "PIN cleared")));
-  $("[data-reset]")?.addEventListener("click", () => sure(`A new password for ${u.name}`, "They are signed out everywhere.", "Set it", (pw) => patch(`/api/users/${u.id}`, { password: pw }).then(() => toast("Password set"), (err) => toast(err.message)),
+  $("[data-clear-pin]")?.addEventListener("click", () => sure(`Clear ${u.name}'s PIN?`, "TVs switch to them without asking until they set a new one.", "Clear it", () => change({ clear_pin: true }, "PIN cleared", () => $("[data-clear-pin]")?.parentElement.remove())));
+  $("[data-reset]")?.addEventListener("click", () => sure(`A new password for ${u.name}`, "They are signed out everywhere and their API keys stop working. Their private videos open only with their recovery code.", "Set it", (pw) => patch(`/api/users/${u.id}`, { password: pw }).then(() => toast("Password set"), (err) => toast(err.message)),
     { danger: false, field: { label: "New password (8 characters or more)", type: "password", min: 8 } }));
   $("[data-delete-user]")?.addEventListener("click", () => sure(`Delete ${u.name}'s account?`, "Their subscriptions, history and Watch later go with it.", "Delete it", () => del(`/api/users/${u.id}`).then(() => { toast(`${u.name} is deleted`); go("#/settings/people"); }, (err) => toast(err.message))));
   const form = $("form.access"), all = form?.elements.all;
