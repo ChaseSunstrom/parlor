@@ -1,131 +1,157 @@
 /* Music: music-fndr's pages, whole (from its static/index.html), under the Music section. */
-const credits = (list) => list.map((a) => `<a href="#/artist/${esc(a.id)}">${esc(a.name)}</a>`).join(", ");
-const creditText = (list) => list.map((a) => a.name).join(", ");
+const creditText = (list) => (list || []).map((a) => a.name).join(", ");
 const KIND = { album: "Album", single: "Single", ep: "EP", compilation: "Compilation" };
 
 /* ---------- building blocks ---------- */
 
+const noDownloads = () => document.body.classList.contains("no-downloads"); // Downloads are closed to this account
 const dlData = (item) => esc(JSON.stringify(item));
-const dlButton = (item, label) =>
-  `<button class="dl" data-dl="${dlData(item)}" aria-label="Download ${esc(label)}">${ICON.dl}</button>`;
 const bigButton = (item, label) =>
   `<button class="primary" data-dl="${dlData(item)}">${ICON.dl}<span>${esc(label)}</span></button>`;
+
+/* A song on Spotify, on any page: pressed, it plays when it is in the music folder, with the page's others that are; else it opens what
+   can be done with it, which is also behind its ⋯ */
+const songsShown = new Map(); // by Spotify's id
+const songItem = (t) => ({ kind: "track", id: t.id, title: t.name, subtitle: creditText(t.artists), image: t.image });
 function trackRow(t, i, { art = false, album = true } = {}) {
-  const item = { kind: "track", id: t.id, title: t.name, subtitle: creditText(t.artists), image: t.image };
-  return `<li class="row">
-    ${art ? img(t.image, "thumb") : `<span class="num">${i + 1}</span>`}
-    <span class="what">
-      <span class="title">${esc(t.name)}${t.explicit ? '<abbr class="e" title="Explicit">E</abbr>' : ""}</span>
-      <span class="by">${credits(t.artists)}</span>
-    </span>
-    <span class="alb">${album && t.album?.name ? `<a href="#/album/${esc(t.album.id)}">${esc(t.album.name)}</a>` : ""}</span>
-    <span class="dur">${mmss(t.ms)}</span>
-    ${have.has(t.id)
-      ? `<span class="have" role="img" aria-label="In your library" title="In your library">${ICON.ok}</span>`
-      : dlButton(item, `${t.name} by ${item.subtitle}`)}
-  </li>`;
+  songsShown.set(t.id, t);
+  const mine = have.has(t.id);
+  return songRow({
+    lead: art ? img(t.image, "thumb") : songNumber(i + 1), name: t.name, label: `${t.name} by ${creditText(t.artists)}`,
+    by: `${t.explicit ? '<abbr class="e" title="Explicit">E</abbr>' : ""}${mine ? `<span class="mine" role="img" aria-label="In your library" title="In your library">${ICON.ok}</span>` : ""}${esc(creditText(t.artists))}`,
+    alb: album && t.album?.name ? (onTv() ? esc(t.album.name) : `<a href="#/album/${esc(t.album.id)}">${esc(t.album.name)}</a>`) : "", dur: mmss(t.ms), attrs: mine ? `data-src="${esc(localSrc(have.get(t.id)))}"` : "",
+    now: mine && dock.queue[dock.at]?.src === localSrc(have.get(t.id)), play: `data-song="${esc(t.id)}"${mine ? "" : ' aria-haspopup="dialog"'}`, more: `data-song-more="${esc(t.id)}" aria-haspopup="dialog"`,
+  });
 }
+const rows = (tracks, opts) => (tracks.length ? `<ol class="rows songlist">${tracks.map((t, i) => trackRow(t, i, opts)).join("")}</ol>` : "");
+function songSheet(t) {
+  const s = have.get(t.id), artists = (t.artists || []).filter((a) => a.id).slice(0, 3);
+  sheet({ title: `${t.name} · ${creditText(t.artists)}`, image: t.image ? artUrl(t.image) : "", items: [
+    s && [ICON.play, "Play", () => dockPlay([localItem(s)], 0, false)],
+    s && [ICON.queue, "Add to queue", () => dockAdd([localItem(s)], false)],
+    !s && !noDownloads() && [ICON.dl, "Download", () => queueDownload(songItem(t))],
+    s && [ICON.shelf, "Show in your library", libHref(s.album_artist, s.album)],
+    t.album?.id && [ICON.disc, "Go to the album", `#/album/${esc(t.album.id)}`],
+    ...artists.map((a) => [ICON.user, artists.length > 1 ? `Go to ${a.name}` : "Go to the artist", `#/artist/${esc(a.id)}`]),
+  ].filter(Boolean) });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-song], [data-song-more]");
+  if (!b) return;
+  const t = songsShown.get(b.dataset.song || b.dataset.songMore);
+  if (b.dataset.songMore || !have.has(t.id)) return songSheet(t);
+  const list = [...b.closest(".songlist").querySelectorAll("[data-song]")].map((x) => x.dataset.song).filter((id) => have.has(id));
+  dockPlay(list.map((id) => localItem(have.get(id))), list.indexOf(t.id), false);
+});
 
+/** an album, an artist or a playlist on Spotify, as a card: behind its ⋯, the download */
 function tile(kind, x, sub, downloadable = true) {
-  const href = `#/${kind}/${esc(x.id)}`;
-  const item = { kind, id: x.id, title: x.name, subtitle: sub, image: x.image };
-  return `<article class="tile ${kind}${downloadable ? " has-more" : ""}">
-    <div class="cover">
-      <a href="${href}" tabindex="-1" aria-hidden="true">${img(x.image)}</a>
-      ${downloadable ? dlButton(item, x.name) : ""}
-    </div>${downloadable ? ownMore(x.name) : ""}
-    <a class="name" href="${href}">${esc(x.name)}</a>
-    <span class="sub">${esc(sub)}</span>
-  </article>`;
+  return card({ href: `#/${kind}/${esc(x.id)}`, shape: kind === "artist" ? "round" : "square", art: x.image, title: x.name, sub: kind === "artist" && sub === "Artist" ? "" : sub,
+    more: downloadable && !noDownloads() ? ["spotify", { kind, id: x.id, title: x.name, subtitle: sub, image: x.image }] : null });
 }
-
-const rows = (tracks, opts) => (tracks.length ? `<ol class="rows">${tracks.map((t, i) => trackRow(t, i, opts)).join("")}</ol>` : "");
+CARD_MORE.spotify = (item) => [
+  [ICON.dl, `Download the ${item.kind}`, () => queueDownload(item)],
+  [item.kind === "playlist" ? ICON.queue : ICON.disc, `Open the ${item.kind}`, () => go(`#/${item.kind}/${item.id}`)],
+];
+/** puts the cursor in the search box, which on a phone lies behind its icon; a TV has a keyboard of its own */
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-find]")) return;
+  if (onTv()) return go("#/tvsearch");
+  document.body.classList.add("searching");
+  input.focus();
+});
+const findButton = (words) => `<button class="primary small" data-find>${ICON.find}${esc(words)}</button>`;
+/** the shape of a page of music while it is asked for */
+const musicWait = (rowsToo = true) => `<div class="wrap" aria-busy="true">${rowsToo ? `<div class="shelf-head"><div class="skel line short"></div></div>` : ""}${skeletons(8, "q", rowsToo ? "strip" : "jgrid squares")}${rowsToo ? `<div class="shelf-head"><div class="skel line short"></div></div>${songsWait(8)}` : ""}</div>`;
+const songsWait = (n) => `<ol class="rows" aria-busy="true">${`<li class="row"><span class="skel thumb"></span><span class="what"><span class="skel line"></span><span class="skel line short"></span></span></li>`.repeat(n)}</ol>`;
 /* ---------- pages ---------- */
 
 async function showHome(t) {
   input.value = "";
-  const intro = `<section class="home">${aurora}
-    <h1>Find music for your library</h1>
-    <p>Search for an artist, album, song or playlist, or paste a Spotify link. Everything you download goes straight into your music folder.</p>
-    ${musicChips("discover")}
-  </section>`;
-  paint(t, intro + `<div class="wrap">${SPIN}</div>`);
-  let feed;
-  try { feed = await api("/music/api/home"); } catch { return paint(t, intro); }
-  const fresh = feed.new.map((a) => tile("album", a, creditText(a.artists))).join("");
-  const lists = feed.playlists.map((p) => tile("playlist", p, p.owner ? `By ${p.owner}` : "Playlist")).join("");
-  paint(t, intro + `<div class="wrap">
-    ${section("New this week", grid(fresh, "strip"))}
-    ${section("Top 10 worldwide", rows(feed.chart, { art: true }))}
-    ${section("Playlists", grid(lists))}
-  </div>`);
+  const head = `<section class="home"><h1>Music</h1>${musicChips()}</section>`;
+  if (!keepScroll) paint(t, head + musicWait());
+  const feed = await api("/music/api/home").catch((err) => { paint(t, head + errorBox(err)); if (t === ticket) onFailed(); });
+  if (!feed) return;
+  await libraryKnown();
+  if (t !== ticket) return;
+  const html = shelf("New this week", grid(feed.new.map((a) => tile("album", a, creditText(a.artists))).join(""), "strip"))
+    + shelf("Playlists", grid(feed.playlists.map((p) => tile("playlist", p, p.owner ? `By ${p.owner}` : "")).join(""), "strip"))
+    + shelf("Top 10 worldwide", rows(feed.chart, { art: true }));
+  paint(t, head + (html ? `<div class="wrap">${html}</div>` : stateBox({ icon: ICON.disc, title: "Nothing to discover right now", text: "Look for an artist, an album or a song, or paste a Spotify link.", action: findButton("Find music") })));
 }
 
 async function showSearch(t, q) {
   input.value = q;
+  if (!keepScroll && !$(".songlist", stage)) paint(t, musicWait());
   const r = await api(`/music/api/search?q=${encodeURIComponent(q)}`);
   if (r.link) return openLink(t, r.link);
-  const albums = r.albums.map((a) => tile("album", a, [a.year, creditText(a.artists)].filter(Boolean).join(", "))).join("");
-  const artists = r.artists.map((a) => tile("artist", a, "Artist", false)).join("");
-  const lists = r.playlists.map((p) => tile("playlist", p, p.owner ? `By ${p.owner}` : "Playlist")).join("");
-  const html =
-    section("Songs", rows(r.tracks.slice(0, 8), { art: true })) +
-    section("Artists", grid(artists, "strip")) +
-    section("Albums", grid(albums)) +
-    section("Playlists", grid(lists));
-  paint(t, html
-    ? `<div class="wrap">${html}</div>`
-    : `<div class="note"><strong>Nothing matches “${esc(q)}”</strong>Check the spelling, or try just the artist or album name.</div>`);
+  await libraryKnown();
+  const html = shelf("Songs", rows(r.tracks.slice(0, 8), { art: true }))
+    + shelf("Artists", grid(r.artists.map((a) => tile("artist", a, "", false)).join(""), "strip"))
+    + shelf("Albums", grid(r.albums.map((a) => tile("album", a, [creditText(a.artists), a.year].filter(Boolean).join(" · "))).join(""), "strip"))
+    + shelf("Playlists", grid(r.playlists.map((p) => tile("playlist", p, p.owner ? `By ${p.owner}` : "")).join(""), "strip"));
+  paint(t, html ? `<div class="wrap">${html}</div>`
+    : stateBox({ icon: ICON.find, title: `Nothing matches “${q}”`, text: "Check the spelling, or try just the artist or the album's name." }));
 }
+
+/** what a page of songs is for: to download them, or to play them once they are all yours; the ones you have can be played meanwhile */
+function songsBar(tracks, item, word, all = item.kind !== "artist") { // all: these are all the songs there are
+  const mine = tracks.filter((x) => have.has(x.id)).length;
+  return mine && mine === tracks.length && all ? actBar(`<button class="primary" data-songs-play>${ICON.play}<span>Play</span></button>`, [act(ICON.shuffle, "Shuffle", { attrs: "data-songs-shuffle" })])
+    : actBar(bigButton(item, `Download ${mine && item.kind === "album" ? "the rest" : word}`), [mine > 0 && act(ICON.play, `Play ${mine} you have`, { attrs: "data-songs-play" })]);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-songs-play], [data-songs-shuffle]");
+  if (!b) return;
+  const list = $$(".songlist [data-song]", stage).map((x) => x.dataset.song).filter((id) => have.has(id)).map((id) => localItem(have.get(id))), mix = b.matches("[data-songs-shuffle]");
+  dockPlay(list, mix ? Math.floor(Math.random() * list.length) : 0, mix);
+});
 
 async function showAlbum(t, id) {
   const a = await api(`/music/api/album/${id}`);
-  const kind = KIND[a.type] || "Album";
+  await libraryKnown();
+  const kind = KIND[a.type] || "Album", by = creditText(a.artists), first = a.artists.find((x) => x.id);
   const owned = a.tracks.filter((x) => have.has(x.id)).length;
-  const meta = `<span>${credits(a.artists)}</span><span>${esc(a.year || "")}</span><span>${plural(a.total, "song")}, ${minutes(a.tracks)} min</span>` +
-    (owned ? `<span>${owned === a.tracks.length ? "All" : owned} in your library</span>` : "");
-  const item = { kind: "album", id: a.id, title: a.name, subtitle: creditText(a.artists), image: a.image };
-  paint(t, hero({ kind, title: a.name, image: a.image, tintColor: a.color, meta, action: bigButton(item, `Download ${kind.toLowerCase()}`) }) +
-    `<div class="wrap">${section("Songs", rows(a.tracks, { album: false }))}${a.label ? `<p class="note" style="padding:24px 0">${esc(a.label)}</p>` : ""}</div>`);
+  const page = hero({ kind, title: a.name, image: a.image, tintColor: a.color, action: songsBar(a.tracks, { kind: "album", id: a.id, title: a.name, subtitle: by, image: a.image }, kind.toLowerCase()),
+    meta: [onTv() ? by : first ? kind : "", a.year, `${plural(a.total, "song")}, ${minutes(a.tracks)} min`, owned && (owned === a.tracks.length ? "All in your library" : `${owned} in your library`)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("") });
+  paint(t, (first ? upTo(page, by, `#/artist/${esc(first.id)}`) : page) + `<div class="wrap">${rows(a.tracks, { album: false })}${a.label ? `<p class="fine">${esc(a.label)}</p>` : ""}</div>`);
 }
 
 async function showPlaylist(t, id) {
   const p = await api(`/music/api/playlist/${id}`);
-  const item = { kind: "playlist", id: p.id, title: p.name, subtitle: p.owner ? `By ${p.owner}` : "Playlist", image: p.image };
-  const meta = `<span>${p.owner ? `By ${esc(p.owner)}` : ""}</span><span>${plural(p.total, "song")}</span>`;
-  const more = p.total > p.tracks.length ? `<small>Showing the first ${p.tracks.length}; the download gets all ${p.total}.</small>` : "";
-  paint(t, hero({ kind: "Playlist", title: p.name, image: p.image, tintColor: p.color, meta, blurb: plain(p.description), action: bigButton(item, "Download playlist") + more }) +
-    `<div class="wrap">${section("Songs", rows(p.tracks, { art: true }))}</div>`);
+  await libraryKnown();
+  const meta = [p.owner && `By ${p.owner}`, plural(p.total, "song")].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
+  paint(t, hero({ kind: "Playlist", title: p.name, image: p.image, tintColor: p.color, meta, blurb: plain(p.description),
+    action: songsBar(p.tracks, { kind: "playlist", id: p.id, title: p.name, subtitle: p.owner ? `By ${p.owner}` : "Playlist", image: p.image }, "playlist", p.total <= p.tracks.length) }) +
+    `<div class="wrap">${rows(p.tracks, { art: true })}${p.total > p.tracks.length ? `<p class="fine">These are the first ${p.tracks.length}. The download gets all ${p.total}.</p>` : ""}</div>`);
 }
 
 async function showArtist(t, id) {
   const a = await api(`/music/api/artist/${id}`);
-  const releases = a.albums.length + a.singles.length;
-  const item = { kind: "artist", id: a.id, title: a.name, subtitle: "Discography", image: a.image };
-  const action = releases
-    ? bigButton(item, "Download discography") + `<small>${plural(a.albums.length, "album")} and ${plural(a.singles.length, "single")}</small>`
-    : "";
-  const meta = a.listeners ? `<span>${compact.format(a.listeners)} monthly listeners</span>` : "";
-  const byYear = (r) => r.year || "";
-  paint(t, hero({ kind: "Artist", title: a.name, image: a.image, round: true, tintColor: a.color, photo: a.header, meta, action }) +
+  await libraryKnown();
+  const releases = a.albums.length + a.singles.length, byYear = (r) => String(r.year || "");
+  const meta = [a.listeners && `${compact.format(a.listeners)} monthly listeners`, a.albums.length && plural(a.albums.length, "album"), a.singles.length && plural(a.singles.length, "single")].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
+  paint(t, hero({ kind: "Artist", title: a.name, image: a.image, round: true, tintColor: a.color, photo: a.header, meta,
+    action: releases ? songsBar(a.top, { kind: "artist", id: a.id, title: a.name, subtitle: "Discography", image: a.image }, "everything") : "" }) +
     `<div class="wrap">
-      ${section("Popular", rows(a.top, { art: true }))}
-      ${section("Albums", grid(a.albums.map((r) => tile("album", r, byYear(r))).join("")))}
-      ${section("Singles and EPs", grid(a.singles.map((r) => tile("album", r, [byYear(r), KIND[r.type]].filter(Boolean).join(", "))).join("")))}
-      ${section("Compilations", grid(a.compilations.map((r) => tile("album", r, byYear(r))).join("")))}
+      ${shelf("Popular", rows(a.top, { art: true }))}
+      ${shelf("Albums", grid(a.albums.map((r) => tile("album", r, byYear(r))).join("")))}
+      ${shelf("Singles and EPs", grid(a.singles.map((r) => tile("album", r, [byYear(r), KIND[r.type]].filter(Boolean).join(" · "))).join("")))}
+      ${shelf("Compilations", grid(a.compilations.map((r) => tile("album", r, byYear(r))).join("")))}
     </div>`);
 }
 
-let have = new Set(); // Spotify ids of songs already in the music folder
+let have = new Map(); // the songs in the music folder, by their Spotify id
 let unorganized = 0; // songs not yet in Artist/Album folders
 async function loadLibrary() {
   const lib = await api("/music/api/library");
-  have = new Set(lib.songs.map((s) => s.id).filter(Boolean));
+  have = new Map(lib.songs.filter((s) => s.id).map((s) => [s.id, s]));
   unorganized = lib.unorganized;
   return lib.songs;
 }
 
-const coverUrl = (s) => `/music/api/library/cover?path=${encodeURIComponent(s.path)}`;
+/** a song's cover from the disk, no bigger than it is shown: w is 128 in a row */
+const coverUrl = (s, w = 0) => `/music/api/library/cover?path=${encodeURIComponent(s.path)}${w ? `&w=${w}` : ""}`;
 const libHref = (artist, album) => `#/library/${encodeURIComponent(artist)}/${encodeURIComponent(album)}`;
 
 // artist -> albums -> songs, artists A to Z, newest albums first
@@ -145,25 +171,15 @@ function shelves(songs) {
     .map(([name, albums]) => ({ name, albums: [...albums.values()].sort((x, y) => (y.year || 0) - (x.year || 0)) }));
 }
 
-function localTile(a) {
-  const href = libHref(a.artist, a.album);
-  return `<article class="tile">
-    <div class="cover"><a href="${href}" tabindex="-1" aria-hidden="true">${img(a.cover)}</a></div>
-    <a class="name" href="${href}">${esc(a.album || "No album tag")}</a>
-    <span class="sub">${esc([a.year, plural(a.songs.length, "song")].filter(Boolean).join(", "))}</span>
-  </article>`;
-}
-
-const tidyPanel = () => `<section class="tidy">
-  <div class="head">
-    <div><strong>Organize your music folder</strong>
-      <p>${unorganized
-        ? `${plural(unorganized, "song")} aren't in Artist / Album folders yet. Organize before using Get missing songs, or those songs download again.`
-        : "Moves every song into Artist / Album folders, named the way new downloads are, so nothing gets downloaded twice."} Nothing is overwritten or deleted.</p></div>
-    <button class="ghost" data-tidy="check">Check folder</button>
-  </div>
-  <div id="tidyResult" aria-live="polite"></div>
-</section>`;
+const localTile = (a) => card({ href: libHref(a.artist, a.album), shape: "square", art: a.cover, title: a.album || "No album tag", sub: [a.artist, a.year].filter(Boolean).join(" · "), more: ["local", [a.artist, a.album]] });
+CARD_MORE.local = ([artist, album]) => {
+  const list = () => localItems(localSongs(artist, album));
+  return [
+    [ICON.play, "Play", () => dockPlay(list(), 0, false)],
+    [ICON.queue, "Add to queue", () => dockAdd(list(), false)],
+    completable(artist) && !noDownloads() && [ICON.dl, `Get what's missing by ${artist}`, () => askComplete([artist])],
+  ].filter(Boolean);
+};
 
 let librarySongs = [];
 const completable = (name) => !/^(various artists|unknown artist)$/i.test(name);
@@ -180,79 +196,84 @@ async function completeArtist(name) {
   });
 }
 
-async function completeArtists(names, button) {
-  button.disabled = true;
+/** queue what is missing by these artists: a big thing, so it is said first what comes */
+function askComplete(names) {
+  sheet({ title: names.length > 1 ? `Download everything missing by your ${plural(names.length, "artist")}? Songs you have are skipped.` : `Download everything missing by ${names[0]}? Songs you have are skipped.`, items: [
+    unorganized > 0 && [ICON.shelf, `Tidy the folder first: ${plural(unorganized, "song")} could come twice`, tidySheet],
+    [ICON.dl, names.length > 1 ? "Download them all" : "Download them", () => completeArtists(names)],
+  ].filter(Boolean) });
+}
+async function completeArtists(names) {
   let queued = 0;
   const missed = [];
   for (const name of names) {
+    if (names.length > 1) toast(`Looking up ${queued + missed.length + 1} of ${names.length}: ${name}`);
     try { await completeArtist(name); queued++; } catch { missed.push(name); }
-    if (names.length > 1) button.textContent = `Queued ${queued + missed.length} of ${names.length}…`;
   }
-  button.textContent = names.length > 1 ? `Queued ${plural(queued, "artist")}` : "Queued";
   toast(missed.length
-    ? `Queued ${plural(queued, "artist")}. Couldn't find ${missed.slice(0, 3).join(", ")}${missed.length > 3 ? " and others" : ""} on Spotify.`
-    : `Queued ${names.length > 1 ? plural(queued, "artist") : names[0]}. Songs you already have are skipped.`, true);
+    ? `${queued ? `Queued ${plural(queued, "artist")}. ` : ""}Couldn't find ${missed.slice(0, 3).join(", ")}${missed.length > 3 ? " and others" : ""} on Spotify.`
+    : `Queued ${names.length > 1 ? plural(queued, "artist") : names[0]}. Songs you already have are skipped.`, queued > 0);
   poll();
 }
 
 async function showLibrary(t, [artist, album] = []) {
-  paint(t, `<div class="note">${SPIN}<p>Reading your music folder. The first time can take a minute.</p></div>`);
-  const songs = (librarySongs = await loadLibrary());
-  if (artist !== undefined && album !== undefined) return showLocalAlbum(t, songs, artist, album);
-  const all = shelves(songs);
-  const albums = all.reduce((n, a) => n + a.albums.length, 0);
+  const one = artist !== undefined && album !== undefined, head = `<section class="home"><h1>Your library</h1>${musicChips()}`;
+  let slow = 0;
+  if (!one && !keepScroll) {
+    paint(t, `${head}<div class="picks"><span class="n"></span></div></section>${musicWait(false)}`);
+    slow = setTimeout(() => { const n = t === ticket && $(".picks .n", stage); if (n) n.textContent = "Reading your music folder. The first time can take a minute."; }, 4000);
+  }
+  const songs = (librarySongs = await loadLibrary().finally(() => clearTimeout(slow)));
+  if (one) return showLocalAlbum(t, songs, artist, album);
+  const all = shelves(songs).flatMap((a) => a.albums), artists = new Set(songs.map((s) => s.album_artist)).size;
+  const lists = `<a class="ghost small" href="#/playlists">${ICON.queue}Playlists</a>`;
+  if (!songs.length) return paint(t, `${head}<div class="picks"><span class="n"></span>${lists}</div></section>${stateBox({ icon: ICON.disc, title: "Your music folder is empty", text: noDownloads() ? "What is put in it shows here." : "Find something you like and download it: it lands here.", action: findButton("Find music") })}`);
   const render = (q) => {
-    const needle = q.trim().toLowerCase();
-    const has = (text) => (text || "").toLowerCase().includes(needle);
-    const hits = all
-      .map(({ name, albums }) => ({ name, albums: !needle || has(name) ? albums : albums.filter((a) => has(a.album) || a.songs.some((s) => has(s.name))) }))
-      .filter((a) => a.albums.length);
-    return hits.length
-      ? hits.map(({ name, albums }) => `<div class="shelf-head"><h2>${esc(name)}</h2>${completable(name)
-          ? `<button class="ghost" data-complete="${esc(name)}">Get missing songs</button>` : ""}</div>${grid(albums.map(localTile).join(""))}`).join("")
-      : `<p class="note" style="padding:24px 0">Nothing in your library matches “${esc(q)}”.</p>`;
+    const needle = q.trim().toLowerCase(), has = (text) => (text || "").toLowerCase().includes(needle);
+    const hits = needle ? all.filter((a) => has(a.artist) || has(a.album) || a.songs.some((s) => has(s.name))) : all;
+    return hits.length ? `<div class="jgrid squares">${hits.map(localTile).join("")}</div>` : stateBox({ icon: ICON.find, title: `Nothing here matches “${q}”`, action: `<button class="primary small" data-unfilter>Show all</button>` });
   };
-  paint(t, `<section class="home">${aurora}
-      <h1>Your library</h1>
-      <p>${plural(all.length, "artist")}, ${plural(albums, "album")} and ${plural(songs.length, "song")} in your music folder.</p>
-      ${musicChips("library")}
-      <div class="chips page-actions"><a href="#/playlists">Playlists</a></div>
-    </section>
-    <div class="wrap">
-      ${songs.length ? `<div class="lib-tools">
-        <input class="filter" id="filter" type="search" placeholder="Filter by artist, album or song" aria-label="Filter your library">
-        <button class="ghost" data-complete-all>Get missing songs for every artist</button>
-      </div>` : ""}
-      <div id="shelf">${songs.length ? render("") : `<p class="note" style="padding:24px 0">Your music folder is empty. Search for something above and download it.</p>`}</div>
-      ${tidyPanel()}
-    </div>`);
-  $("#filter")?.addEventListener("input", (e) => { $("#shelf").innerHTML = render(e.target.value); });
+  paint(t, `${head}
+      <div class="picks mine"><span class="n">${plural(all.length, "album")}<i class="wideonly"> by ${plural(artists, "artist")}, ${plural(songs.length, "song")}</i></span>
+        <input class="filter" id="filter" type="search" placeholder="Artist, album or song" aria-label="Filter your library" autocomplete="off">
+        <button class="ghost-round" id="filterOpen" aria-label="Filter your library" aria-expanded="false" aria-controls="filter">${ICON.find}</button>${lists}
+        ${onTv() || noDownloads() ? "" : `<button class="ghost-round" id="libMore" aria-label="More for your library" aria-haspopup="dialog">${ICON.more}</button>`}</div></section>
+    <div class="wrap" id="shelf">${render("")}</div>`);
+  const box = $("#filter");
+  box.addEventListener("input", () => { $("#shelf").innerHTML = render(box.value); });
+  $("#shelf").addEventListener("click", (e) => { if (e.target.closest("[data-unfilter]")) { box.value = ""; $("#shelf").innerHTML = render(""); } });
+  $("#filterOpen").addEventListener("click", () => { // a phone's field takes the line's place, and gives it back empty
+    const open = $(".picks.mine").classList.toggle("finding");
+    $("#filterOpen").innerHTML = open ? ICON.x : ICON.find;
+    $("#filterOpen").setAttribute("aria-expanded", String(open));
+    $("#filterOpen").setAttribute("aria-label", open ? "Close the filter" : "Filter your library");
+    if (open) box.focus(); else if (box.value) { box.value = ""; $("#shelf").innerHTML = render(""); }
+  });
+  $("#libMore")?.addEventListener("click", () => sheet({ title: "Your library", items: [
+    [ICON.dl, "Get missing songs for every artist", () => askComplete([...new Set(librarySongs.map((s) => s.album_artist))].filter(completable))],
+    [ICON.shelf, unorganized ? `Tidy the folder: ${plural(unorganized, "song")} loose` : "Tidy the music folder", tidySheet],
+  ] }));
 }
 
+const localSongs = (artist, album) => librarySongs.filter((s) => s.album_artist === artist && s.album === album)
+  .sort((a, b) => a.disc - b.disc || (a.track ?? 1e9) - (b.track ?? 1e9) || a.name.localeCompare(b.name));
+/** a song of the music folder as the player takes it; art: a song of its album that has a picture, when it has none */
+const localItem = (s, art) => ({ src: localSrc(s), title: s.name, by: (s.artists || []).join(", "), album: s.album, image: s.art ? coverUrl(s) : art && coverUrl(art), href: libHref(s.album_artist, s.album), runtime: (s.ms || 0) / 1000 });
+const localItems = (list) => list.map((s) => localItem(s, list.find((x) => x.art)));
+
 function showLocalAlbum(t, songs, artist, album) {
-  const list = songs
-    .filter((s) => s.album_artist === artist && s.album === album)
-    .sort((a, b) => a.disc - b.disc || (a.track ?? 1e9) - (b.track ?? 1e9) || a.name.localeCompare(b.name));
+  const list = localSongs(artist, album);
   if (!list.length) {
-    return paint(t, `<div class="note"><strong>That album isn't in your library any more</strong>It may have been moved or renamed. <a href="#/library">Back to your library</a></div>`);
+    return paint(t, stateBox({ icon: ICON.disc, title: "That album isn't here any more", text: "It may have been moved or renamed.", action: `<a class="primary small" href="#/library">Your library</a>` }));
   }
-  const art = list.find((s) => s.art);
-  const year = list.find((s) => s.year)?.year;
-  const folder = list[0].path.split("/").slice(0, -1).join("/") || "The top of your music folder";
-  const meta = `<span><a href="#/library">${esc(artist)}</a></span><span>${esc(year || "")}</span><span>${plural(list.length, "song")}, ${minutes(list)} min</span>`;
-  const row = (s, i) => `<li class="row" data-src="${esc(localSrc(s))}">
-    <span class="num"><span class="n">${esc(s.track ?? "")}</span><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span></span>
-    <span class="what"><button class="title linkish" data-local-play="${i}">${esc(s.name)}</button><span class="by">${esc(s.artists.join(", "))}</span></span>
-    <span class="alb" title="${esc(s.path)}">${esc(s.path.split("/").pop())}</span>
-    <span class="dur">${mmss(s.ms)}</span><button class="icon-btn play" data-local-play="${i}" aria-label="Play ${esc(s.name)}">${ICON.play}</button>
-    <button class="icon-btn" data-local-more="${i}" aria-label="More for ${esc(s.name)}" aria-haspopup="menu" aria-expanded="false">${ICON.more}</button>
-  </li>`;
-  localAlbum = list.map((s) => ({ src: localSrc(s), title: s.name, by: s.artists.join(", "), album, image: s.art ? coverUrl(s) : art && coverUrl(art),
-    href: libHref(artist, album), runtime: (s.ms || 0) / 1000 }));
-  paint(t, hero({ kind: "In your library", title: album || "Songs without an album tag", image: art && coverUrl(art), meta,
-      action: `<button class="primary" data-local-play="0">${ICON.play}Play</button><button class="ghost" data-local-shuffle>${ICON.shuffle}Shuffle</button>` +
-        `<button class="icon-btn ghost-round" data-local-more="all" aria-label="Play next or add to the queue" aria-haspopup="menu" aria-expanded="false">${ICON.more}</button><small>${esc(folder)}</small>` }) +
-    `<div class="wrap">${section("Songs", `<ol class="rows jtracks">${list.map(row).join("")}</ol>`)}</div>`);
+  const art = list.find((s) => s.art), year = list.find((s) => s.year)?.year, many = list.some((s) => (s.artists || []).join() !== artist);
+  localAlbum = localItems(list);
+  paint(t, hero({ kind: artist, title: album || "Songs without an album tag", image: art && coverUrl(art), meta: [year, `${plural(list.length, "song")}, ${minutes(list)} min`].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(""),
+    action: actBar(`<button class="primary" data-local-play="0">${ICON.play}<span>Play</span></button>`, [act(ICON.shuffle, "Shuffle", { attrs: "data-local-shuffle" }),
+      act(ICON.more, "More", { attrs: 'data-local-more="all" title="Play next, add to the queue, save" aria-haspopup="menu" aria-expanded="false"' })]) }) +
+    `<div class="wrap"><ol class="rows jtracks">${list.map((s, i) => songRow({ lead: songNumber(s.track ?? ""), name: s.name, by: many ? esc((s.artists || []).join(", ")) : "", dur: mmss(s.ms), attrs: `data-src="${esc(localSrc(s))}"`,
+      play: `data-local-play="${i}"`, more: `data-local-more="${i}" aria-haspopup="menu"` })).join("")}</ol>
+      ${onTv() ? "" : `<p class="fine">In the folder ${esc(list[0].path.split("/").slice(0, -1).join("/") || "of all your music")}</p>`}</div>`);
   markPlaying();
 }
 /* songs in your music folder play in the dock, straight from the disk */
@@ -266,7 +287,7 @@ document.addEventListener("click", (e) => {
 });
 function markPlaying() {
   const src = dock.queue[dock.at]?.src;
-  document.querySelectorAll(".jtracks .row[data-src]").forEach((r) => r.classList.toggle("now", !!src && r.dataset.src === src));
+  document.querySelectorAll(".row[data-src]").forEach((r) => r.classList.toggle("now", !!src && r.dataset.src === src));
 }
 dockOn("play", markPlaying);
 
@@ -277,18 +298,24 @@ function movesList(items, total) {
     : `<li><span>${esc(m.from)}</span><span class="to">to ${esc(m.to)}</span></li>`).join("")}${more}</ul>`;
 }
 
+/** every song into its artist's and album's folder: what would move is shown first */
+function tidySheet() {
+  sheet({ label: "Tidy the music folder", html: `<div class="sheet-in"><h2>Tidy the music folder</h2><p class="dim">Every song into its artist's and album's folder, so nothing comes twice. Nothing is overwritten or deleted.</p><div id="tidyResult" aria-live="polite"></div></div>` });
+  organize(false);
+}
 let previewed = ""; // the plan the user saw; "Move" applies exactly that
 async function organize(apply, button) {
   const out = $("#tidyResult");
-  button.disabled = true;
-  out.innerHTML = `<p>${apply ? "Moving songs…" : "Reading every song's tags…"}</p>`;
+  if (button) button.disabled = true;
+  out.innerHTML = `<p class="at-work"><i class="spin-sm"></i>${apply ? "Moving songs…" : "Reading every song's tags…"}</p>`;
   try {
     const r = await api(`/music/api/organize?apply=${apply}&plan=${apply ? previewed : ""}`, { method: "POST" });
     previewed = r.plan;
     const n = r.counts;
     if (apply) {
       toast(`Moved ${plural(r.moved, "song")} into artist and album folders`);
-      return route();
+      out.closest("dialog")?.close();
+      return location.hash.startsWith("#/library") && route();
     }
     let html = n.moves
       ? `<p><strong>${plural(n.moves, "song")} will move</strong>, ${r.in_place} already in the right place.</p>
@@ -299,9 +326,9 @@ async function organize(apply, button) {
     if (n.untagged) html += `<details><summary>${plural(n.untagged, "file")} with missing or unusable tags ${n.untagged === 1 ? "stays" : "stay"} where ${n.untagged === 1 ? "it is" : "they are"}</summary>${movesList(r.untagged, n.untagged)}</details>`;
     out.innerHTML = html;
   } catch (e) {
-    out.innerHTML = `<p>${esc(e.message)}</p>`;
+    out.innerHTML = `<p class="err">${esc(e.message)}</p><div class="actions"><button class="ghost" data-tidy="check">Try again</button></div>`;
   } finally {
-    button.disabled = false;
+    if (button) button.disabled = false;
   }
 }
 
@@ -315,62 +342,69 @@ function ago(ts) {
 }
 
 async function showPlaylists(t) {
+  const head = `<section class="home"><h1>Your playlists</h1>${musicChips()}`;
+  if (!keepScroll) paint(t, `${head}<div class="picks"><span class="n"></span></div></section><div class="wrap">${songsWait(6)}</div>`);
   const { playlists, jellyfin, sync_hours } = await api("/music/api/playlists");
-  const where = jellyfin ? "in Jellyfin" : "as a playlist file in your music folder (Playlists/), which Jellyfin, Navidrome and most players pick up";
-  const every = sync_hours > 0 ? `Every ${plural(sync_hours, "hour")}, new songs download and the playlist updates ${where}.` : `Use Sync now to update them ${where}.`;
+  const links = onTv() || noDownloads() ? "" : `<button class="ghost small" data-import-open>${ICON.link}${playlists.length ? "Import or export" : "Import"}</button>`; // a TV has no hand to paste with
   const row = (p) => {
-    const status = jellyfin ? p.jellyfin : p.file && `Playlist file: ${p.file}`;
-    const bad = status && status.startsWith("Couldn't");
-    return `<li>
-      ${img(p.image)}
-      <div>
-        <a class="name" href="#/playlist/${esc(p.id)}">${esc(p.name || "Playlist")}</a>
-        <span class="sub">${esc([p.owner && `By ${p.owner}`, p.songs ? plural(p.songs, "song") : "", ago(p.synced)].filter(Boolean).join(", "))}</span>
-        ${status ? `<span class="sub where${bad ? " bad" : ""}">${esc(status)}</span>` : ""}
-      </div>
-      <div class="acts">
-        <button class="ghost" data-sync="${esc(p.id)}">Sync now</button>
-        <button class="ghost" data-forget="${esc(p.id)}" data-name="${esc(p.name || "this playlist")}">Stop syncing</button>
-      </div>
-    </li>`;
+    const status = jellyfin ? p.jellyfin : "", bad = status?.startsWith("Couldn't");
+    return `<li class="card has-more"><a href="#/playlist/${esc(p.id)}">${img(p.image)}<span class="what"><span class="t">${esc(p.name || "Playlist")}</span>
+      <span class="s${bad ? " bad" : ""}">${esc(bad ? status : [p.owner && `By ${p.owner}`, p.songs ? plural(p.songs, "song") : "", ago(p.synced)].filter(Boolean).join(" · "))}</span></span></a>
+      ${noDownloads() ? "" : `<button class="card-more" data-card-more="${esc(JSON.stringify(["synced", { id: p.id, name: p.name || "This playlist" }]))}" aria-label="More for ${esc(p.name || "this playlist")}" aria-haspopup="dialog">${ICON.more}</button>`}</li>`;
   };
-  paint(t, `<section class="home">${aurora}
-      <h1>Your playlists</h1>
-      <p>Spotify playlists, kept in sync. ${every}</p>
-      ${musicChips("playlists")}
-    </section>
-    <div class="wrap">
-      <div class="lib-tools">
-        <button class="ghost" data-import-open>Import links</button>
-        ${playlists.length ? `<a class="ghost" href="/music/api/playlists/export" download>Export playlists</a>` : ""}
-      </div>
-      <section class="tidy" id="importPanel" hidden>
-        <strong>Import links</strong>
-        <p>Paste Spotify links, one per line, or open a text file. Playlists, albums, artists and songs all work. Playlists are kept in sync.</p>
-        <textarea id="importText" spellcheck="false" placeholder="https://open.spotify.com/playlist/…"></textarea>
-        <div class="actions">
-          <button class="primary" data-import>Download them</button>
-          <label class="ghost" style="cursor:pointer">Open a text file<input type="file" accept=".txt,text/plain" id="importFile" hidden></label>
-        </div>
-      </section>
-      ${playlists.length
-        ? `<ul class="lists">${playlists.map(row).join("")}</ul>`
-        : `<p class="note" style="padding:32px 0">No playlists yet. Open one on Spotify search and choose Download playlist, or import a list of links.</p>`}
-    </div>`);
-  $("#importFile")?.addEventListener("change", async (e) => {
+  paint(t, `${head}<div class="picks"><span class="n">${playlists.length ? plural(playlists.length, "playlist") : ""}</span>${links}</div></section>
+    ${playlists.length ? `<div class="wrap"><ul class="lists lines">${playlists.map(row).join("")}</ul></div>`
+      : stateBox({ icon: ICON.queue, title: "No playlists yet", text: `Open one from Spotify and press Download playlist. ${sync_hours > 0 ? `Every ${plural(sync_hours, "hour")} its new songs come by themselves.` : "Its new songs come when you sync it."}`, action: findButton("Find a playlist") })}`);
+  showPlaylists.any = playlists.length > 0;
+}
+CARD_MORE.synced = ({ id, name }) => [
+  [ICON.repeat, "Sync now", () => post(`/music/api/playlists/${id}/sync`).then(() => { toast("Syncing. Only new songs download.", true); poll(); }, (err) => toast(err.message))],
+  [ICON.queue, "Open the playlist", () => go(`#/playlist/${id}`)],
+  [ICON.x, "Stop syncing: its songs stay", () => del(`/music/api/playlists/${id}`).then(() => {
+    keepScroll = true;
+    route();
+    toast(`${name} no longer syncs`);
+  }, (err) => toast(err.message)), true],
+];
+/** Spotify links in, one to a line; and the playlists there are out again, as such a list */
+function importSheet() {
+  const d = sheet({ label: "Import links", html: `<form class="importing"><h2>Import links</h2><p class="dim">Spotify links, one to a line: playlists, albums, artists and songs. Playlists stay in sync.</p>
+    <label class="field"><span class="vh">Spotify links</span><textarea id="importText" rows="4" spellcheck="false" placeholder="https://open.spotify.com/playlist/…"></textarea></label>
+    <div class="actions"><button class="primary" type="submit" data-import>Download them</button><label class="ghost">Open a text file<input type="file" accept=".txt,text/plain" id="importFile" class="vh"></label></div>
+    ${showPlaylists.any ? `<p class="dim line">Your playlists as such a list: ${APPED ? `<button type="button" class="ghost small" data-export>Copy it</button>` : `<a class="ghost small" href="/music/api/playlists/export" download>Download it</a>`}</p>` : ""}</form>` });
+  $("#importFile", d).addEventListener("change", async (e) => {
     const file = e.target.files[0];
     if (file) $("#importText").value = await file.text();
+  });
+  $("[data-export]", d)?.addEventListener("click", async () => { // an app's window can't save a file: the list goes to the clipboard
+    try {
+      const r = await fetch("/music/api/playlists/export");
+      if (!r.ok) throw new Error();
+      await navigator.clipboard.writeText(await r.text());
+      toast("Copied. Paste it where you keep it.");
+    } catch { toast("Couldn't copy the list"); }
+  });
+  $("form", d).addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = $("#importText").value.trim(), b = $("[data-import]", d);
+    if (!text) return $("#importText").focus();
+    b.disabled = true;
+    post("/music/api/import", { text }).then((r) => {
+      d.close();
+      toast(`Queued ${plural(r.queued, "download")}${r.ignored.length ? `. ${r.ignored.length === 1 ? "One line wasn't a Spotify link." : `${r.ignored.length} lines weren't Spotify links.`}` : ""}`, true);
+      poll();
+      route();
+    }, (err) => { toast(err.message); b.disabled = false; });
   });
 }
 
 // Album, artist and playlist links open their page; a song link asks first.
 function openLink(t, link) {
   if (link.type !== "track") {
-    history.replaceState(null, "", `#/${link.type}/${link.id}`);
+    history.replaceState(history.state, "", `#/${link.type}/${link.id}`);
     return route();
   }
-  paint(t, `<div class="note"><strong>That's a link to a song</strong>
-    <div class="actions">${bigButton({ kind: "track", id: link.id }, "Download song")}</div></div>`);
+  paint(t, stateBox({ icon: ICON.note, title: "That's a link to a song", text: "Download it, and it plays from your library.", action: bigButton({ kind: "track", id: link.id }, "Download song") }));
 }
 
 /* ---------- downloads ---------- */
@@ -380,7 +414,6 @@ async function queueDownload(item, button) {
   try {
     await api("/music/api/downloads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(item) });
     if (button?.classList.contains("primary")) $("span", button).textContent = "Added to downloads";
-    else if (button) { button.classList.add("added"); button.innerHTML = ICON.ok; }
     toast(item.title ? `Added “${item.title}” to downloads` : "Added to downloads", true);
     poll();
   } catch (e) {
@@ -392,48 +425,13 @@ async function queueDownload(item, button) {
 document.addEventListener("click", (e) => {
   const dl = e.target.closest("[data-dl]");
   if (dl) queueDownload(JSON.parse(dl.dataset.dl), dl);
-  if (e.target.closest("[data-import-open]")) {
-    $("#importPanel").hidden = false;
-    $("#importText").focus();
-  }
-  const imp = e.target.closest("[data-import]");
-  if (imp) {
-    imp.disabled = true;
-    api("/music/api/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: $("#importText").value }) })
-      .then((r) => {
-        toast(`Queued ${plural(r.queued, "download")}` + (r.ignored.length ? `. ${plural(r.ignored.length, "line")} weren't Spotify links.` : ""), true);
-        poll();
-        route();
-      }, (err) => toast(err.message))
-      .finally(() => { imp.disabled = false; });
-  }
-  const sync = e.target.closest("[data-sync]");
-  if (sync) {
-    sync.disabled = true;
-    api(`/music/api/playlists/${sync.dataset.sync}/sync`, { method: "POST" }).then(
-      () => { sync.textContent = "Syncing"; toast("Syncing. Only new songs download.", true); poll(); },
-      (err) => { sync.disabled = false; toast(err.message); });
-  }
-  const forget = e.target.closest("[data-forget]");
-  if (forget && confirm(`Stop syncing ${forget.dataset.name}? Songs and the playlist itself stay where they are.`)) {
-    api(`/music/api/playlists/${forget.dataset.forget}`, { method: "DELETE" }).then(route, (err) => toast(err.message));
-  }
+  if (e.target.closest("[data-import-open]")) importSheet();
   const again = e.target.closest("[data-retry]");
   if (again) {
     again.disabled = true;
     api(`/music/api/downloads/${again.dataset.retry}/retry`, { method: "POST" }).then(
       () => { toast("Queued again. Songs already saved are skipped."); poll(); },
       (err) => { again.disabled = false; toast(err.message); });
-  }
-  const one = e.target.closest("[data-complete]");
-  if (one && (!unorganized || confirm(`${plural(unorganized, "song")} in your folder aren't organized yet, so some could download again. Continue anyway?`))) {
-    completeArtists([one.dataset.complete], one);
-  }
-  const all = e.target.closest("[data-complete-all]");
-  if (all) {
-    const names = [...new Set(librarySongs.map((s) => s.album_artist))].filter(completable);
-    const warn = unorganized ? `\n\n${plural(unorganized, "song")} aren't organized yet and would download again. Organize your folder first.` : "";
-    if (confirm(`Queue the full discography of ${plural(names.length, "artist")}? Songs you already have are skipped, so only missing ones download.${warn}`)) completeArtists(names, all);
   }
   const tidy = e.target.closest("[data-tidy]");
   if (tidy) organize(tidy.dataset.tidy === "apply", tidy);
@@ -450,22 +448,23 @@ document.addEventListener("click", (e) => {
 
 const musicChips = () => subnav();
 
-// marks songs you already have; the first scan of a big folder can take a while,
-// so pages wait for it at most 1.5 s
-let libraryOnce;
-function withLibrary(fn) {
-  return async (t, parts) => {
-    libraryOnce ||= loadLibrary().catch(() => { libraryOnce = null; });
-    await Promise.race([libraryOnce, sleep(1500)]);
-    return fn(t, parts);
-  };
+// which songs you already have; the first scan of a big folder can take a while, so a page waits for it at most 1.5 s
+/** on a TV a page that failed has the focus on Try again, not on the links over it */
+function onFailed() {
+  setTimeout(() => {
+    const at = document.activeElement, b = $("[data-failed] button", stage);
+    if (onTv() && b && (at === document.body || at?.closest("#pages"))) b.focus({ preventScroll: true });
+  }, 0);
 }
-page("music", withLibrary((t, parts) => (parts[0] === "search" && parts[1] ? showSearch(t, parts.slice(1).join("/")) : showHome(t))), "music");
-page("album", withLibrary((t, parts) => showAlbum(t, parts.join("/"))), "music");
-page("playlist", withLibrary((t, parts) => showPlaylist(t, parts.join("/"))), "music");
-page("artist", withLibrary((t, parts) => showArtist(t, parts.join("/"))), "music");
-page("library", (t, parts) => showLibrary(t, parts), "music");
-page("playlists", (t) => showPlaylists(t), "music");
+const failing = (fn) => (t, parts) => fn(t, parts).catch((err) => { if (t === ticket) onFailed(); throw err; });
+let libraryOnce;
+const libraryKnown = () => Promise.race([libraryOnce ||= loadLibrary().catch(() => { libraryOnce = null; }), sleep(1500)]);
+page("music", failing((t, parts) => (parts[0] === "search" && parts[1] ? showSearch(t, parts.slice(1).join("/")) : showHome(t))), "music");
+page("album", failing((t, parts) => showAlbum(t, parts.join("/"))), "music");
+page("playlist", failing((t, parts) => showPlaylist(t, parts.join("/"))), "music");
+page("artist", failing((t, parts) => showArtist(t, parts.join("/"))), "music");
+page("library", failing((t, parts) => showLibrary(t, parts)), "music");
+page("playlists", failing((t) => showPlaylists(t)), "music");
 
 /* ---------- requests through Lidarr: it finds, downloads and keeps the best copy ---------- */
 
