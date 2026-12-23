@@ -16,6 +16,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 
 import vault
+import wal
 
 log = logging.getLogger("parlor.core")
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
@@ -226,7 +227,6 @@ COLUMNS = [
 ]
 
 _local = threading.local()
-_schema_lock = threading.Lock()
 _ready: set = set()
 
 
@@ -236,12 +236,11 @@ def db() -> sqlite3.Connection:
     conn = getattr(_local, "db", None)
     if conn is None or getattr(_local, "path", None) != path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with _schema_lock:  # one thread converts an old plain database; the others wait for it
+        with wal.lock:  # one thread converts an old plain database; the others wait for it
             conn = vault.connect(path, timeout=30, isolation_level=None, check_same_thread=False)
-        conn.row_factory = vault.row_type(conn)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA foreign_keys=ON")
-        with _schema_lock:
+            conn.row_factory = vault.row_type(conn)
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
             if path not in _ready:
                 conn.executescript(SCHEMA)
                 for table, column, decl in COLUMNS:  # columns added after a table first shipped
@@ -251,6 +250,7 @@ def db() -> sqlite3.Connection:
                         except vault.OperationalError:  # another process added it first
                             pass
                 _ready.add(path)
+            wal.hold(path, lambda: vault.connect(path, timeout=10, isolation_level=None, check_same_thread=False))
         _local.db, _local.path = conn, path
     return conn
 
@@ -286,17 +286,8 @@ def backup_due(now: datetime.datetime) -> bool:
 
 
 def wal_lost() -> list:
-    """the database's side files that are gone while Parlor has it open (it always holds them): something deleted them
-    under it, so what it writes now is in a file only it can see, and lost on its next restart. Read from the files this process
-    holds open: a -wal another program made again in its place (the box on 2026-12-12) is still not the one it writes"""
-    held = set()
-    for fd in Path("/proc/self/fd").glob("*"):  # Linux, as in its container; elsewhere nothing is said
-        try:
-            held.add(os.readlink(fd))
-        except OSError:  # closed meanwhile
-            pass
-    path = DATA / "yeerr.db"
-    return [name for name in (path.name + "-wal", path.name + "-shm") if f"{path.with_name(name)} (deleted)" in held]
+    """the database's side files that were deleted while Parlor has them open (wal.py)"""
+    return wal.lost(DATA / "yeerr.db")
 
 
 def start_backups():

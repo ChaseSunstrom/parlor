@@ -15,6 +15,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+import wal
+
 try:
     import sqlcipher3.dbapi2 as sqlcipher
 except ImportError:  # a dev setup without it: plain sqlite, said once in the log
@@ -60,6 +62,7 @@ def forget():
     global _key, _converted, _db
     _key, _converted, _db = b"", False, None
     _heads.clear()
+    wal.release()
 
 
 def row_type(conn):

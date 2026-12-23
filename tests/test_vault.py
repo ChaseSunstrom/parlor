@@ -188,6 +188,7 @@ class Backups(Place):
         self.assertIn("yeerr.db-wal", said.output[0])
         core._local.db.close()
         core._local.__dict__.clear()
+        vault.forget()
         self.assertEqual(core.wal_lost(), [], "nothing open: nothing lost")
 
     def test_encrypt_0_makes_a_plain_copy_that_is_still_private(self):
