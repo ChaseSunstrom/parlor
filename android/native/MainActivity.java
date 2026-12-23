@@ -8,10 +8,13 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.content.res.Configuration;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.net.Uri;
@@ -19,7 +22,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.util.Base64;
 import android.util.Rational;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,6 +36,8 @@ import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
+import androidx.core.content.pm.PackageInfoCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
@@ -40,6 +47,14 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.lifecycle.Lifecycle;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -331,28 +346,79 @@ public class MainActivity extends BridgeActivity {
         if (what != null) page("window.parlorAndroid && parlorAndroid.open(" + what.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null);
     }
 
-    /* ---------- the app's update ---------- */
+    /* ---------- the app's update: Android's installer only sees a file that is this app, by the same maker, and newer (Update) ---------- */
 
-    /** the download is here: open Android's installer, if the app is still in front (else its notification does) */
-    void awaitUpdate(long id) {
-        if (update != null) unregisterReceiver(update);
+    private final AtomicBoolean checking = new AtomicBoolean();
+
+    /** once the download ends: now, if the app is in front, else when it is opened next (onStart) */
+    void awaitUpdate() {
+        if (update != null) return;
         update = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
-                if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
-                unregisterReceiver(this);
-                update = null;
-                Uri apk = ((DownloadManager) getSystemService(DOWNLOAD_SERVICE)).getUriForDownloadedFile(id); // null: it failed, and its notification says so
-                if (apk == null) { say("The update didn't download. Try again."); return; }
-                if (!getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) return;
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(apk, ParlorClient.APK)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (RuntimeException e) {
-                    say("Open the update from its notification");
-                }
+                if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) checkUpdate();
             }
         };
-        ContextCompat.registerReceiver(this, update, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED); // it comes from the download manager, another app
+        ContextCompat.registerReceiver(this, update, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED); // it comes from the download manager, another app; what it says isn't used
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        checkUpdate();
+    }
+
+    private void checkUpdate() {
+        SharedPreferences prefs = getSharedPreferences("parlor", 0);
+        long id = prefs.getLong("update", -1);
+        if (id < 0 || !checking.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            try {
+                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                int status = -1;
+                try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
+                    if (c.moveToFirst()) status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                }
+                if (status != -1 && status != DownloadManager.STATUS_SUCCESSFUL && status != DownloadManager.STATUS_FAILED) { runOnUiThread(this::awaitUpdate); return; }
+                File own = new File(getCacheDir(), "update.apk"); // checked and installed from the app's own folder: nobody can change it in between
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(dm.openDownloadedFile(id)); OutputStream out = new FileOutputStream(own)) {
+                        byte[] some = new byte[65536];
+                        for (int n; (n = in.read(some)) > 0; ) out.write(some, 0, n);
+                    }
+                }
+                prefs.edit().remove("update").apply();
+                dm.remove(id); // and the downloaded file with it
+                if (status == DownloadManager.STATUS_FAILED) say("The update didn't download. Try again.");
+                if (status != DownloadManager.STATUS_SUCCESSFUL) return;
+                String no = refused(own);
+                if (no != null) {
+                    own.delete();
+                    say(no);
+                    return;
+                }
+                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", own), ParlorClient.APK)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e) {
+                android.util.Log.w("Parlor", "the update: " + e);
+                prefs.edit().remove("update").apply();
+                say("The update couldn't be opened. Try again.");
+            } finally {
+                checking.set(false);
+            }
+        }).start();
+    }
+
+    private String refused(File apk) throws Exception {
+        int signed = PackageManager.GET_SIGNATURES | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? PackageManager.GET_SIGNING_CERTIFICATES : 0);
+        PackageInfo ours = getPackageManager().getPackageInfo(getPackageName(), signed), it = getPackageManager().getPackageArchiveInfo(apk.getPath(), signed);
+        return Update.refused(getPackageName(), PackageInfoCompat.getLongVersionCode(ours), signers(ours), it == null ? null : it.packageName, it == null ? 0 : PackageInfoCompat.getLongVersionCode(it), signers(it));
+    }
+
+    private static Set<String> signers(PackageInfo p) throws Exception {
+        Signature[] all = p == null ? null : Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && p.signingInfo != null ? p.signingInfo.getApkContentsSigners() : p.signatures;
+        Set<String> said = new HashSet<>();
+        if (all != null) for (Signature s : all) said.add(Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(s.toByteArray()), Base64.NO_WRAP));
+        return said;
     }
 }

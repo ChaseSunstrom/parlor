@@ -217,7 +217,7 @@ public class ParlorClient extends BridgeWebViewClient {
     /**
      * /_parlor/app: this app's own version, for the update check (the page compares it with /api/app/android).
      * ?do=update hands the newest build to Android's download manager, signed in with the app's cookie; when it is here
-     * the installer opens by itself (MainActivity), and the notification it leaves opens it too.
+     * MainActivity checks that it is this app, by the same maker and newer, and only then opens Android's installer.
      */
     private WebResourceResponse app(String what) {
         try {
@@ -229,9 +229,10 @@ public class ParlorClient extends BridgeWebViewClient {
                 long before = prefs.getLong("update", -1);
                 if (before >= 0) dm.remove(before); // the last one's file, or a download that hangs
                 long id = dm.enqueue(request(server, "/api/app/android.apk").setTitle("Parlor update").setMimeType(APK)
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE) // gone when it's done: a press on it would open the file unchecked
                         .setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, "parlor.apk"));
                 prefs.edit().putLong("update", id).apply();
-                activity.runOnUiThread(() -> activity.awaitUpdate(id));
+                activity.runOnUiThread(activity::awaitUpdate);
                 return json(200, "{\"started\":true}", null);
             }
             PackageInfo p = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);

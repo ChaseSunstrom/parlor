@@ -46,15 +46,35 @@ public class AddressTest {
     }
 
     @Test
-    public void aDomainIsTriedOverHttpsFirst() {
-        means("parlor.example.com", "https://parlor.example.com", "http://parlor.example.com", "http://parlor.example.com:8800");
-        means("https://parlor.example.com", "https://parlor.example.com"); // https asked for: never quietly less
+    public void outsideTheHomeOnlyHttpsIsTriedByItself() {
+        means("parlor.example.com", "https://parlor.example.com");
+        means("parlor.example.com:8443", "https://parlor.example.com:8443");
+        means("203.0.113.7", "https://203.0.113.7");
+        means("203.0.113.7:8800", "https://203.0.113.7:8800");
+        means("172.32.0.1", "https://172.32.0.1"); // just past the home ranges
+        means("100.128.0.1", "https://100.128.0.1");
+        means("10.example.com", "https://10.example.com"); // a name that only begins like a home address
+        means("192.168.evil.com", "https://192.168.evil.com");
+        means("https://parlor.example.com", "https://parlor.example.com"); // https asked for: never quietly less, at home neither
+        means("https://192.168.1.20", "https://192.168.1.20");
+        means("http://parlor.example.com:8800", "http://parlor.example.com:8800"); // typed out: the person's own choice
+    }
+
+    @Test
+    public void outsideTheHomeNoTroubleSendsAnyoneToHttpUnwarned() {
+        String at = "https://parlor.example.com";
+        SSLHandshakeException cert = new SSLHandshakeException("x");
+        cert.initCause(new CertPathValidatorException("Trust anchor not found"));
+        for (Exception e : new Exception[] {cert, new SSLHandshakeException("x"), new SSLException("Unable to parse TLS packet header"), new SocketTimeoutException(), new UnknownHostException("x")})
+            assertFalse(Address.why(at, e), Address.why(at, e).contains("http://"));
+        ConnectException shut = new ConnectException("ECONNREFUSED");
+        assertTrue(Address.why(at, shut), Address.why(at, shut).contains("not encrypted")); // the one place http may be the answer says what it costs
+        assertFalse(Address.why("http://192.168.1.20:8800", shut).contains("not encrypted"));
     }
 
     @Test
     public void aPortWithNoSchemeTriesBoth() {
         means("192.168.1.20:8800", "http://192.168.1.20:8800", "https://192.168.1.20:8800");
-        means("parlor.example.com:8443", "https://parlor.example.com:8443", "http://parlor.example.com:8443");
         means("[fd00::20]:8800", "http://[fd00::20]:8800", "https://[fd00::20]:8800");
     }
 
