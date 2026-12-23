@@ -59,6 +59,7 @@ def forget():
     """Drop the key from memory, as a new start would (tests, and lock at boot)."""
     global _key, _converted, _db
     _key, _converted, _db = b"", False, None
+    _heads.clear()
 
 
 def row_type(conn):
@@ -86,9 +87,25 @@ def _save_key_file(text: str):
             Path(tmp).unlink(missing_ok=True)
 
 
+_heads: dict = {}  # (path, device, inode) -> the file's first bytes, read once, before this process has it open
+
+
 def _head(path: Path) -> bytes:
-    with open(path, "rb") as f:
-        return f.read(16)
+    """The database file's first 16 bytes. Read only once: closing any handle on the file drops the locks SQLite's open
+    connections of this process hold on it (POSIX locks), and to another process nobody has the database open then."""
+    st = path.stat()
+    at = (str(path), st.st_dev, st.st_ino)
+    if at not in _heads:
+        with open(path, "rb") as f:
+            _heads[at] = f.read(16)
+    return _heads[at]
+
+
+def _opened(conn, path: Path, head: bytes):
+    """conn is open on path: from here on the file is known, and never opened again to look at it."""
+    st = path.stat()
+    _heads[(str(path), st.st_dev, st.st_ino)] = head
+    return conn
 
 
 def _encrypted(path) -> bool:
@@ -179,13 +196,13 @@ def connect(path: Path, **kw):
     if not on():
         if sqlcipher and _encrypted(path):
             log.warning("ENCRYPT=0, but the database is already encrypted: it stays encrypted")
-            return _keyed(sqlcipher.connect(str(path), **kw))
-        return sqlite3.connect(path, **kw)
+            return _opened(_keyed(sqlcipher.connect(str(path), **kw)), path, SEALED)
+        return _opened(sqlite3.connect(path, **kw), path, PLAIN)
     global _db
     _db = path
     if path.exists() and _head(path) == PLAIN:
         convert(path)
-    conn = _keyed(sqlcipher.connect(str(path), **kw))
+    conn = _opened(_keyed(sqlcipher.connect(str(path), **kw)), path, SEALED)
     backup = path.with_name(path.name + ".plain-backup")
     if backup.exists() and not _converted:  # a good start after the one that converted it
         backup.unlink()
