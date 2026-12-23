@@ -87,6 +87,7 @@ function tvAdd(code = "", fresh = false) {
       const r = await post("/api/tv/pair", { code, name });
       d.close();
       toast(`${r.name} is yours: it signs in by itself in a moment`);
+      remoteBoot(); // known at once: On TV and Play on TV show everywhere
       setTimeout(() => /^#\/tvs($|\/pair)/.test(location.hash) && (location.hash === "#/tvs" ? route() : location.replace("#/tvs")), 2500);
     } catch (err) { said(err.message); }
   });
