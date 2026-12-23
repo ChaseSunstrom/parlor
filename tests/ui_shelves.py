@@ -49,9 +49,13 @@ def _(p, go):
 def _(p, go):
     p.route("**/music/api/library", lambda r: r.fulfill(json={"songs": [{"id": t["id"], "name": t["name"], "album": "Low Tide", "album_artist": "The Lamps", "artists": ["The Lamps"], "track": i, "disc": 1, "ms": 1000, "year": 2020, "art": False, "path": f"L/{i}.mp3"}
                                                                        for i, t in enumerate(CHART[:3])], "unorganized": 0}))
+    # twenty seconds of silence: a song that isn't there is skipped within a frame or two, and the next one would be at its place
+    p.route("**/L/*.mp3*", lambda r: r.fulfill(content_type="audio/wav", body=b"RIFF" + (160036).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little") + (1).to_bytes(2, "little") * 2
+                                               + (8000).to_bytes(4, "little") * 2 + (1).to_bytes(2, "little") + (8).to_bytes(2, "little") + b"data" + (160000).to_bytes(4, "little") + b"\x80" * 160000))
     go("#/music", "#view .row")
     p.locator("#view .row", has_text=CHART[1]["name"]).first.click()
     p.wait_for_function("dock.queue.length === 3 && dock.at === 1", timeout=4000)
+    p.wait_for_selector("#view .row.now", timeout=4000)  # lit as the song starts, a moment after it is in the queue
     return p.locator("#view .row.now").count() == 1
 
 
