@@ -48,6 +48,11 @@ if opt("--sizes"):
 F, S, A, B = data.FILM, data.SHOW, data.ALBUM, data.BOOK
 
 
+def has(sel, wait=500):
+    """a press on what a page may or may not have yet"""
+    return lambda p: (p.locator(sel).first.click(timeout=8000), p.wait_for_timeout(wait)) if p.locator(sel).count() else None
+
+
 def click(sel, wait=350):
     return lambda p: (p.locator(sel).first.click(timeout=8000), p.wait_for_timeout(wait))
 
@@ -92,7 +97,7 @@ PHONE = [
     ("request", "ask-books", "#/bookreq", ".pcard", None, "rich"), ("request", "ask-book", "#/bookreq/book/OL4W", ".primary", None, "rich"), ("request", "ask-music", "#/lidarr/lamps", ":is(.card, .tile, #lidarrOut li)", None, "rich"), ("request", "requests", "#/requests", "#musicReqs li", None, "rich"),
     ("request", "requests-none", "#/requests", "main h1", None, "empty"), ("request", "collections", "#/sets", ".pcard", None, "rich"), ("request", "collection", "#/set/collection/100", "#setGrid .pcard", None, "rich"),
     ("request", "collection-ask", "#/set/collection/100", "#setGrid .pcard", click("#askAll", 600), "rich"), ("request", "torrents", "#/torrents", ".job", None, "rich"), ("request", "request-error", "#/request", "main h1", lambda p: p.wait_for_timeout(600), "error"),
-    ("remote", "tvs", "#/tvs", ".tvlist", None, "rich"), ("remote", "remote", "#/remote", "#rPad", lambda p: p.wait_for_timeout(1200), "rich"), ("remote", "remote-playing", "#/remote", "#rPad", "cast", "rich"), ("remote", "remote-find", "#/remote", "#rPad", lambda p: (p.fill("#rText", "har"), p.wait_for_timeout(900)), "rich"),
+    ("remote", "tvs", "#/tvs", ":is(.tvrows, .tvlist)", None, "rich"), ("remote", "tvs-add", "#/tvs", ":is(.tvrows, .tvlist)", has("#tvAddOpen"), "rich"), ("remote", "remote", "#/remote", "#rPad", lambda p: p.wait_for_timeout(1200), "rich"), ("remote", "remote-playing", "#/remote", "#rPad", "cast", "rich"), ("remote", "remote-find", "#/remote", "#rPad", lambda p: (has("#rFindOpen")(p), p.fill("#rText", "har"), p.wait_for_timeout(900)), "rich"), ("remote", "remote-more", "#/remote", "#rPad", has("#rMoreOpen"), "rich"),
     ("remote", "tv-bar", "#/jf", ".jcard", lambda p: p.wait_for_timeout(900), "rich"),
     ("settings", "settings", "#/settings", ":is(.setrow, #setServer)", lambda p: p.wait_for_timeout(500), "rich"), ("settings", "settings-people", "#/settings/people", ".prow", None, "rich"), ("settings", "settings-person", "#/settings/people/2", "#personForm", None, "rich"), ("settings", "settings-tvs", "#/settings/tvs", "#setTvs .panel", None, "rich"),
     ("settings", "sign-in", "", "#gateForm", None, "gate"),
