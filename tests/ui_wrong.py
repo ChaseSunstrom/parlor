@@ -152,7 +152,126 @@ with sync_playwright() as pw:
         return "year_from=2015" in asked[-1] and "year_to=2018" in asked[-1] or asked[-2:]
     check("a set is narrowed to years of one's own", years)
 
+    def up():
+        page = look.screen(browser, "link", errors, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        page.context.add_cookies(phone.context.cookies())
+        page.goto(base + "/#/watch/lookvid0002")
+        page.wait_for_selector("#back:not([hidden])", timeout=15000)
+        n, at = page.evaluate("history.length"), []
+        for _ in range(4):
+            if page.locator("#back:visible").count():
+                page.click("#back")
+            page.wait_for_timeout(700)
+            at.append(page.evaluate("location.hash"))
+        grew = page.evaluate("history.length") - n
+        page.context.close()
+        return at[0] == "#/yt/home" and not any("watch/" in a for a in at) and grew == 0 or [at, grew]
+    check("phone: Back from a page opened by a link leads up, and never down again", up)
+
+    def search():
+        phone.goto(base + "/")
+        phone.wait_for_selector("#view h1", state="attached")
+        phone.click("#openSearch")
+        phone.keyboard.type("harbour")
+        phone.wait_for_function("location.hash.includes('/search/')", timeout=8000)
+        phone.keyboard.press("Enter")
+        phone.wait_for_timeout(400)
+        away = phone.evaluate("document.activeElement.tagName !== 'INPUT'")
+        phone.evaluate("document.querySelector('#searchForm input').focus()")
+        phone.go_back()
+        phone.wait_for_timeout(900)
+        shut = phone.evaluate("!document.body.classList.contains('searching') && document.activeElement.tagName !== 'INPUT' && !location.hash.includes('search')")
+        return away and shut or [away, shut]
+    check("phone: Enter puts the keyboard away, and Back closes the box with what was found", search)
+
+    def closed():
+        phone.route(re.compile(r"/api/yt/video/"), lambda r: r.fulfill(status=403, json={"detail": "Watch isn't open to your account; ask an admin", "do": "Ask an admin.", "code": "section_closed"}))
+        phone.evaluate("location.hash = '#/watch/lookvid0009'")
+        phone.wait_for_selector("#view .nothing", timeout=8000)
+        phone.screenshot(path=str(OUT / "phone-closed.png"))
+        words = phone.inner_text("#view .nothing")
+        return "Watch isn't open to you" in words and words.lower().count("admin") == 1 and phone.locator("#view .nothing a.primary").count() == 1 or words
+    check("a section that is closed to you says so once, with a way on", closed)
+
+    def fades():
+        page = look.screen(browser, "tablet", errors, viewport={"width": 820, "height": 1180})
+        page.context.add_cookies(phone.context.cookies())
+        out = []
+        for w, h in ((820, 1180), (600, 960), (390, 844), (740, 360)):
+            page.set_viewport_size({"width": w, "height": h})
+            for a in (f"#/jf/item/{data.FILM}", "#/tv/1002"):
+                page.goto(base + "/" + a)
+                page.wait_for_selector(".detail.pic .d-txt", timeout=15000)
+                page.wait_for_timeout(500)
+                gap = page.evaluate("(() => { const d = document.querySelector('.detail.pic'), t = d.querySelector('.d-txt').getBoundingClientRect(); return t.bottom + 16 - d.getBoundingClientRect().top - parseFloat(getComputedStyle(d, '::before').height); })()")
+                if gap < 0:
+                    out.append([w, a, round(gap)])
+        page.set_viewport_size({"width": 820, "height": 1180})
+        page.screenshot(path=str(OUT / "tablet-title.png"))
+        page.context.close()
+        return not out or out
+    check("under 900 px a title's picture ends behind its words, never below them", fades)
+
     broken_files(tv, "tv")
+
+    def paused():
+        tv.evaluate(f"location.hash = '#/jf/play/{data.FILM}'")
+        tv.wait_for_function("document.querySelector('#jfVideo')?.currentTime > 0", timeout=20000)
+        tv.wait_for_timeout(300)
+        plays = tv.evaluate("[document.querySelector('.tvosd-pause').getClientRects().length, document.querySelector('.tvosd-hint').textContent.slice(0, 8)]")
+        tv.keyboard.press("Enter")
+        tv.wait_for_timeout(500)
+        tv.screenshot(path=str(OUT / "tv-paused.png"))
+        stands = tv.evaluate("[document.querySelector('.tvosd-pause').getClientRects().length, document.querySelector('.tvosd-hint').textContent.slice(0, 7)]")
+        return plays == [0, "OK pause"] and stands == [1, "OK play"] or [plays, stands]
+    check("tv: a paused film has a pause mark, and OK plays", paused)
+
+    def no_quality():
+        tv.route(re.compile(r"/api/jf/playback/"), lambda r: r.fulfill(status=502, json={"detail": "Jellyfin offers no way to play this in a browser", "do": "", "retry": False}) if "max_bitrate" in (r.request.post_data or "") else r.continue_())
+        tv.evaluate("const q = document.querySelector('#jfQuality'); q.selectedIndex = q.options.length - 1; q.dispatchEvent(new Event('change', { bubbles: true }))")
+        tv.wait_for_timeout(500)
+        tv.wait_for_function("document.querySelector('#jfVideo')?.readyState > 2 && !document.querySelector('#jfOverlay')", timeout=15000)
+        return tv.evaluate("document.querySelector('#jfQuality').selectedIndex") == 0 or tv.evaluate("document.querySelector('#jfQuality').value")
+    check("tv: a quality that can't be had leaves the film playing in the one it had", no_quality)
+
+    def bar_gone():
+        tv.evaluate(f"location.hash = '#/jf/item/{data.ALBUM}'")
+        tv.wait_for_selector("#view .actbar .primary", timeout=15000)
+        tv.evaluate("(a) => api(`/api/jf/item/${a}`).then((x) => dockPlay(x.tracks.map((s) => dockItem(s, x)), 1, false))", data.ALBUM)
+        tv.wait_for_function("!document.querySelector('#dock').hidden", timeout=8000)
+        for _ in range(30):
+            tv.keyboard.press("ArrowDown")
+            tv.wait_for_timeout(60)
+        for _ in range(12):
+            if tv.evaluate("document.activeElement.id") == "dockClose":
+                break
+            tv.keyboard.press("ArrowRight")
+            tv.wait_for_timeout(80)
+        on = tv.evaluate("document.activeElement.id")
+        tv.wait_for_timeout(600)
+        tv.keyboard.press("Enter")
+        tv.wait_for_timeout(900)
+        r = tv.evaluate("(() => { const r = document.activeElement.getBoundingClientRect(); return [document.activeElement.tagName, r.top, r.bottom, innerHeight, scrollY]; })()")
+        return on == "dockClose" and r[0] != "BODY" and r[1] >= 0 and r[2] <= r[3] or [on, r]
+    check("tv: the song's bar closed by its x, the focus is on something in view", bar_gone)
+
+    def choices():
+        out = []
+        for where, sel in (("#/jf/movies", "#view .picks *"), ("#/channel/UC1", ".chips [aria-current]")):
+            tv.evaluate("(h) => { location.hash = h; }", where)
+            tv.wait_for_selector("#view .card", timeout=15000)
+            tv.wait_for_timeout(700)
+            tv.keyboard.press("ArrowDown")
+            tv.wait_for_timeout(200)
+            got = tv.evaluate("(s) => document.activeElement.matches(s)", sel)
+            if where == "#/jf/movies":
+                tv.keyboard.press("ArrowDown")
+                tv.wait_for_timeout(200)
+                got = tv.evaluate("document.activeElement.closest('.card') === document.querySelector('#view .card')")
+            if not got:
+                out.append([where, tv.evaluate("document.activeElement.outerHTML.slice(0, 160)")])
+        return not out or out
+    check("tv: Down goes to a page's first thing, and in a row of choices to the one in force", choices)
 
     def reads():
         tv.evaluate("(h) => { location.hash = h; }", f"#/jf/read/{data.BOOK}")

@@ -14,7 +14,6 @@ body.tv .pick button { height: 48px; padding: 0 20px; border-radius: 24px; } bod
 .chips.two a { height: 44px; border-radius: 22px; padding: 0 14px; background: none; color: var(--dim); }
 .chips.two [aria-current] { background: var(--tone-2); color: var(--text); }
 @media (max-width: 899px) { body:not(.tv) .picks:has(.chips.two) .n { visibility: hidden; } body:not(.tv) .chips.two a:first-child { margin-left: 0; } }
-.row-note { margin: 2px 0 0; color: var(--dim); font-size: var(--t-s); } body.tv .row-note { display: none; }
 .row-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: 0; min-height: 52px; color: var(--dim); font-size: .9375rem; }
 .fine { margin: var(--s5) 0 0; color: var(--dim); font-size: var(--t-s); overflow-wrap: anywhere; }
 

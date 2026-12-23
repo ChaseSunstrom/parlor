@@ -140,6 +140,7 @@ async function showJfPlay(t, [id, from]) {
     $("#jfOverlay")?.remove();
     box.classList.toggle("asks", !!html); // a TV's strip makes room
     if (!html) return;
+    if (!cls && isTv()) document.body.classList.remove("tvopts"); // the options go: the message has the keys
     box.insertAdjacentHTML("beforeend", `<div class="overlay ${cls}" id="jfOverlay">${html}</div>`);
     if (isTv()) ($(".primary", $("#jfOverlay")) || $("button, a[href]", $("#jfOverlay")))?.focus({ preventScroll: true });
   };
@@ -191,6 +192,14 @@ async function showJfPlay(t, [id, from]) {
       } catch (err) {
         if (s !== jfp) return;
         s.failedAt = start;
+        if (s.worked && !err.offline) { // another quality or sound was asked for and can't be had: on with what played
+          const back = s.worked;
+          s.worked = null;
+          s.want = back.want;
+          for (const [q, v] of back.lists) if ($(q)) $(q).value = v;
+          toast("That can't be played here: it goes on as it was");
+          return load({ start });
+        }
         return overlay(`<strong>${err.offline ? "Can't reach Parlor" : "Jellyfin can't play this here"}</strong><p>${esc(err.offline ? "Check that this device is online." : errSays(err))}</p>
           <div class="actions">${err.retry === false ? "" : `<button class="primary" data-again>Try again</button>`}<button class="${err.retry === false ? "primary" : "ghost"}" data-done>Back</button></div>`);
       }
@@ -221,6 +230,7 @@ async function showJfPlay(t, [id, from]) {
     video.addEventListener("loadedmetadata", () => {
       overlay("");
       s.failedAt = undefined;
+      s.worked = { want: { ...s.want }, lists: ["#jfQuality", "#jfAudio", "#jfSubs"].map((q) => [q, $(q)?.value]) };
       ctl.marks(p.chapters.length > 1 ? p.chapters.map((c) => [c.start, c.name || ""]) : []);
       video.playbackRate = +$("#jfSpeed").value;
       if (p.position > 1 && Math.abs(video.currentTime - p.position) > 2 && video.duration > p.position) video.currentTime = p.position;

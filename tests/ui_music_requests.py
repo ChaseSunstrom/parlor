@@ -94,14 +94,13 @@ with sync_playwright() as p:
     page.goto(BASE + "/#/lidarr")
     page.wait_for_selector(".mreqs li", timeout=30000)
     text = page.inner_text("#musicReqs")
-    checks["each request shows its state"] = all(w in text for w in ("Lidarr is searching", "Downloading in Lidarr", "Getting it from YouTube",
-                                                                         "Pick the right album", "Stuck", "In your library"))
+    checks["each request shows its state"] = all(w in text for w in ("Requested", "On its way", "Needs a look", "Available")) and "Lidarr" not in "".join(page.locator("#musicReqs .pill").all_inner_texts())
     checks["and why"] = "not close enough" in text and "via YouTube" in text
     page.wait_for_timeout(600)
     page.screenshot(path=str(OUT / "requests-desk.png"), full_page=True)
     page.click("[data-music-picks]")
     page.click("dialog[open] [data-spotify^=spB]")
-    page.wait_for_function("document.querySelector('#musicReqs').innerText.split('Getting it from YouTube').length > 2", timeout=30000)
+    page.wait_for_function("document.querySelectorAll('#musicReqs .mreq.fetching').length > 1", timeout=30000)
     checks["picking an album starts the YouTube download"] = jobs[-1]["id"].startswith("spB") and "request-4" in jobs[-1]["output"]
     page.click(".mreq.failed [data-asked-more]")
     page.click("#uiSheet button:has-text('Try again')")

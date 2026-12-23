@@ -93,8 +93,8 @@ const actBar = (main, more = []) => `<div class="actions actbar">${main}<div cla
 const stateBox = ({ icon = ICON.shelf, title, text = "", action = "", failed = false }) => `<div class="nothing"${failed ? " data-failed" : ""}><span class="ic" aria-hidden="true">${icon}</span><strong>${esc(title)}</strong>${text ? `<span>${text}</span>` : ""}${action}</div>`;
 /** what a page that failed says: never a code or a service's own words alone */
 /** an error's own words and what to do about it, each a sentence */
-const errSays = (err) => [err.message, err.do].filter(Boolean).map((s) => (/[.!?…]["”’)]?$/.test(s.trim()) ? s.trim() : `${s.trim()}.`)).join(" ");
-const errorBox = (err) => stateBox({ icon: ICON.offline, title: err.offline ? "Can't reach Parlor" : "Couldn't load this", failed: true, text: esc(err.offline ? "Check that this device is online. It tries again by itself." : errSays(err)),
+const errSays = (err) => [err.message, err.message.toLowerCase().includes((err.do || "").replace(/\.$/, "").toLowerCase()) ? "" : err.do].filter(Boolean).map((s) => (/[.!?…]["”’)]?$/.test(s.trim()) ? s.trim() : `${s.trim()}.`)).join(" ");
+const errorBox = (err) => err.code === "section_closed" ? stateBox({ icon: ICON.lock, title: `${err.message.split(" isn't open")[0]} isn't open to you`, text: "An admin can open it in Settings, People.", action: `<a class="primary small" href="#/">Go Home</a>` }) : stateBox({ icon: ICON.offline, title: err.offline ? "Can't reach Parlor" : "Couldn't load this", failed: true, text: esc(err.offline ? "Check that this device is online. It tries again by itself." : errSays(err)),
   action: err.retry === false ? "" : `<button class="primary small" onclick="route()">Try again</button>` });
 
 /** people in a film or a show: a face, or their letters */

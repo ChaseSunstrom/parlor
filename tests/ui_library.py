@@ -198,10 +198,10 @@ with sync_playwright() as p:
         closed.wait_for_selector("main .home, main .note", timeout=30000)
         status = closed.evaluate("fetch('/api/jf/views').then((r) => r.status)")
         try:  # the refusal is drawn after the page's first paint
-            closed.wait_for_function("document.querySelector('main')?.innerText.includes(\"isn't open to your account\")", timeout=30000)
+            closed.wait_for_function("document.querySelector('main')?.innerText.includes(\"isn't open to you\")", timeout=30000)
         except Exception:
             pass
-        checks["a member without Library is refused"] = status == 403 and closed.locator("#side [data-g=library]").count() == 0 and "isn't open to your account" in closed.inner_text("main")
+        checks["a member without Library is refused"] = status == 403 and closed.locator("#side [data-g=library]").count() == 0 and "Library isn't open to you" in closed.inner_text("main")
 
         # an admin gives Parlor a Jellyfin of their own: its API key and who plays
         actx, boss = session(b, "uiadmin", {"width": 1366, "height": 900})

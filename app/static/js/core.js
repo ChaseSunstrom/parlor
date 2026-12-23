@@ -352,6 +352,9 @@ async function route() {
   if (depth !== hops || here !== location.hash) keepPlace();
   place = depth != null && depth !== hops && places.get(depth)?.hash === location.hash ? places.get(depth) : null;
   if (depth == null) for (const n of places.keys()) if (n > hops) places.delete(n); // a new way on: what lay ahead is gone
+  const left = /\/search\//.test(here) && !/\/search\//.test(location.hash) && !retyping; // Back from what was found: the box goes with it
+  retyping = false;
+  if (left) input.blur();
   here = location.hash;
   current = entry.section;
   document.body.dataset.section = navAt(location.hash, current).group === "you" ? "settings" : current; // the accent: everything under You is You's, a video's history too
@@ -363,7 +366,7 @@ async function route() {
   document.querySelector("dialog[open]")?.close();  // Back with a question open: it goes with its page, unanswered
   const finding = /\/search\//.test(location.hash);
   if (!(PAGES[view] && /search/.test(location.hash))) input.value = "";
-  if (finding || document.activeElement !== input) document.body.classList.toggle("searching", finding); // a phone's box covers the bar while there is something in it
+  if (finding || left || document.activeElement !== input) document.body.classList.toggle("searching", finding); // a phone's box covers the bar while there is something in it
   if (miniBack === location.hash) { miniBack = null; $("#pages").hidden = true; tvLand(); return; } // the small player came back: its page is already here
   miniBack = null;
   document.body.classList.remove("over", "past");
@@ -442,17 +445,20 @@ let hops = 0; // pages opened in Parlor before this one, in this window
 function goBack() {
   if ((history.state?.n || 0) > 1) return history.back();
   const at = navAt(location.hash, current), up = at.href && at.href !== location.hash ? at.href : groupHref(NAV.find((g) => g.key === at.group) || NAV[0]);
-  go(up === location.hash ? "#/" : up);
+  const to = up === location.hash ? "#/" : up;
+  if (to === (location.hash || "#/")) return;
+  hops = Math.max(0, (history.state?.n || 1) - 1); // it takes this page's place: a page of its own in the history, the next Back would lead down again
+  location.replace(to);
 }
 $("#back").addEventListener("click", goBack);
 
 /* ---------- search box: searches the section you're in ---------- */
 
-let typing;
+let typing, retyping = false; // emptied by hand: the box stays open for the next words
 input.addEventListener("input", () => {
   clearTimeout(typing);
   const q = input.value.trim(), found = /\/search\//.test(location.hash);
-  if (!q && found) typing = setTimeout(goBack, 450); // emptied: what was found goes too, back to the page it was asked from
+  if (!q && found) typing = setTimeout(() => { retyping = true; goBack(); }, 450); // emptied: what was found goes too, back to the page it was asked from
   if (q.length < 2) return;
   typing = setTimeout(() => {
     const hash = SEARCH[current] + encodeURIComponent(q);
@@ -464,7 +470,9 @@ $("#searchForm").addEventListener("submit", (e) => {
   e.preventDefault();
   clearTimeout(typing);
   const q = input.value.trim();
-  if (q) go(SEARCH[current] + encodeURIComponent(q));
+  if (!q) return;
+  if (matchMedia("(hover: none)").matches) input.blur(); // a phone's keyboard makes room for what was found
+  go(SEARCH[current] + encodeURIComponent(q));
 });
 /* a keyboard that takes half the screen (the app's window shrinks with it): the bars along the bottom make room for the page */
 let tall = innerHeight, wide = innerWidth;

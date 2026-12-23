@@ -70,7 +70,7 @@ function tvhRows({ jf, cont = [], feed = [], later = [], mine = [], ready = [] }
   const add = (key, title, accent, shape, items, more) => { if (items.length) rows.push({ key, title, accent, shape, items, more }); }; // more: the row's own page, linked from its name off a TV
   add("continue", "Continue watching", "var(--amber)", "wide", [...(jf?.resume || []).map((x) => ({ ...tvhFromLibrary(x, true), more: [tv ? "tvresume" : "jfresume", x.id, x.position] })),
     ...cont.map((v) => ({ ...tvhFromYoutube(v), more: ["hhvideo", v.id, v.position || 1] }))]); // an item's more: what else its card can do (CARD_MORE), behind its ⋯ or a held OK
-  add("next", "Next up", lib, "wide", (jf?.next || []).map((x) => tvhFromLibrary(x, true)), "#/jf");
+  add("next", "Next up", lib, "wide", (jf?.next || []).map((x) => tvhFromLibrary(x, true)));
   add("ready", "Ready for you", "var(--mint)", "tall", ready.map(tvhFromRequest), "#/requests/mine/available");
   add("mine", "My list", "var(--coral)", "tall", mine.map((x) => tvhFromLibrary(x, false)));
   jfShelves(jf?.views || []).forEach((v, n) => add(`new:${v.id}`, `New in ${v.name}`, v.collection === "music" ? "var(--amber)" : lib,

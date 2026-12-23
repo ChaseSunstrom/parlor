@@ -114,7 +114,7 @@ with sync_playwright() as p:
     gamer.click(".hero [data-ask=game]")
     gamer.wait_for_selector(".greqs li", timeout=30000)
     text = gamer.inner_text("main")
-    checks["a member's request waits for an admin, and says so"] = "Waiting for an admin" in text and not q.ledger and gamer.locator("[data-ask=game]").count() == 0
+    checks["a member's request waits for an admin, and says so"] = "Waiting for approval" in text and not q.ledger and gamer.locator("[data-ask=game]").count() == 0
     text = opened(gamer, "#/requests", "#gameReqs .greqs li")
     checks["Your requests lists the game under Games; a member can take it back, not approve"] = ("Games" in gamer.inner_text("#gameReqs h2") and "Doom" in text
                                                                                             and gamer.locator("[data-greq=approve]").count() == 0 and "Remove the request" in more_of(gamer, "#gameReqs li"))
@@ -144,7 +144,7 @@ with sync_playwright() as p:
         r["status"] = "available"
     gamereq.tick(time.time() + 120)
     text = opened(host, "#/gamereq/game/10", ".greqs li")
-    checks["and when Questarr has it, the game's page says Downloaded"] = "Downloaded" in text and host.locator(".hero [data-ask=game]").count() == 0
+    checks["and when Questarr has it, the game's page says Available"] = "Available" in text and host.locator(".hero [data-ask=game]").count() == 0
     opened(host, "#/gamereq", "#gameAuto")
     was = host.is_checked("#gameAuto")
     host.click("#gameAuto")

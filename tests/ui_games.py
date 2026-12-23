@@ -162,7 +162,7 @@ try:
         checks["Steam: linked by profile address, one row: played lately, then most played"] = row[:3] == ["Portal 2", "Counter-Strike 2", "Dota 2"] and len(row) == len(set(row))
         tiles = p.eval_on_selector_all("#g-retro .card.retro .t", "els => els.map(e => e.textContent)")
         checks["Retro: the server's games by system"] = sorted(tiles) == ["Pixel Green", "Tiny Quest"]
-        checks["the PC card says how it's turned on"] = "docs/games.md" in p.inner_text("#g-pc")
+        checks["the PC card says how it's turned on"] = "not set up yet" in p.inner_text("#g-pc")
         p.wait_for_timeout(400)
         p.screenshot(path=str(OUT / "games.png"), full_page=True)
         p.goto(BASE + "/#/games/steam")

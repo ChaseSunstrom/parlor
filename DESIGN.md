@@ -34,7 +34,7 @@ in a sheet. The same thing is drawn by the same function everywhere. Light mode 
 - **Top bar, 56 px, one row:** the section's name (22 px, 800) at the left; search and downloads at the right. No logo, no second row, no search
   field, no avatar: You is a tab. The downloads button carries the number running.
 - **A page inside** (a film, an album, a video, one TV): **Back** at the left, then the page's name. Every page has Back but the ones the menu itself
-  leads to (`atRoot`). Back is the page before; opened from a link it goes up to the page it belongs to, and never out of Parlor (`goBack`). The same function is Back on a TV.
+  leads to (`atRoot`). Back is the page before; opened from a link it goes up to the page it belongs to, in this page's place in the history, and never out of Parlor (`goBack`). The same function is Back on a TV.
 - **Search** covers the bar when its icon is pressed, focus in it, its arrow puts it away. A placeholder is 26 letters at most, so it shows whole at 360 px.
 - **The page row, 44 px:** the section's pages as words, a 3 px line under the one you're on, under the bar and only there. Six fit at 360 px; where they don't, the row fades out at the side there is more, and
   opens with the current one in view. It scrolls away with the page. The first page of a section is never called Home: the Library's is **All**.
@@ -64,6 +64,8 @@ Use the function, not its markup. A part that has to change changes there, for e
 - **Nothing there, an error** (`stateBox()`, `errorBox()`): a mark, what it is in five words, one line on what to do, one button. Never a code, never a paragraph.
 - **A wait:** skeletons in the shape of what comes, under the page's own head, at once. The record turns only where there is no shape to show, and only after 0.35 s. A page drawn again in place keeps what it has until the new is there.
 - **Words:** what it does, not how. An explanation lives in an empty state or behind ⓘ, not over the content. Times left are "1h 2m left", never 1:02:00.
+- **How far a request is** has one list of words, for every kind (`STATUS_LABEL`, `stateOf`): Requested, Waiting for approval, On its way, Partly here, Available, Declined, Needs a look. Never the name of the program behind it.
+- **An error** is a sentence and what to do about it (`errSays`). A video that can't play says so over its picture and offers a way on (`filmControls` does it unless the page passes `fails: null`).
 
 ## A page about one thing (`hero()`)
 
@@ -77,6 +79,7 @@ Use the function, not its markup. A part that has to change changes there, for e
 - **The song's bar:** picture, name, play, next, the queue; the line of where it is along its top edge. Stop is in the queue's head.
 - **The small film** on a phone is a bar of the same height over the song's (picture 16:9, name, play, close; a tap opens it), not a window over the page. From 900 px it is a window in the corner. Neither shows the browser's own controls.
 - **The film's page:** the picture edge to edge under the bar; under it the name, then one row of tiles (sound, subtitles, quality in one **Options** sheet; On TV; small; full screen).
+- The picture stays under the bar as the page scrolls; a tap on the song's bar opens the full player; there is no Small on a TV. Paused on a TV, a mark in the middle says so and the line says OK play.
 - **The remote** fits one screen at 360 × 740 with the tab bar there: what plays, the pad (at most 34 % of the height), Back, Home and OK's row, play and its jumps, volume. The rest is in a sheet.
 
 ## On a TV (`css/tv.css`, `tv.js`, `tvhome.js`, `tvscreens.js`)
@@ -92,6 +95,7 @@ A 1280 × 720 canvas which `zoom` scales, always dark, for ten feet and five key
 - **Home** has its own keys: a hero that follows the focus over rows that slide under it (`tvhome.js`). It is the same hero and rows as Home on a phone and a computer.
 - **Holding OK** half a second on a card opens its sheet, the one a phone has behind ⋯ (`CARD_MORE`); the first card with one says so, once. A switch, a folded section and a list answer to OK.
 - **Nothing that needs a mouse or a phone's hand:** no ⋯ to see, no buttons on cards, no native lists opened, no adding of TVs.
+- **An LG of 2022 is Chromium 87:** `js/old.js` rewrites the stylesheets for it, not a script's selectors: no `:is()`, `:has()` or `:not(a, b)` in `querySelector`, `matches` or `closest`. The height of a box with an `aspect-ratio` is its `::before` there: a shade goes on `::after`. `tests/test_ui_helpers.js` and `tests/old_tv.py` hold both.
 - **The slowest graphics chip in the house, at 4K:** only `transform` and `opacity` move, 0.2 to 0.3 s. No `backdrop-filter`, no live blur, no animated shadow, nothing moves until a key is pressed. A picture is decoded before it fades in. `tests/perf_tv.py` measures it; a frame over 34 ms fails.
 - **OLED:** every 3 minutes the fixed parts drift a few pixels; after 2 minutes without a key the screen dims, after 5 the household's pictures come, slowly, with a clock that moves.
 

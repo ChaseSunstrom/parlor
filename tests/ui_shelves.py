@@ -107,11 +107,12 @@ def _(p, go):
     return True
 
 
-@check("two people, one Continue watching: the page says so")
+@check("two people, one Continue watching: the page keeps who shares it with whom to itself")
 def _(p, go):
     p.route("**/api/jf/status", lambda r: r.fulfill(json={"configured": True, "connected": True, "user": {"id": "1", "name": "home"}, "via": "default"}))
     go("#/jf", ".shelf-head")
-    return said(p, "Shared with everyone here")
+    p.wait_for_timeout(600)
+    return "Jellyfin" not in p.inner_text("#view")
 
 
 @check("a playlist of Jellyfin's shows its songs, by its own name")

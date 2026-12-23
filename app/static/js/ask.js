@@ -5,15 +5,13 @@
    through Lidarr (musicreq.py), and is fetched from YouTube when Lidarr can't. The cards and rows they share are in media.js. */
 
 const ASK = {
-  game: { api: "/api/games/requests", at: "#/gamereq", box: "#gameReqs", word: "Game", icon: ICON.pad, id: (x) => x.app, again: ["searching", "choose", "failed"], short: { pending: "Waiting", choose: "Waiting" },
+  game: { api: "/api/games/requests", at: "#/gamereq", box: "#gameReqs", word: "Game", icon: ICON.pad, id: (x) => x.app, again: ["searching", "choose", "failed"],
     sub: (x) => [x.year, x.rating && `★ ${x.rating}%`], line: (x) => [x.year, x.by],
     gone: "A download that has started is cancelled in Questarr." },
-  book: { api: "/api/books/requests", at: "#/bookreq", box: "#bookReqs", word: "Book", icon: ICON.book, id: (x) => x.work, again: ["searching", "downloading", "failed"], short: { available: "In library" },
+  book: { api: "/api/books/requests", at: "#/bookreq", box: "#bookReqs", word: "Book", icon: ICON.book, id: (x) => x.work, again: ["searching", "downloading", "failed"],
     sub: (x) => [x.author || x.year], line: (x) => [x.author, x.year, x.by],
     gone: "Its download goes too. A book that's already in your library stays." },
 };
-const GREQ_PILL = { pending: "pending", searching: "pending", choose: "requested", downloading: "processing", available: "available", failed: "failed", declined: "declined" };
-const GREQ_LABEL = { pending: "Waiting for an admin", searching: "Searching", choose: "Pick a release", downloading: "Downloading", available: "Downloaded", failed: "Stuck", declined: "Declined" };
 const GREQ_ACTIVE = new Set(["pending", "searching", "choose", "downloading"]);
 const askable = (st) => !st || st === "failed" || st === "declined";
 let gamesReady = true; // Questarr is set up: a game can be asked for
@@ -22,7 +20,7 @@ let gamesReady = true; // Questarr is set up: a game can be asked for
 function askCard(k, x) {
   const can = askable(x.status) && (k !== "game" || gamesReady);
   return askTile({ href: `${ASK[k].at}/${k}/${esc(x.id)}`, art: x.poster, title: x.title, sub: ASK[k].sub(x).filter(Boolean).join(" · "), data: `data-${k}="${esc(x.id)}"`,
-    state: x.status ? GREQ_PILL[x.status] || "pending" : "", said: ASK[k].short[x.status] || GREQ_LABEL[x.status] || x.status, more: can ? ["asks", { k, id: x.id, title: x.title }] : null });
+    state: x.status ? stateOf(x.status) : "", more: can ? ["asks", { k, id: x.id, title: x.title }] : null });
 }
 CARD_MORE.asks = ({ k, id, title }) => [[ICON.plus, "Request", () => askFor(k, id, title)], [ASK[k].icon, "About it", () => go(`${ASK[k].at}/${k}/${id}`)]];
 const askStrip = (k, items) => (items?.length ? `<div class="pstrip">${items.map((x) => askCard(k, x)).join("")}</div>` : "");
@@ -34,7 +32,7 @@ async function askFor(k, id, title, button) {
   try {
     const r = await post(`${ASK[k].api}/${k}/${encodeURIComponent(id)}`);
     toast(r.state === "pending" ? `Asked for “${title}”: an admin says yes first` : r.mine ? `Asked for “${title}”: Parlor is looking for it` : `“${title}” was already asked for`, ["Your requests", () => go("#/requests")]);
-    $$(`.card[data-${k}="${CSS.escape(String(id))}"]`).forEach((c) => askedCard(c, GREQ_PILL[r.state] || "pending", ASK[k].short[r.state] || GREQ_LABEL[r.state] || r.state));
+    $$(`.card[data-${k}="${CSS.escape(String(id))}"]`).forEach((c) => askedCard(c, stateOf(r.state)));
     if (location.hash.startsWith(`${ASK[k].at}/${k}/`)) { keepScroll = true; route(); }
   } catch (err) {
     if (button) button.disabled = false;
@@ -88,7 +86,7 @@ async function showAskSearch(k, t, q) {
 function askRow(k, x) {
   const c = ASK[k], id = esc(x.id), own = x.mine || ME?.admin, waits = ME?.admin && x.state === "pending", ended = x.state === "available" || x.state === "declined";
   const run = (what, said, body) => () => askAgain(k, x.id, what, said, body);
-  return askedRow({ key: `${k}:${x.id}`, cls: `mreq ${x.state}`, image: x.image, title: x.title, href: `${c.at}/${k}/${esc(c.id(x))}`, line: c.line(x).filter(Boolean).join(" · "), st: GREQ_PILL[x.state] || "pending", said: x.label || GREQ_LABEL[x.state],
+  return askedRow({ key: `${k}:${x.id}`, cls: `mreq ${x.state}`, image: x.image, title: x.title, href: `${c.at}/${k}/${esc(c.id(x))}`, line: c.line(x).filter(Boolean).join(" · "), st: stateOf(x.state),
     why: [x.why, x.release && `Release: ${x.release}`].filter(Boolean).join(" "),
     main: waits ? `<button class="primary small" data-greq="approve" data-kind="${k}" data-id="${id}">Approve</button>`
       : x.picks?.length ? `<button class="primary small" data-greq-picks="${k}:${id}">Pick</button>`
@@ -209,15 +207,13 @@ async function showLidarr(t, parts) {
 
 /* ---------- your music requests: followed through Lidarr, and fetched from YouTube when Lidarr can't ---------- */
 
-const REQ_PILL = { searching: "pending", downloading: "processing", importing: "processing", fetching: "processing", expanding: "pending",
-  needs_look: "requested", imported: "available", failed: "failed" };
 const ACTIVE = new Set(["searching", "downloading", "importing", "fetching", "expanding"]);
 const musicPicks = new Map(); // a request's albums to choose from
 function requestRow(x) {
   const run = (what, said, body) => () => musicAgain(x.id, what, said, body);
   if (x.candidates?.length) musicPicks.set(String(x.id), x);
-  return askedRow({ key: `music:${x.id}`, cls: `mreq ${x.state}`, square: true, image: x.image, title: x.title || "An album", line: [x.by, x.mine === false && "from Lidarr's wanted list"].filter(Boolean).join(" · "),
-    st: REQ_PILL[x.state] || "pending", said: x.label, via: x.via === "youtube" ? "via YouTube" : "", why: x.why,
+  return askedRow({ key: `music:${x.id}`, cls: `mreq ${x.state}`, square: true, image: x.image, title: x.title || "An album", line: [x.by, x.mine === false && "on the library's wanted list"].filter(Boolean).join(" · "),
+    st: stateOf(x.state), via: x.via === "youtube" ? "via YouTube" : "", why: x.why,
     main: x.state === "needs_look" && x.candidates.length ? `<button class="primary small" data-music-picks="${x.id}">Pick</button>` : "",
     more: [x.state === "failed" && [ICON.start, "Try again", run("retry", "Trying again")],
       ["searching", "downloading"].includes(x.state) && [ICON.tv, "Get it from YouTube now", run("youtube", "Getting it from YouTube")]] });
@@ -298,10 +294,10 @@ async function showRequest(t, [what = "", ...rest]) {
 async function showAskAll(t, q) {
   input.value = q;
   const enc = encodeURIComponent(q), kinds = ASK_KINDS.filter((k) => !closedTo(k.needs));
-  paint(t, `<div class="wrap" id="askRows">${kinds.map((k) => `<div id="ask-${k.key}">${askHead(k, k.more(enc), "More")}${skeletons(8, "p", "pstrip")}</div>`).join("")}
+  paint(t, `<div class="wrap" id="askRows">${kinds.map((k) => `<div id="ask-${k.key}">${askHead(k, k.more(enc), "See all")}${skeletons(8, "p", "pstrip")}</div>`).join("")}
     <div id="askNone" hidden>${stateBox({ icon: ICON.find, title: `Nothing to ask for is called “${q}”`, text: "Try the title alone, or the name as its maker writes it.", action: onTv() ? askFind("Search again") : "" })}</div></div>`);
   let found = false;
-  await askAll(t, kinds, async (k) => { const html = await k.find(enc); if (html) found = true; return html; }, (k) => k.more(enc), "More");
+  await askAll(t, kinds, async (k) => { const html = await k.find(enc); if (html) found = true; return html; }, (k) => k.more(enc), "See all");
   if (t === ticket && !found && !$("#askRows .askmiss, #askRows [data-failed]") && $("#askNone")) $("#askNone").hidden = false;
 }
 

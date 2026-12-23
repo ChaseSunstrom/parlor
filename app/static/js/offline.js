@@ -158,7 +158,7 @@ const offWatch = (e) => (e.film ? `#/jf/play/${esc(e.jf)}` : `#/offline/v/${esc(
 async function showOffline(t, [sub, file] = []) {
   if (sub === "v" && file) return showOfflineVideo(t, file);
   const gone = document.body.classList.contains("offline");
-  const head = (more = "") => `<section class="home"><h1>${gone ? offWhy() : "Saved for offline"}</h1>${more}</section>`;
+  const head = (more = "") => `<section class="home"><h1>${gone ? offWhy() : "Saved for offline"}</h1>${onTv() ? "" : subnav()}${more}</section>`;
   if (!offWorks) {
     return paint(t, head() + stateBox({ icon: ICON.offline, title: SECURE ? "This browser can't save for offline" : "Saving needs a secure address",
       text: SECURE ? "Chrome, Edge, Firefox and Safari 16 and later can." : "Open Parlor at its https address, and films and music can be kept on this device.",

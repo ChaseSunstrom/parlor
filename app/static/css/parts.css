@@ -71,7 +71,7 @@ h3 { font-size: var(--t-m); line-height: 1.4; }
 .jart .seen .i { width: 15px; height: 15px; }
 :is(.jart, .vthumb) .len { position: absolute; z-index: 1; right: 6px; bottom: 8px; padding: 1px 6px; border-radius: 5px; background: rgb(12 10 18 / .82); color: #fff; font-size: var(--t-xs); line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 :is(.jart .tag, .vthumb .len).live { background: #c8231f; }
-:is(.jart, .vthumb) .tag { position: absolute; z-index: 1; left: 6px; top: 6px; display: flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 5px; background: rgb(12 10 18 / .78); color: #fff; font-size: var(--t-xs); line-height: 20px; font-weight: 700; }
+:is(.jart, .vthumb) .tag { position: absolute; z-index: 1; left: 6px; top: 6px; display: flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 5px; background: rgb(12 10 18 / .78); color: #fff; font-size: var(--t-xs); line-height: 20px; max-width: calc(100% - 12px); font-weight: 700; }
 .vthumb .tag svg { width: 14px; height: 14px; color: #8bd5a6; }
 .vmeta { display: block; }
 .jcard.view .jart::after { background: linear-gradient(180deg, transparent 30%, rgb(0 0 0 / .75)); }
@@ -200,14 +200,14 @@ body:not(.tv) :is(.pcard:focus-within:has(:focus-visible) .poster, .vcard:focus-
 
 /* the question before something that can't be taken back (ui.js sure) */
 .sure h2 { margin: 0; font-size: var(--t-l); } .sure p { margin: var(--s2) 0 0; } .sure .field { margin-top: var(--s4); } .sure .actions > * { flex: 1; }
-.primary.danger { background: var(--bad); color: #1c1a24; }
+.primary.danger { background: var(--bad); color: #1c1a24; } .ghost.danger { color: var(--bad); }
 @media (prefers-color-scheme: light) { body:not(.tv) .primary.danger { color: #fff; } }
 
 /* ---------- a status, in words: a dot in its colour */
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: var(--t-xs); font-weight: 700; background: var(--tone); color: var(--dim); white-space: nowrap; }
 .pill:is(.available, .done, .completed) { background: color-mix(in oklab, var(--ok) 18%, transparent); color: var(--ok); }
 .pill:is(.partial, .processing, .approved) { background: color-mix(in oklab, var(--info) 18%, transparent); color: var(--info); }
-.pill:is(.pending, .requested) { background: color-mix(in oklab, var(--amber) 18%, transparent); color: color-mix(in oklab, var(--amber) 70%, var(--text)); }
+.pill:is(.pending, .requested, .look) { background: color-mix(in oklab, var(--amber) 18%, transparent); color: color-mix(in oklab, var(--amber) 70%, var(--text)); }
 .pill:is(.declined, .failed, .blocked, .deleted) { background: color-mix(in oklab, var(--bad) 18%, transparent); color: var(--bad); }
 .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: 1; box-shadow: none; }
 .pill:is(.processing, .pending) .dot { animation: pulse 1.4s ease-in-out infinite; }
@@ -329,7 +329,7 @@ dialog.sheet p { margin: 6px 0 0; } dialog.sheet .dim { font-size: var(--t-s); }
 .detail .with { display: none; }
 @media (max-width: 899px) {
   body:not(.tv) .detail.pic { padding-top: min(52vw, 46vh); }
-  body:not(.tv) .detail.pic::before { height: min(72vw, 62vh); background: var(--photo) center 25% / cover; -webkit-mask-image: linear-gradient(#000 45%, rgb(0 0 0 / .55) 68%, transparent); mask-image: linear-gradient(#000 45%, rgb(0 0 0 / .55) 68%, transparent); }
+  body:not(.tv) .detail.pic::before { height: calc(min(52vw, 46vh) + 72px); /* it ends under the name: the words' own ground reaches further at every width, however few they are */ background: var(--photo) center 25% / cover; -webkit-mask-image: linear-gradient(#000 45%, rgb(0 0 0 / .55) 68%, transparent); mask-image: linear-gradient(#000 45%, rgb(0 0 0 / .55) 68%, transparent); }
   body:not(.tv) .detail.pic .d-txt { margin: -44px calc(-1 * var(--edge)) 0; padding: 44px var(--edge) 0; background: linear-gradient(transparent, color-mix(in oklab, var(--bg) 78%, transparent) 46px, var(--bg)); box-shadow: 0 var(--s4) 0 var(--bg); } /* the words' own ground: any picture, dark or light, down to the buttons */
   body:not(.tv) .detail.pic .art { display: none; } /* the wide picture is the film's face here */
   body:not(.tv) .detail.own { grid-template: "art txt" "more more" / 124px minmax(0, 1fr); padding-top: calc(var(--bar-h) + var(--safe-t) + var(--s2)); }

@@ -120,8 +120,8 @@ with sync_playwright() as pw:
     checks["Pause pauses it, and the button turns to Play"] = player.state == "PAUSED_PLAYBACK" and until(lambda: phone.get_attribute("#hwToggle", "aria-label") == "Play")
     press(phone, "#hwToggle")
     checks["Play carries on"] = player.state == "PLAYING" and until(lambda: phone.get_attribute("#hwToggle", "aria-label") == "Pause")
-    press(phone, "[data-hwp='seek:30']")
-    checks["+30 skips ahead"] = player.at == 630
+    press(phone, "[data-hwp='seek:10']")
+    checks["+10 skips ahead"] = player.at == 610
     box = phone.locator("#hwLine").bounding_box()
     with phone.expect_response(lambda r: r.url.endswith("/playing") and r.request.method == "POST", timeout=15000):
         phone.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

@@ -142,10 +142,9 @@ const showJfHome = (t) => lastThen("jfhome", jfHomeLoad, ({ views, resume, next,
   const row = (name, title, body, more) => shelf(title, body, more) || (failed.includes(name) ? shelfFailed(title) : "");
   const all = { movies: "#/jf/movies", tvshows: "#/jf/shows", music: "#/jf/music", books: "#/jf/books" }; // the only library of its kind is the page in the row above
   const whole = (v) => (all[v.collection] && shown.filter((x) => x.collection === v.collection).length === 1 ? all[v.collection] : `#/jf/view/${esc(v.id)}`);
-  const shared = jfStatus?.via === "default" && resume.length ? `<p class="row-note">Shared with everyone here who has no Jellyfin user of their own.</p>` : ""; // two people, one list: said where it shows
   paint(t, `<section class="home"><h1>Library</h1>${subnav()}</section>
     ${shown.length ? `<div class="wrap">
-      ${row("resume", "Continue watching", jstrip(resume, { wide: true, drop: true }))}${shared}
+      ${row("resume", "Continue watching", jstrip(resume, { wide: true, drop: true }))}
       ${row("next", "Next up", jstrip(upNext, { wide: true }))}
       ${shown.map((v, i) => row(v.id, `New in ${v.name}`, jstrip(latest[i]), `${whole(v)}/DateCreated/all`)).join("")}
       ${shelf("Your libraries", `<div class="jstrip wide">${shown.map((v) => `<article class="jcard wide view"><a class="card-a" href="${whole(v)}"><span class="jart">${

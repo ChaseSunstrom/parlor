@@ -15,11 +15,13 @@ function tvOsd() {
   v.controls = false; // the browser's own bar wants a mouse
   if (!box.hasAttribute("tabindex")) tvLand([]); // a fresh player: the keys are the player's
   if (!$(".tvosd", box)) {
-    box.insertAdjacentHTML("beforeend", `<div class="tvosd"><p class="tvosd-top"><b></b></p>
+    box.insertAdjacentHTML("beforeend", `<div class="tvosd"><p class="tvosd-top"><b></b></p><span class="tvosd-pause" role="img" aria-label="Paused">${ICON.pause}</span>
       <div class="tvosd-bot"><span class="tvosd-at"></span><span class="tvosd-bar"><i></i></span><span class="tvosd-left"></span></div>
-      <p class="tvosd-hint">OK pause · ◀ ▶ 10 seconds<span> · ▼ options</span> · Back to leave</p></div>`);
+      <p class="tvosd-hint">OK <i>pause</i> · ◀ ▶ 10 seconds<span> · ▼ options</span> · Back to leave</p></div>`);
   }
   $(".tvosd-top b", box).textContent = $("#view .vinfo h1")?.textContent || "";
+  box.classList.toggle("paused", v.paused && !v.ended && v.readyState > 1);
+  $(".tvosd-hint i", box).textContent = v.paused ? "play" : "pause";
   $(".tvosd-hint span", box).hidden = !tvTools().length;
   tvOsdTime(v);
   box.classList.add("osd");

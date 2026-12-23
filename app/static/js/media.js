@@ -1,8 +1,12 @@
 /* Request → Films & shows: discover, search and request through Seerr, as your own Seerr user; and Your requests, every kind in one list. */
 
-const STATUS_LABEL = { available: "Available", partial: "Partly here", processing: "On its way", pending: "Requested", requested: "Requested",
-  approved: "Approved", declined: "Declined", failed: "Failed", completed: "Completed", blocked: "Blocked", deleted: "Deleted", missing: "Not here yet" };
-const statusOf = (x) => (x.status && x.status !== "unknown" ? x.status : x.requested ? "pending" : null);
+/** how far a request is, in one list of words for films, shows, music, games and books: never the name of the program behind it */
+const STATUS_LABEL = { requested: "Requested", pending: "Waiting for approval", processing: "On its way", approved: "On its way", partial: "Partly here", available: "Available", completed: "Available",
+  declined: "Declined", failed: "Needs a look", look: "Needs a look", blocked: "Blocked", deleted: "Not here yet", missing: "Not here yet" };
+/** what each kind's own steps are in that list (gamereq.py, bookreq.py, musicreq.py) */
+const STATUS_OF = { searching: "requested", expanding: "requested", choose: "look", needs_look: "look", downloading: "processing", importing: "processing", fetching: "processing", imported: "available" };
+const stateOf = (st) => STATUS_OF[st] || (STATUS_LABEL[st] ? st : "requested");
+const statusOf = (x) => (x.status && x.status !== "unknown" ? x.status : x.requested ? "requested" : null);
 const canAskFor = (st) => !st || st === "deleted";
 const pill = (st, text) => `<span class="pill ${esc(st)}"><span class="dot"></span>${esc(text || STATUS_LABEL[st] || st)}</span>`;
 const runtime = (m) => (m ? (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`) : "");
@@ -11,8 +15,8 @@ let seerrOk = null; // null: unknown yet
 /* ---------- what all of Request is drawn with (ask.js and sets.js too) ---------- */
 
 /** a card of something to ask for: one word on its picture says how far it is; asking for it is in its ⋯ */
-function askTile({ state = "", said = "", data = "", href = "", ...c }) {
-  return card({ cls: "pcard", tag: state ? said || STATUS_LABEL[state] || state : "", href, ...c }).replace("<article", () => `<article ${data}${state ? ` data-st="${esc(state)}"` : ""}`).replace(' href=""', "");
+function askTile({ state = "", data = "", href = "", ...c }) {
+  return card({ cls: "pcard", tag: STATUS_LABEL[state] || "", href, ...c }).replace("<article", () => `<article ${data}${state ? ` data-st="${esc(state)}"` : ""}`).replace(' href=""', "");
 }
 const pcards = (items, mixed = true) => (items || []).filter((x) => x.type !== "person").map((x) => pcard(x, mixed)).join(""); // Seerr's trending has people in it too
 const pstrip = (items, mixed) => grid(pcards(items, mixed), "pstrip");
@@ -96,7 +100,7 @@ function dayLabel(iso) {
   if (days === -1) return "Yesterday";
   return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
-const ucard = (x, label, pct = 0) => askTile({ href: esc(x.link || ""), art: x.image, title: x.title, sub: label, pct, state: x.have ? "available" : ["stuck", "failed"].includes(x.state) ? "failed" : "", said: x.state === "stuck" ? "Stuck" : "" });
+const ucard = (x, label, pct = 0) => askTile({ href: esc(x.link || ""), art: x.image, title: x.title, sub: label, pct, state: x.have ? "available" : ["stuck", "failed"].includes(x.state) ? "failed" : "", });
 async function arrShelves(t) {
   const [q, c] = await Promise.allSettled([api("/api/arr/queue"), api("/api/arr/calendar?days=14")]);
   const box = $("#arrShelves");
@@ -107,7 +111,7 @@ async function arrShelves(t) {
   box.innerHTML = shelf("Downloading now", fetching.length ? `<div class="pstrip">${fetching.join("")}</div>` : "")
     + shelf("Coming up", soon.length ? `<div class="pstrip">${soon.join("")}</div>` : "");
 }
-const ARR_SHORT = { importing: "Nearly here", queued: "Waiting", paused: "Paused", stuck: "Needs a look", failed: "Failed" };
+const ARR_SHORT = { importing: "On its way", queued: "On its way", paused: "Paused", stuck: "Needs a look", failed: "Needs a look" };
 
 /* ---------- the pages ---------- */
 
@@ -173,7 +177,8 @@ async function showMediaSearch(t, q) {
 const crewLine = (crew) => { const by = {}; for (const c of crew) (by[c.role] ||= []).push(`<a href="#/person/${esc(c.id)}">${esc(c.name)}</a>`); return Object.entries(by).map(([role, names]) => `${esc(role)}: ${names.join(", ")}`).join(" · "); };
 
 async function showTitle(t, kind, [id]) {
-  const x = await api(`/api/seerr/${kind}/${encodeURIComponent(id)}`);
+  const [x] = await Promise.all([api(`/api/seerr/${kind}/${encodeURIComponent(id)}`), askAllowed()]);
+  x.can_request = x.can_request && mayAsk !== false; // no admin has linked this person yet: the page says so instead of a button that is refused
   const st = statusOf(x), film = kind === "movie", failed = x.failed || [];
   const missing = (x.seasons || []).filter((s) => s.status === "missing");
   const canAsk = x.can_request && (film ? canAskFor(st) : missing.length > 0);
@@ -209,7 +214,7 @@ async function showTitle(t, kind, [id]) {
       ${seasons}${reqs}
       ${x.collection ? linkRow(setHref("collection", x.collection.id), ICON.shelf, `Part of ${x.collection.name}`, "See every film in it, and request the ones that are missing") : ""}
       ${shelf("Cast", askPeople(x.cast))}${crew ? `<p class="dim crew">${crew}</p>` : ""}
-      ${shelf("If you like this", pstrip(x.recommended) || (failed.includes("recommended") ? askMiss("This row") : ""))}
+      ${shelf("More like this", pstrip(x.recommended) || (failed.includes("recommended") ? askMiss("This row") : ""))}
       ${sets.length ? `<div class="shelf-head"><h2>More from</h2></div><nav class="chips wrapped">${setChips(sets)}</nav>` : ""}
     </div>`);
   if (t !== ticket) return;
@@ -237,18 +242,18 @@ async function request(m, seasons, button) {
   } catch (e) {
     if (button) button.disabled = false;
     if (e.code !== "already_requested") return toast(e.message);
-    st = "pending";
+    st = "requested";
     toast(`“${m.title}” was already asked for`);
   }
-  $$(`[data-media="${m.type}/${m.id}"]`).forEach((c) => askedCard(c, st, STATUS_LABEL[st]));
+  $$(`[data-media="${m.type}/${m.id}"]`).forEach((c) => askedCard(c, st));
   if (location.hash.startsWith(`#/${m.type}/${m.id}`)) { keepScroll = true; route(); }
 }
 /** a card just asked for: its picture says so, and its ⋯ goes */
-function askedCard(c, st, said) {
+function askedCard(c, st) {
   const had = c.contains(document.activeElement);
   $(".tag", c)?.remove();
   c.dataset.st = st;
-  $(".jart", c).insertAdjacentHTML("beforeend", `<span class="tag">${esc(said)}</span>`);
+  $(".jart", c).insertAdjacentHTML("beforeend", `<span class="tag">${esc(STATUS_LABEL[st])}</span>`);
   $(".card-more", c)?.remove();
   c.classList.remove("has-more");
   if (had) $(".card-a", c).focus({ preventScroll: true });
@@ -276,12 +281,12 @@ async function showAskPerson(t, [id]) {
 /** a request, whatever was asked for. pic: its picture; line: what it is and who asked; main: what an admin or you should do about it, on the row; more: the rest,
     a sheet's items behind ⋯ */
 const askedMore = new Map(); // key -> the sheet it opens
-function askedRow({ key, cls = "", square = false, image, title, href = "", line = "", st, said = "", via = "", why = "", main = "", more = [] }) {
+function askedRow({ key, cls = "", square = false, image, title, href = "", line = "", st, via = "", why = "", main = "", more = [] }) {
   more = more.filter(Boolean);
   askedMore.set(key, { title, image: image ? artUrl(image) : "", items: more });
   return `<li class="${esc(cls)}${square ? " square" : ""}">${image ? img(image) : noPic(title)}
     <div>${href ? `<a class="t" href="${href}">${esc(title)}</a>` : `<span class="t">${esc(title)}</span>`}<span class="s">${esc(line)}</span>
-      <span class="how">${pill(st, said)}${via ? `<span class="via">${esc(via)}</span>` : ""}</span>${why ? `<p class="why">${esc(why)}</p>` : ""}</div>
+      <span class="how">${pill(st)}${via ? `<span class="via">${esc(via)}</span>` : ""}</span>${why ? `<p class="why">${esc(why)}</p>` : ""}</div>
     <div class="acts">${main}${more.length ? `<button class="icon-btn" data-asked-more="${esc(key)}" aria-label="More for ${esc(title)}" aria-haspopup="dialog">${ICON.more}</button>` : ""}</div></li>`;
 }
 document.addEventListener("click", (e) => {
@@ -292,10 +297,10 @@ document.addEventListener("click", (e) => {
 const askedDo = (run, said) => run().then(() => { toast(said); keepScroll = true; route(); }, (err) => toast(err.message));
 
 /** one word for how a film's or a show's request stands: the answer while there is none, then how far the title is */
-const filmAsked = (q) => (["pending", "declined", "failed"].includes(q.status) ? [q.status, q.status === "pending" ? "Waiting" : ""] : ["available", "partial", "processing"].includes(q.media) ? [q.media] : q.status === "completed" ? ["available"] : ["processing"]);
+const filmAsked = (q) => (["pending", "declined", "failed"].includes(q.status) ? q.status : ["available", "partial", "processing"].includes(q.media) ? q.media : q.status === "completed" ? "available" : "processing");
 function filmRow(q, whose) {
-  const mine = q.mine || ME?.admin, waits = q.status === "pending", at = `/api/seerr/requests/${q.id}`, [st, said] = filmAsked(q);
-  return askedRow({ key: `film:${q.id}`, image: q.poster, title: q.title, href: `#/${esc(q.type)}/${esc(q.tmdb)}`, st, said,
+  const mine = q.mine || ME?.admin, waits = q.status === "pending", at = `/api/seerr/requests/${q.id}`;
+  return askedRow({ key: `film:${q.id}`, image: q.poster, title: q.title, href: `#/${esc(q.type)}/${esc(q.tmdb)}`, st: filmAsked(q),
     line: [q.type === "tv" ? "Show" : "Film", q.type === "tv" && q.seasons.length ? `${q.seasons.length > 1 ? "seasons" : "season"} ${q.seasons.join(", ")}` : "", whose || (ME?.admin && !q.mine) ? q.by : "", since(Date.parse(q.created) / 1000)].filter(Boolean).join(" · "),
     main: ME?.admin && waits ? `<button class="primary small" data-decide="${q.id}">Approve</button>` : "",
     more: [ME?.admin && waits && [ICON.x, "Decline", () => askedDo(() => post(`${at}/decline`), "Declined")],
@@ -308,7 +313,7 @@ document.addEventListener("click", (e) => {
   askedDo(() => post(`/api/seerr/requests/${d.dataset.decide}/approve`), "Approved: it's on its way").then(() => { d.disabled = false; });
 });
 
-const REQ_FILTERS = [["all", "All"], ["pending", "Waiting for approval"], ["approved", "Approved"], ["processing", "On its way"], ["available", "Available"], ["failed", "Failed"]];
+const REQ_FILTERS = [["all", "All"], ["pending", "Waiting for approval"], ["processing", "On its way"], ["available", "Available"], ["failed", "Needs a look"]];
 // Your requests: every kind in one list (#/requests), or one kind: #/requests/mine and /all are films & shows (yours, everyone's), /music is music, /games is games, /books is books
 async function showRequests(t, [a = "", filter = "all"]) {
   const kind = ["music", "games", "books"].includes(a) ? a : a ? "mine" : "", scope = a === "all" ? "all" : "mine";

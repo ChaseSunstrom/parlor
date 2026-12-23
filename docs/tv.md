@@ -182,7 +182,7 @@ An LG can also play a film or an episode from your library, or a video from **Wa
 
 1. Open a film or an episode in the **Library**, or a video in **Watch**, and press **On TV**: on its page, or under the player while it plays here, which pauses and hands the TV the spot it got to. Sets that can play are listed as "(its own player)".
 2. Pick the set. The TV starts the film from where you left off, and the phone goes to **You → TVs**.
-3. Under **The TV set** you see what is playing, with **−10**, **Pause**, **+30**, **Stop** and a line to press along. Where it got to is saved to your library as it plays.
+3. Under **The TV set** you see what is playing, with **−10**, **Pause**, **+10**, **Stop** and a line to press along. Where it got to is saved to your library as it plays.
 
 What it needs:
 

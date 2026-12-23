@@ -742,7 +742,7 @@ with sync_playwright() as pw:
         guest.screenshot(path=str(OUT / "guest-held-off.png"))
         phone.wait_for_function("document.querySelector('#rHold').getAttribute('aria-pressed') === 'true'", timeout=10000)  # the phone's own answer is in
         phone.click("#rHold")  # the owner lets go
-        guest.wait_for_function("document.querySelector('#rHold').textContent === 'Keep the remote' && !document.querySelector('#rHold').disabled", timeout=15000)
+        guest.wait_for_function("document.querySelector('#rHold').textContent === 'Only I control it for now' && !document.querySelector('#rHold').disabled", timeout=15000)
         print("hold:", refused)
         checks["one phone keeps the remote: the others see who has it and their presses are refused; the owner takes it and lets go"] = "family has the remote" in refused
         gctx.close()

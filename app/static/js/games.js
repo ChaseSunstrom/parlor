@@ -57,7 +57,7 @@ async function showGames(t, [part = "", system = ""] = []) {
   }
   if (part === "pc") {
     return paint(t, head("From your PC") + `<div class="gsec" id="g-pc">${stateBox({ icon: ICON.screen, title: !info.stream ? "Not set up on this server" : !info.stream_ready && !ME.admin ? "Nearly there" : "Your PC's games, on this screen",
-      text: !info.stream ? (ME.admin ? "Sunshine on the PC sends the picture, Parlor shows it here. docs/games.md in Parlor's repository says how to turn it on." : "An admin can turn it on: then a gaming PC's games play here.")
+      text: !info.stream ? (ME.admin ? "The free app Sunshine on your PC sends the picture, and Parlor shows it here. Parlor's guide has the steps, under Games." : "An admin can turn it on: then a gaming PC's games play here.")
         : !info.stream_ready && !ME.admin ? "An admin opens it once first, to set it up." : "The first time, add your PC by its address, then type the PIN it shows into Sunshine's page on the PC.",
       action: info.stream && (info.stream_ready || ME.admin) ? `<a class="primary" href="/games/stream/">${ICON.play}Open</a>` : "" })}</div>`);
   }
@@ -82,7 +82,7 @@ async function showGames(t, [part = "", system = ""] = []) {
   const shelves = (played.length ? `<div class="gsec" id="g-steam">${shelf("Steam", `<div class="jstrip steam">${played.map(steamCard).join("")}</div>`, "#/games/steam")}</div>` : "")
     + (games.length ? `<div class="gsec" id="g-retro">${games.map((s) => shelf(s.name, `<div class="jstrip">${s.games.slice(0, ROW_OF).map((g) => retroCard(s, g)).join("")}</div>`, s.games.length > 6 ? `#/games/retro/${esc(s.id)}` : "")).join("")}</div>` : "");
   const lines = [
-    gameLine("g-pc", ICON.screen, "From your PC", !info.stream ? (ME.admin ? "Off: docs/games.md says how to turn it on" : "Not set up on this server") : !info.stream_ready && !ME.admin ? "An admin opens it once first" : "Streamed to whatever you're holding", info.stream_ready ? "/games/stream/" : "#/games/pc"),
+    !info.stream && !ME.admin ? "" : gameLine("g-pc", ICON.screen, "From your PC", !info.stream ? "Play your PC's games here: not set up yet" : !info.stream_ready && !ME.admin ? "An admin opens it once first" : "Streamed to whatever you're holding", info.stream_ready ? "/games/stream/" : "#/games/pc"),
     played.length ? "" : gameLine("g-steam", ICON.pad, "Your Steam games", steam.error ? "Steam didn't answer" : steam.private ? "Your games are private on Steam" : linked ? "No games on this account" : "Sign in once to see them here", onTv() || linked ? "#/games/steam" : ""),
   ];
   paint(t, head("Games") + (games.length || played.length ? "" : `<div class="gsec" id="g-retro">${stateBox({ icon: ICON.pad, title: "No games here yet", text: esc(addGames) })}</div>`) + `<div class="wrap gamespage">${shelves}<ul class="lines gmore">${lines.join("")}</ul></div>`);

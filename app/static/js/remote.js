@@ -27,7 +27,7 @@ async function showTvs(t, [id, all] = []) {
   tvHeard++;
   tvBar();
   const now = (x) => (!x.online ? "Off, or not showing Parlor" : x.state?.title ? `${x.state.playing ? "Playing" : "Paused"}: ${x.state.title}` : "On");
-  paint(t, `<section class="home"><h1>TVs</h1></section><div class="wrap tvs-page">
+  paint(t, `<section class="home"><h1>TVs</h1>${subnav()}</section><div class="wrap tvs-page">
       ${tvs.length ? `<ul class="tvrows">${tvs.map((x) => tvRow({ href: `#/tvs/${x.id}`, on: x.online, name: x.name, now: now(x), menu: `data-tv-menu="${x.id}"` })).join("")}</ul>
         <button class="ghost" id="tvAddOpen">${ICON.plus}Add a TV</button>`
         : stateBox({ icon: ICON.screen, title: "No TVs yet", text: "Play things on a TV and work it from here, like a remote. Someone else's TV shows here once they add you to it.", action: `<button class="primary" id="tvAddOpen">Add a TV</button>` })}
@@ -70,7 +70,7 @@ async function tvAddPerson(x) {
 function tvAdd(code = "", fresh = false) {
   const d = sheet({ id: "tvAddSheet", label: "Add a TV", html: `<form id="tvAdd"><h2>Add a TV</h2>
     <ol class="tvadd-ways"><li><b>A new TV:</b> open <b class="addr">${esc((SERVER || location.origin).replace(/^https?:\/\//, ""))}/tv</b> in its browser, or the Android app on it.</li>
-      <li><b>One that shows Parlor:</b> there, <b>You</b>, then <b>Add a remote</b>.</li></ol>
+      <li><b>Already open on the TV?</b> There, choose <b>You</b>, then <b>Add a remote</b>.</li></ol>
     <label class="field"><span>The code on its screen</span><input id="tvAddCode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" required value="${esc(code.toUpperCase().slice(0, 9))}"></label>
     <label class="field" id="tvAddNew"${fresh ? "" : " hidden"}><span>A new TV. What is it called?</span><input id="tvAddName" maxlength="60" placeholder="Living room"></label>
     <p class="tvadd-care"><b>Only add a TV you see in front of you${code ? ", with this very code on its screen" : ""}.</b> It signs in as you: your history, your libraries.</p>
@@ -165,7 +165,7 @@ async function showRemote(t, id, everyone) {
       <button class="icon-btn" data-r="skip:-1" aria-label="Previous, or from the start">${ICON.prev}</button>
       <button class="icon-btn" data-r="seek:-10" aria-label="Back 10 seconds">−10</button>
       <button class="icon-btn big" data-r="toggle" id="rToggle" aria-label="Play or pause">${ICON.play}</button>
-      <button class="icon-btn" data-r="seek:30" aria-label="Forward 30 seconds">+30</button>
+      <button class="icon-btn" data-r="seek:10" aria-label="Forward 10 seconds">+10</button>
       <button class="icon-btn" data-r="skip:1" aria-label="Next">${ICON.next}</button>
     </div>
     <div class="rvol"><button class="icon-btn" data-r="mute" id="rMute" aria-label="Mute" aria-pressed="false">${R_MUTE}</button>
@@ -177,8 +177,8 @@ async function showRemote(t, id, everyone) {
       <p class="dim" id="rFindSay"></p><ul class="rfound" id="rFound" hidden></ul></dialog>
     <dialog class="sheet" id="rMore" aria-label="More for this TV">
       <div class="sheet-head"><strong id="rMoreName"></strong></div>
-      <div class="sheet-list"><button type="button" id="rHold" aria-pressed="false" hidden>${ICON.lock}<span>Keep the remote</span></button>
-        <a id="rHere" hidden>${ICON.play}<span>Continue on this phone</span></a><button type="button" data-r="stop">${ICON.x}<span>Stop what plays</span></button><a href="#/tvs">${ICON.screen}<span>All TVs</span></a></div>
+      <div class="sheet-list"><button type="button" id="rHold" aria-pressed="false" hidden>${ICON.lock}<span>Only I control it for now</span></button>
+        <a id="rHere" hidden>${ICON.play}<span>Continue on this phone</span></a><button type="button" data-r="stop">${ICON.x}<span>Stop playing</span></button><a href="#/tvs">${ICON.screen}<span>All TVs</span></a></div>
       <div class="rfields"><div id="rLists"></div>
         <label class="field"><span>Sleep timer</span><select id="rSleep"><option value="0">Off</option><option value="-1">When this ends</option>${[15, 30, 45, 60, 90, 120].map((m) => `<option value="${m}">In ${m} minutes</option>`).join("")}</select>
           <small id="rSleepAt"></small></label></div>
@@ -248,11 +248,11 @@ async function showRemote(t, id, everyone) {
     const typing = !!s.input; // the TV has a box open: what is typed here shows there
     $("#rFindOpen").classList.toggle("on", typing);
     if ($("#rFindOpen").dataset.typing !== String(typing)) { $("#rFindOpen").dataset.typing = typing; $("#rFindOpen").innerHTML = `${typing ? R_KEYS : ICON.find}<span>${typing ? "Type" : "Search"}</span>`; }
-    $("#rFindSay").textContent = typing ? "It shows on the TV as you type." : `A title you tap plays on ${x?.name || "the TV"}. Send searches everything there.`;
+    $("#rFindSay").textContent = typing ? "It shows on the TV as you type." : `Tap a title and it plays on ${x?.name || "the TV"}. Send looks for the words on the TV itself.`;
     $("#rText").placeholder = typing ? "Type on the TV" : "A film or a show";
     const here = on && s.kind === "video" && /^#\/(jf\/play\/[0-9a-f]{32}|watch\/[\w-]{11})/.exec(at); // a film or a video: this phone can carry on with it
     const h = x?.hold, mine = !!h && !!ME && h.id === ME.id, outranks = everyone || x?.user_id === ME?.id; // one person keeps the remote; the owner outranks
-    $("#rHold span").textContent = mine ? "You have the remote · let go" : h ? `${h.name} has the remote${outranks ? " · take it" : ""}` : "Keep the remote";
+    $("#rHold span").textContent = mine ? "You have the remote · let go" : h ? `${h.name} has the remote${outranks ? " · take it" : ""}` : "Only I control it for now";
     if (on && h) $("#rAs").textContent = mine ? " · only you have the remote" : ` · ${h.name} has the remote`;
     $("#rHold").setAttribute("aria-pressed", String(mine));
     $("#rHold").disabled = !!h && !mine && !outranks;
@@ -427,7 +427,7 @@ function drawHw(tvId, sets) {
       <div class="rline"><span id="hwAt">0:00</span><i id="hwLine" title="Press along the line to jump there"><b id="hwBar"></b></i><span id="hwLen">0:00</span></div>
       <div class="rplay"><button class="icon-btn" data-hwp="seek:-10" aria-label="Back 10 seconds">−10</button>
         <button class="icon-btn big" data-hwp="pause" id="hwToggle" aria-label="Pause">${ICON.pause}</button>
-        <button class="icon-btn" data-hwp="seek:30" aria-label="Forward 30 seconds">+30</button><button class="ghost" data-hwp="stop">Stop</button></div></div>
+        <button class="icon-btn" data-hwp="seek:10" aria-label="Forward 10 seconds">+10</button><button class="ghost" data-hwp="stop">Stop</button></div></div>
       <p class="dim rnone" id="hwIdle" hidden>Press <b>On TV</b> at a film, an episode or a video to play it here.</p>` : ""}
     ${row(["power", "input"])}${row(["voldown", "mute", "volup"])}${row(["hdmi1", "hdmi2", "hdmi3", "hdmi4"])}${row(["parlor"])}`;
   byId("rHwSet")?.addEventListener("change", (e) => { setPref(`hw${tvId}`, +e.target.value); drawHw(tvId, sets); });
@@ -587,14 +587,14 @@ const tvNow = (x) => {
 };
 const tvActs = (id, all = "") => {
   const go = (body) => () => tvSend(id, body, all, true);
-  return { play: go({ cmd: "play" }), pause: go({ cmd: "pause" }), seekbackward: go({ cmd: "seek", by: -10 }), seekforward: go({ cmd: "seek", by: 30 }),
+  return { play: go({ cmd: "play" }), pause: go({ cmd: "pause" }), seekbackward: go({ cmd: "seek", by: -10 }), seekforward: go({ cmd: "seek", by: 10 }),
     seekto: (d) => d?.seekTime != null && tvSend(id, { cmd: "seek", to: Math.round(d.seekTime) }, all, true) };
 };
 /** the same for a TV set playing in its own player (cast.py) */
 const hwActs = (sid) => {
   const go = (body) => post(`/api/tv/hw/${sid}/playing`, body).catch(() => {});
   return { play: () => go({ do: "play" }), pause: () => go({ do: "pause" }), seekbackward: () => go({ do: "seek", by: -10 }),
-    seekforward: () => go({ do: "seek", by: 30 }), seekto: (d) => d?.seekTime != null && go({ do: "seek", to: Math.round(d.seekTime) }) };
+    seekforward: () => go({ do: "seek", by: 10 }), seekto: (d) => d?.seekTime != null && go({ do: "seek", to: Math.round(d.seekTime) }) };
 };
 
 /** a button of the remote: it acts the moment it is touched (not when the finger lifts), dips so the thumb knows, and

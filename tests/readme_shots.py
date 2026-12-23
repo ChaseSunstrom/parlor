@@ -443,9 +443,10 @@ def main():
             tv.wait_for_selector("#tvCode", timeout=30000)
             code = tv.inner_text("#tvCode").replace("\n", "").replace(" ", "")
             phone.goto(base + "/#/tvs")
-            phone.wait_for_selector("#tvAdd", timeout=30000)
+            phone.click("#tvAddOpen", timeout=30000)
             phone.fill("#tvAddCode", code.lower())
-            phone.fill("#tvAddName", "Living room")
+            phone.click("#tvAdd .primary")
+            phone.fill("#tvAddName", "Living room")  # a code no TV that is on shows: a new one, so its name is asked
             phone.click("#tvAdd .primary")
             tv.wait_for_function("document.body.classList.contains('tv') && tvMe && tvMe.name === 'Living room'", timeout=30000)
             tv.evaluate("location.hash = '#/jf'")

@@ -46,15 +46,16 @@ function tvLand(all) {
   }
   if (tvBehind) { const back = all.includes(tvBehind) && tvBehind; tvBehind = null; if (back) return back.focus({ preventScroll: true }); }
   if ($("#view > .note.wait")) return; // the page isn't here yet
-  if (tvSpot?.x != null && tvSpot.n === history.state?.n && !tvSpot.el.isConnected) { // it was taken out or drawn again: the nearest thing to where it was
+  if (tvSpot?.x != null && tvSpot.n === history.state?.n && !tvShown(tvSpot.el)) { // it was taken out, hidden or drawn again: the nearest thing to where it was (from the song's bar: where Down left the page)
     const far = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left - tvSpot.x, r.top + scrollY - tvSpot.y); };
-    const near = all.filter((el) => el.closest(tvSpot.view ? "#view" : "#view, #pages")).sort((a, b) => far(a) - far(b))[0];
+    const near = tvSpot.el.closest("#dock") && all.includes(tvDockFrom) ? tvDockFrom : all.filter((el) => el.closest(tvSpot.view ? "#view" : "#view, #pages")).sort((a, b) => far(a) - far(b))[0];
     if (near) { near.focus({ preventScroll: true }); return tvShow(near); }
     if (tvWaits()) return; // still being drawn: it is on its way
   }
   const first = (sel) => all.find((el) => el.matches(sel)); // a page that failed: Try again; one title: what it is for; else the row of pages, or the first thing in the page
   const to = first("#view [data-failed] button") || first("#view .actbar .primary") || first("#pages [aria-current]") || all.find((el) => el.closest("#view")) || (tvWaits() ? null : tvHere() || all[0]);
   if (to !== held) to?.focus({ preventScroll: true });
+  if (to?.closest("#view")) { const r = to.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) tvShow(to); } // never on what can't be seen
   if (tvParked !== to) tvParkedAt = Date.now();
   tvParked = to && Date.now() - tvParkedAt < 15e3 ? to : null; // what the page is for may come later (its answer, or Try again): it still gets the focus
 }
@@ -74,6 +75,7 @@ function tvMeasure() {
 }
 
 let tvLeft = null; // what had the focus when Left went to the menu: Right goes back to it
+const TV_CHOICES = ".chips, .subnav";
 const TV_ROWS = ".jstrip, .pstrip, .strip, .vstrip, .people, .gshelf";
 const tvRowOf = (head) => { const row = head?.nextElementSibling; return row?.matches(TV_ROWS) && row.querySelector("a[href], button") ? row : null; }; // the row under a name, once there is something in it
 /** An arrow. Left and Right stay on the line: at its start is the menu, at the end of a row of cards its "See all". Up and Down
@@ -110,6 +112,11 @@ function tvMove(dir) {
     const line = near.filter((x) => (dir === "down" ? x.b.top < best.b.top + best.b.height / 2 : x.b.bottom > best.b.bottom - best.b.height / 2)); // the next line, whole
     const under = near.find((x) => !x.off);
     best = under && under.gap - best.gap < 40 * px ? under : line.sort((x, y) => x.off - y.off || x.mid - y.mid)[0];
+  }
+  if (best && !side && !railed && !docked && !scope) {
+    const row = best.el.closest(TV_CHOICES), from = cur.closest(`#pages, ${TV_CHOICES}`);
+    if (row && !row.contains(cur)) best = near.find((x) => row.contains(x.el) && x.el.matches("[aria-current], [aria-pressed=true], .on")) || best; // into a row of choices: the one in force
+    else if (from && dir === "down" && !from.contains(best.el)) best = near.filter((x) => x.gap - best.gap < 40 * px).sort((x, y) => x.b.left - y.b.left)[0]; // from the pages or the choices into the page: its first thing
   }
   if (best) return to(best.el);
   if (railed || scope) return;

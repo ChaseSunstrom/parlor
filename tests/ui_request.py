@@ -75,7 +75,7 @@ with sync_playwright() as pw:
         p.locator("dialog.sheet button", has_text="Request").first.tap()
         p.wait_for_function("document.querySelector('#toast').classList.contains('show')")
         same = p.locator(".pstrip .card", has=p.locator(".t", has_text=re.compile(f"^{re.escape(name)}$"))).first
-        return len(posted) == 1 and posted[0]["type"] == "movie" and "Requested" in same.inner_text() and same.locator(".card-more").count() == 0
+        return len(posted) == 1 and posted[0]["type"] == "movie" and "Waiting for approval" in same.inner_text() and same.locator(".card-more").count() == 0
     check("a film is asked for from its card's ⋯, and the card says so at once", from_card)
 
     def card_words():
