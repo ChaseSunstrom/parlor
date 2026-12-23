@@ -24,6 +24,7 @@ __pycache__/
 /android/www/
 /android/node_modules/
 /android/android/
+/android/.debug-key/
 /dist/
 
 # the desktop app's build artifacts
@@ -33,3 +34,5 @@ __pycache__/
 
 # your own additions to the compose, such as a graphics card for Jellyfin (docs/stack.md)
 docker-compose.override.yml
+# scratch of the checks (tests/look.py): pictures, sheets, throwaway data
+/.tmp/

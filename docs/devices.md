@@ -75,14 +75,22 @@ The app is kept on the device by a service worker.
 - **Download from Parlor**: copy `dist/parlor.apk` and `dist/parlor.json` into the data folder's `apps/`. Anyone signed in then finds it, with its version and size, in **Settings → This device** (and at `/api/app/android.apk`); the app asks `/api/app/android` for the newest version. In an Android phone's browser the panel leads with **Download the Android app**, and, when the browser offers to install the website, that is a second button, **Install the web version instead**. (Chrome's menu item *Install app* is always the website.)
 - **Install**: put it on the phone, or download it from Parlor on the phone (allow installing from your browser or file manager).
 - **Stays signed in**: after you sign in with a password the app asks Parlor for a device token and keeps it sealed with a key in the Android Keystore, which never leaves the phone. When the app's session has expired, it trades the token for a new one and opens signed in, with no password. Signing out, **You → Devices → Remove**, signing out everywhere or a new password on another device ends it, and the app asks for the password again. A token nobody uses for a year stops working. It is stored hashed on the server, and a TV's pairing code is not one.
-- **Updates**: when the server's build is newer than the app, the app says so once and **Settings → This device** has **Download the update**; Android's download manager fetches it (signed in) and its notification opens the installer.
-- **Open it**: type Parlor's address, the one you use in a browser, like `http://192.168.1.20:8800`; then sign in as usual.
+- **Updates**: when the server's build is newer than the app, the app says so once and **Settings → This device** has **Download the update**; Android's download manager fetches it (signed in), and Android asks to install it when it's here (the first time, whether Parlor may install apps). With the app closed by then, the download's notification opens the installer.
+- **Open it**: on your home network the app finds Parlor itself (it asks the addresses around its own at port 8800) and offers it to press. Or type the address: `192.168.1.20` is enough, and so is `parlor.example.com`; the app tries the port, http and https itself. An address you type with `https://` is never tried without it. When nothing answers, it says which part is wrong: the name, the port, the certificate or the network. Then sign in as usual.
+- **Your own certificate authority**: the app trusts one you have installed in Android's settings, as a browser does.
 - **How it works**: the app carries Parlor's page with it and passes its requests on to your server, so everything works as in the browser, saving for offline included, over plain http on your home network.
-- **Music**: it keeps playing with the screen off, with a media notification and lock-screen controls.
+- **Back** closes what is open (a menu, a sheet, the queue, full screen), then goes to the page before, and leaves the app only from Home. A film or a song goes on.
+- **Music**: it keeps playing with the screen off, with a media notification, lock-screen controls and headset buttons. It pauses for a call, and when the headphones are pulled out. Ten minutes into a pause the app lets the phone sleep; the notification stays until you swipe it away.
+- **Films**: full screen hides the bars and turns the phone to the film's shape; the screen stays on while it plays. Leaving the app with a film playing keeps it in a small window (Android 8 and later; Android's settings for the app turn that off). Its name, picture and buttons are on the lock screen too.
+- **Saving for offline** goes on with the screen off or another app in front, with a notification that says how far it is. Android asks once whether Parlor may show notifications; saving works without.
+- **Share to Parlor**: a YouTube or Spotify link, or any words, from another app's share menu open Parlor's search with it.
+- **Links**: `parlor://open#/jf` opens a page in the app; `parlor://connect?to=http%3A%2F%2F192.168.1.20%3A8800` fills in the address on the first start.
+- **After Android closed it in the background**, it opens on the page you were on.
 - **What a TV plays**: on the lock screen and in the notifications too, with play, pause and the jumps sent to the TV (see [the remote](tv.md#the-remote)).
 - **Switch servers**: **Settings → This device → Use another Parlor**.
 - **On a TV**: signed in with a password, it becomes your account's TV, so your phone works it as a remote and other accounts add themselves from **You → Add a remote** (see [Adding someone's phone as a remote](tv.md#adding-someones-phone-as-a-remote)).
-- **Test**: `tests/live_android.py` checks it on an Android emulator.
+- **To change the app**: its own code, manifest and icons are in `android/native`, and the page's half is `app/static/js/android.js` (only the app loads it). `scripts/build-android.sh --debug` builds one to try, with a throwaway key.
+- **Tests**: `android/native/test` run in every build; `tests/ui_android.py` checks the page's half in a browser; `tests/live_android.py` checks the app on an Android emulator.
 
 ## iPhone and iPad
 
