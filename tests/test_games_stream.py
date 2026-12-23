@@ -16,6 +16,8 @@ from fastapi import FastAPI, Request, WebSocket
 from starlette.websockets import WebSocketDisconnect
 from yeerr_test_env import client, signed_in
 
+env.no_workers()
+
 bridge = FastAPI()
 ended = []  # the bridge's websockets that have closed
 

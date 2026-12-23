@@ -9,6 +9,8 @@ import unittest
 import yeerr_test_env  # noqa: F401  (importing the app is what sets the server right)
 import uvicorn
 
+yeerr_test_env.no_workers()
+
 
 async def tiny(scope, receive, send):
     if scope["type"] != "http":

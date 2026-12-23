@@ -19,12 +19,26 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 import app as yeerr  # noqa: E402
 import bookreq  # noqa: E402
+import bulk  # noqa: E402
+import cast  # noqa: E402
 import core  # noqa: E402
 import gamereq  # noqa: E402
+import library  # noqa: E402
 import music  # noqa: E402
+import musicreq  # noqa: E402
 import wal  # noqa: E402
 
 bookreq.start = gamereq.start = lambda: None  # the tests step the request workers themselves: a live one would step in between
+WORKERS = ((bulk, "start"), (cast, "start"), (library, "start"), (musicreq, "start"), (core, "start_watch"), (core, "start_backups"))
+real = {f"{part.__name__}.{name}": getattr(part, name) for part, name in WORKERS}  # for a test of the start itself
+
+
+def no_workers():
+    """For the test files that start the server: its other workers don't start with it. They would go on through every test after it,
+    in whatever folder that one uses. (The browser scripts, each a process of its own, keep them.)"""
+    for part, name in WORKERS:
+        setattr(part, name, lambda: None)
+
 
 
 def _no_restart():

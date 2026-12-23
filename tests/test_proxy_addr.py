@@ -14,6 +14,8 @@ import tv
 import uvicorn
 from yeerr_test_env import H
 
+env.no_workers()
+
 
 def serve(trusted):
     with socket.socket() as s:

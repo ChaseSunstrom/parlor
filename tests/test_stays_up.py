@@ -15,6 +15,8 @@ import yeerr_test_env as env  # noqa: F401  (a throwaway data folder, then the a
 import app as parlor
 import uvicorn
 
+env.no_workers()
+
 
 class OpenFiles(unittest.TestCase):
     def test_it_takes_the_hard_limit_on_open_files(self):

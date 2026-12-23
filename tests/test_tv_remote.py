@@ -19,6 +19,8 @@ import tv
 import uvicorn
 from yeerr_test_env import H
 
+env.no_workers()
+
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     PORT = s.getsockname()[1]

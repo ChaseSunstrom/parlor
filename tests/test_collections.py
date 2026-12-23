@@ -151,7 +151,7 @@ class Sets(unittest.TestCase):
         while not bulk._pending.empty():
             bulk._pending.get_nowait()
         with unittest.mock.patch.object(bulk.threading, "Thread"):  # start() queues what was going; the test runs it
-            bulk.start()
+            env.real["bulk.start"]()
         self.assertEqual(bulk._pending.get_nowait(), r["id"])
         bulk.run(r["id"])
         self.assertEqual([x["mediaId"] for x in self.fake.posted], [1002, 1003, 1004], "the one already requested isn't asked for again")
