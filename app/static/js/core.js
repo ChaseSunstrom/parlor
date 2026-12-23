@@ -423,6 +423,7 @@ async function route() {
       stage.innerHTML = errorBox(e);
       $("#pages").hidden = !navAt(location.hash, current).href;  // the page never said: its section's row shows on the section's own pages
       barTitle();
+      tvLand();
     }
   }
   keepScroll = false;
