@@ -1,20 +1,14 @@
 package org.parlor.app;
 
-import android.app.DownloadManager;
 import android.app.PictureInPictureParams;
 import android.app.PictureInPictureUiState;
 import android.content.ActivityNotFoundException;
-import android.content.BroadcastReceiver;
-import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
-import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.res.Configuration;
-import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.net.Uri;
@@ -22,7 +16,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Rational;
@@ -49,8 +42,6 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.Set;
@@ -66,13 +57,13 @@ import org.json.JSONObject;
 public class MainActivity extends BridgeActivity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean drawn; // the page has something to show: the launch picture can go
-    private String openFirst; // JSON the page asks for once, as it starts (start())
+    private volatile boolean asked; // the page has started, and has taken openFirst
+    private volatile String openFirst; // JSON the page asks for once, as it starts (start())
     private View film; // a full-screen player's view, while it shows
     private WebChromeClient.CustomViewCallback filmGone;
     private boolean playing, tall; // a film plays in the page; it is taller than wide
     private Rational shape = new Rational(16, 9);
     private Rect spot; // where the film is on the screen
-    private BroadcastReceiver update;
 
     private final OnBackPressedCallback back = new OnBackPressedCallback(true) { // see catchBack
         @Override
@@ -164,12 +155,6 @@ public class MainActivity extends BridgeActivity {
         super.onSaveInstanceState(out);
         String url = bridge == null ? null : bridge.getWebView().getUrl();
         if (url != null && url.contains("#/")) out.putString("hash", url.substring(url.indexOf('#')));
-    }
-
-    @Override
-    public void onDestroy() {
-        if (update != null) unregisterReceiver(update);
-        super.onDestroy();
     }
 
     void page(String js, android.webkit.ValueCallback<String> answer) {
@@ -319,6 +304,7 @@ public class MainActivity extends BridgeActivity {
         String first = crashed || openFirst == null ? "{}" : openFirst;
         crashed = false;
         openFirst = null;
+        asked = true;
         return first;
     }
 
@@ -341,72 +327,64 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (!drawn) return; // the launch itself: onCreate keeps it for start()
-        String what = given(i);
-        if (what != null) page("window.parlorAndroid && parlorAndroid.open(" + what.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null);
+        String what = i == getIntent() ? null : given(i); // the launch's own is onCreate's
+        if (what == null) return;
+        if (!asked) openFirst = what; // the page is still on its way: it opens there
+        else page("window.parlorAndroid && parlorAndroid.open(" + what.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null);
     }
 
     /* ---------- the app's update: Android's installer only sees a file that is this app, by the same maker, and newer (Update) ---------- */
 
-    private final AtomicBoolean checking = new AtomicBoolean();
+    private final AtomicBoolean updating = new AtomicBoolean();
+    private boolean inFront;
+    private File ready; // checked, and waiting for the app to be in front
 
-    /** once the download ends: now, if the app is in front, else when it is opened next (onStart) */
-    void awaitUpdate() {
-        if (update != null) return;
-        update = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context c, Intent i) {
-                if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED)) checkUpdate();
+    /** fetched by the app itself: Android 17's download manager may not speak to a home network, and it would leave a file anyone can open unchecked */
+    void update(String server) {
+        if (!updating.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            File apk = new File(getCacheDir(), "update.apk"); // the app's own folder: nobody can change it between the check and the installer
+            try {
+                ParlorClient.fetch(server, "/api/app/android.apk", new FileOutputStream(apk));
+                String no = refused(apk);
+                if (no == null) {
+                    runOnUiThread(() -> { ready = apk; install(); });
+                    return;
+                }
+                android.util.Log.w("Parlor", "the update wasn't opened: " + no);
+                say(no);
+            } catch (Exception e) {
+                android.util.Log.w("Parlor", "the update: " + e);
+                say("The update didn't download. Try again.");
+            } finally {
+                updating.set(false);
             }
-        };
-        ContextCompat.registerReceiver(this, update, new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED); // it comes from the download manager, another app; what it says isn't used
+            apk.delete();
+        }).start();
     }
 
     @Override
     public void onStart() {
         super.onStart();
-        checkUpdate();
+        inFront = true;
+        install();
     }
 
-    private void checkUpdate() {
-        SharedPreferences prefs = getSharedPreferences("parlor", 0);
-        long id = prefs.getLong("update", -1);
-        if (id < 0 || !checking.compareAndSet(false, true)) return;
-        new Thread(() -> {
-            try {
-                DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-                int status = -1;
-                try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
-                    if (c.moveToFirst()) status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                }
-                if (status != -1 && status != DownloadManager.STATUS_SUCCESSFUL && status != DownloadManager.STATUS_FAILED) { runOnUiThread(this::awaitUpdate); return; }
-                File own = new File(getCacheDir(), "update.apk"); // checked and installed from the app's own folder: nobody can change it in between
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(dm.openDownloadedFile(id)); OutputStream out = new FileOutputStream(own)) {
-                        byte[] some = new byte[65536];
-                        for (int n; (n = in.read(some)) > 0; ) out.write(some, 0, n);
-                    }
-                }
-                prefs.edit().remove("update").apply();
-                dm.remove(id); // and the downloaded file with it
-                if (status == DownloadManager.STATUS_FAILED) say("The update didn't download. Try again.");
-                if (status != DownloadManager.STATUS_SUCCESSFUL) return;
-                String no = refused(own);
-                if (no != null) {
-                    own.delete();
-                    say(no);
-                    return;
-                }
-                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", own), ParlorClient.APK)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception e) {
-                android.util.Log.w("Parlor", "the update: " + e);
-                prefs.edit().remove("update").apply();
-                say("The update couldn't be opened. Try again.");
-            } finally {
-                checking.set(false);
-            }
-        }).start();
+    @Override
+    public void onStop() {
+        inFront = false;
+        super.onStop();
+    }
+
+    private void install() {
+        if (ready == null || !inFront) return;
+        Uri apk = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", ready);
+        ready = null;
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(apk, ParlorClient.APK).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException e) {
+            say("This device has no installer for the update");
+        }
     }
 
     private String refused(File apk) throws Exception {

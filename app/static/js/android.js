@@ -53,11 +53,11 @@
   const started = performance.now();
   let drawn = false;
   function lookDrawn() {
-    if (drawn || !(gate?.childElementCount || [...(main?.children || [])].some((el) => !el.querySelector(":scope > .spin")) || performance.now() - started > 2500)) return;
+    if (drawn || !(gate?.childElementCount || [...(main?.children || [])].some((el) => !el.querySelector(":scope > .spin")) || performance.now() - started > 8500)) return;
     drawn = true;
     requestAnimationFrame(() => requestAnimationFrame(() => tell(Shell.drawn())));
   }
-  setTimeout(lookDrawn, 2600);
+  setTimeout(lookDrawn, 8600); // a server that never answers: what there is
 
   /* ---------- Back: what's open closes first, innermost first; then the page before; Home leaves the app ---------- */
 

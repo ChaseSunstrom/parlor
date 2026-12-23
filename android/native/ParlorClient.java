@@ -1,6 +1,7 @@
 package org.parlor.app;
 
-import android.app.DownloadManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
@@ -10,8 +11,9 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
-import android.os.Environment;
+import android.os.Build;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
@@ -129,7 +131,10 @@ public class ParlorClient extends BridgeWebViewClient {
                 for (String ok : SEND) if (k.equals(ok)) c.setRequestProperty(h.getKey(), h.getValue());
             }
             if (!"parlor".equals(c.getRequestProperty("X-Requested-With"))) c.setRequestProperty("X-Requested-With", "parlor-app");
-            c.setRequestProperty("Accept-Encoding", "identity"); // so Content-Length and Range mean the bytes the page gets
+            // lists come packed (a tenth of the bytes): with nothing said here, Android asks for gzip and unpacks it itself. Not a part of
+            // a file, whose length and range must mean the bytes the page gets, nor a stream of events, which packing would hold up
+            if (header(req, "Range") != null || String.valueOf(header(req, "Accept")).contains("text/event-stream")) c.setRequestProperty("Accept-Encoding", "identity");
+            // If-None-Match isn't in SEND: a WebView can't be handed the 304 it asks for
             int status = c.getResponseCode(); // redirects are followed: a WebView answer can't be a 3xx
             Map<String, String> headers = new HashMap<>();
             for (Map.Entry<String, List<String>> h : c.getHeaderFields().entrySet()) {
@@ -216,8 +221,8 @@ public class ParlorClient extends BridgeWebViewClient {
 
     /**
      * /_parlor/app: this app's own version, for the update check (the page compares it with /api/app/android).
-     * ?do=update hands the newest build to Android's download manager, signed in with the app's cookie; when it is here
-     * MainActivity checks that it is this app, by the same maker and newer, and only then opens Android's installer.
+     * ?do=update fetches the newest build; MainActivity checks that it is this app, by the same maker and newer, and only
+     * then opens Android's installer.
      */
     private WebResourceResponse app(String what) {
         try {
@@ -225,14 +230,7 @@ public class ParlorClient extends BridgeWebViewClient {
             if ("update".equals(what)) {
                 String server = prefs.getString("server", "");
                 if (server.isEmpty()) return json(409, "{\"detail\":\"The app isn't connected to a Parlor\"}", null);
-                DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
-                long before = prefs.getLong("update", -1);
-                if (before >= 0) dm.remove(before); // the last one's file, or a download that hangs
-                long id = dm.enqueue(request(server, "/api/app/android.apk").setTitle("Parlor update").setMimeType(APK)
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE) // gone when it's done: a press on it would open the file unchecked
-                        .setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, "parlor.apk"));
-                prefs.edit().putLong("update", id).apply();
-                activity.runOnUiThread(activity::awaitUpdate);
+                activity.update(server);
                 return json(200, "{\"started\":true}", null);
             }
             PackageInfo p = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
@@ -244,25 +242,45 @@ public class ParlorClient extends BridgeWebViewClient {
 
     static final String APK = "application/vnd.android.package-archive";
 
-    private static DownloadManager.Request request(String server, String path) {
-        DownloadManager.Request r = new DownloadManager.Request(Uri.parse(server + path))
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-        String cookie = CookieManager.getInstance().getCookie(server);
-        return cookie == null ? r : r.addRequestHeader("Cookie", cookie);
-    }
-
-    /** a link the page downloads (an export): into the device's Downloads, with Android's own notification */
+    /** a link the page downloads (an export): into the device's Downloads */
     void download(String url, String disposition, String type) {
         Uri u = Uri.parse(url);
         String server = prefs.getString("server", "");
         if (!"localhost".equals(u.getHost()) || server.isEmpty()) return; // blob: and data: ones come through Shell.keep
-        String query = u.getEncodedQuery(), name = URLUtil.guessFileName(url, disposition, type);
-        try {
-            ((DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(request(server, u.getEncodedPath() + (query == null ? "" : "?" + query))
-                    .setTitle(name).setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name));
-            activity.say("Saving " + name + " in Downloads");
-        } catch (RuntimeException e) { // no download manager, or (before Android 10) no permission for the folder
-            activity.say("This device couldn't save " + name);
+        String path = u.getEncodedPath() + (u.getEncodedQuery() == null ? "" : "?" + u.getEncodedQuery()), name = URLUtil.guessFileName(url, disposition, type);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { activity.say("Android 9 and older can't save " + name + " from here: use Parlor in the browser"); return; }
+        activity.say("Saving " + name);
+        POOL.execute(() -> {
+            ContentResolver files = activity.getContentResolver();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, type);
+            Uri at = null;
+            try {
+                at = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                fetch(server, path, files.openOutputStream(at));
+                activity.say(name + " is in Downloads");
+            } catch (Exception e) {
+                if (at != null) files.delete(at, null, null); // no half a file
+                activity.say(name + " couldn't be saved");
+            }
+        });
+    }
+
+    /** a whole answer of the server's, into `out` (closed at the end) */
+    static void fetch(String server, String path, OutputStream out) throws IOException {
+        try (OutputStream to = out) {
+            HttpURLConnection c = open(server, path);
+            c.setReadTimeout(30000);
+            try {
+                if (c.getResponseCode() != 200) throw new IOException("the server said " + c.getResponseCode());
+                try (InputStream in = c.getInputStream()) {
+                    byte[] some = new byte[65536];
+                    for (int n; (n = in.read(some)) > 0; ) to.write(some, 0, n);
+                }
+            } finally {
+                c.disconnect();
+            }
         }
     }
 
