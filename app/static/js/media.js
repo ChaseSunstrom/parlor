@@ -308,7 +308,7 @@ document.addEventListener("click", (e) => {
   askedDo(() => post(`/api/seerr/requests/${d.dataset.decide}/approve`), "Approved: it's on its way").then(() => { d.disabled = false; });
 });
 
-const REQ_FILTERS = [["all", "All"], ["pending", "Waiting"], ["approved", "Approved"], ["processing", "On its way"], ["available", "Available"], ["failed", "Failed"]];
+const REQ_FILTERS = [["all", "All"], ["pending", "Waiting for approval"], ["approved", "Approved"], ["processing", "On its way"], ["available", "Available"], ["failed", "Failed"]];
 // Your requests: every kind in one list (#/requests), or one kind: #/requests/mine and /all are films & shows (yours, everyone's), /music is music, /games is games, /books is books
 async function showRequests(t, [a = "", filter = "all"]) {
   const kind = ["music", "games", "books"].includes(a) ? a : a ? "mine" : "", scope = a === "all" ? "all" : "mine";
