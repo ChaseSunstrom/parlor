@@ -33,6 +33,7 @@ h3 { font-size: var(--t-m); line-height: 1.4; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrapped { flex-wrap: wrap; padding-top: 0; }
 .chips a, .chips button { flex: none; height: 40px; padding: 0 16px; display: inline-flex; align-items: center; gap: var(--s2); border: 0; border-radius: 20px; background: var(--tone); font-weight: 600; font-size: var(--t-s); }
+:is(.chips a, .chips button) { position: relative; } :is(.chips a, .chips button)::after { content: ""; position: absolute; inset: -2px 0; } /* 40 to see, 44 to press */
 .chips a:hover, .chips button:hover { background: var(--tone-2); text-decoration: none; }
 .chips [aria-current], .chips [aria-pressed="true"] { background: var(--text); color: var(--bg); }
 
@@ -68,9 +69,9 @@ h3 { font-size: var(--t-m); line-height: 1.4; }
 :is(.jart, .poster, .ethumb) .meter i::after { display: none; }
 .jart .seen[title] { position: absolute; right: 6px; top: 6px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgb(12 10 18 / .72); color: #fff; }
 .jart .seen .i { width: 15px; height: 15px; }
-.vthumb .len { position: absolute; right: 6px; bottom: 8px; padding: 1px 6px; border-radius: 5px; background: rgb(12 10 18 / .82); color: #fff; font-size: var(--t-xs); line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.vthumb .len.live { background: #c8231f; }
-.vthumb .tag { position: absolute; left: 6px; top: 6px; display: flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 5px; background: rgb(12 10 18 / .78); color: #fff; font-size: var(--t-xs); line-height: 20px; font-weight: 700; }
+:is(.jart, .vthumb) .len { position: absolute; z-index: 1; right: 6px; bottom: 8px; padding: 1px 6px; border-radius: 5px; background: rgb(12 10 18 / .82); color: #fff; font-size: var(--t-xs); line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+:is(.jart .tag, .vthumb .len).live { background: #c8231f; }
+:is(.jart, .vthumb) .tag { position: absolute; z-index: 1; left: 6px; top: 6px; display: flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 5px; background: rgb(12 10 18 / .78); color: #fff; font-size: var(--t-xs); line-height: 20px; font-weight: 700; }
 .vthumb .tag svg { width: 14px; height: 14px; color: #8bd5a6; }
 .vmeta { display: block; }
 .jcard.view .jart::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(180deg, transparent 30%, rgb(0 0 0 / .75)); }
@@ -196,6 +197,11 @@ body:not(.tv) :is(.pcard:focus-within:has(:focus-visible) .poster, .vcard:focus-
   body:not(.tv) .actbar .acts5 { flex: 1; margin-top: 0; } body:not(.tv) .act { height: 48px; font-size: .6875rem; gap: 0; }
   body:not(.tv) .detail.pic { padding-top: 34vh; }
 }
+
+/* the question before something that can't be taken back (ui.js sure) */
+.sure h2 { margin: 0; font-size: var(--t-l); } .sure p { margin: var(--s2) 0 0; } .sure .field { margin-top: var(--s4); } .sure .actions > * { flex: 1; }
+.primary.danger { background: var(--bad); color: #1c1a24; }
+@media (prefers-color-scheme: light) { body:not(.tv) .primary.danger { color: #fff; } }
 
 /* ---------- a status, in words: a dot in its colour */
 .pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: var(--t-xs); font-weight: 700; background: var(--tone); color: var(--dim); white-space: nowrap; }

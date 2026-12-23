@@ -7,11 +7,13 @@ const hueOf = (name) => [...String(name)].reduce((n, c) => (n * 31 + c.codePoint
 const noArt = (name) => `<span class="noart" style="--h:${hueOf(name)}">${esc(name)}</span>`;
 
 /** One card. shape: tall (2:3), wide (16:9), square, round. pct: how far in (0 to 1). played: a tick. more: what else it can
-    do, a list of [what, id] a sheet is opened for (CARD_MORE), never a button on the picture */
-function card({ href, shape = "tall", art, title, sub = "", pct = 0, played = false, play = false, more = null, cls = "" }) {
+    do, [what, …] a sheet is opened for (CARD_MORE), never a button on the picture. len: a length, bottom right ("12:04").
+    tag: one word on what it is to you, top left ("Saved", "Requested"); live: that word is LIVE, or says so in red */
+function card({ href, shape = "tall", art, title, sub = "", pct = 0, played = false, play = false, more = null, cls = "", len = "", tag = "", live = false }) {
   return `<article class="card jcard ${shape}${more ? " has-more" : ""}${cls ? ` ${cls}` : ""}"><a class="card-a" href="${href}">
     <span class="jart">${art ? `<img src="${esc(artUrl(art))}" alt="" loading="lazy" decoding="async">` : noArt(title)}${played ? `<span class="seen" title="Played">${ICON.ok}</span>` : ""}${
-      pct > 0.004 ? `<span class="meter"><i style="width:${(100 * pct).toFixed(1)}%"></i></span>` : ""}${play ? `<span class="jgo">${ICON.play}</span>` : ""}</span>
+      pct > 0.004 ? `<span class="meter"><i style="width:${(100 * pct).toFixed(1)}%"></i></span>` : ""}${play ? `<span class="jgo">${ICON.play}</span>` : ""}${len ? `<span class="len">${esc(len)}</span>` : ""}${
+      tag || live ? `<span class="tag${live ? " live" : ""}">${esc(tag || "LIVE")}</span>` : ""}</span>
     <span class="t">${esc(title)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ""}</a>${
     more ? `<button class="card-more" data-card-more="${esc(JSON.stringify(more))}" aria-label="More for ${esc(title)}" aria-haspopup="dialog">${ICON.more}</button>` : ""}</article>`;
 }
@@ -47,6 +49,15 @@ function sheet({ title = "", image = "", items = [], html = "", id = "uiSheet", 
   d.addEventListener("close", () => d.remove());
   d.showModal();
   if (!html && matchMedia("(hover: none)").matches) d.focus(); // a finger opened it: no button lights up as if chosen
+  return d;
+}
+/** a question before something that can't be taken back: Cancel, and a button that says what goes. field: { label, type, min } asks for a word with it, handed to run */
+function sure(title, text, yes, run, { danger = true, field = null } = {}) {
+  const d = sheet({ label: title, id: "sureSheet", html: `<form class="sure"><h2>${esc(title)}</h2>${text ? `<p class="dim">${esc(text)}</p>` : ""}
+    ${field ? `<label class="field"><span>${esc(field.label)}</span><input name="word" type="${field.type || "text"}" minlength="${field.min || 1}" autocomplete="${field.type === "password" ? "new-password" : "off"}" required></label>` : ""}
+    <div class="actions"><button type="button" class="ghost" data-no>Cancel</button><button class="primary small${danger ? " danger" : ""}" data-yes>${esc(yes)}</button></div></form>` });
+  $("[data-no]", d).addEventListener("click", () => d.close());
+  $("form", d).addEventListener("submit", (e) => { e.preventDefault(); const word = e.target.word?.value; d.close(); run(word); });
   return d;
 }
 /* every dialog.sheet: a tap beside it closes it, and on a phone a drag down does */
