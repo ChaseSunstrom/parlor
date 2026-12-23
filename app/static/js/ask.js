@@ -138,8 +138,8 @@ async function drawAsked(k, t, title) {
   return r.items.length;
 }
 
-/** what a game's page and a book's share: the request under the hero, and a look again while it's moving */
-const askedHere = (k, q) => (q ? `<div class="shelf-head"><h2>Your request</h2></div><ul class="reqs mreqs greqs here">${askRows(k, [q])}</ul>` : "");
+/** what a game's page and a book's share: the request, under its buttons, and a look again while it's moving */
+const askedHere = (k, q) => (q ? `<ul class="reqs mreqs greqs here">${askRows(k, [q])}</ul>` : "");
 const askWatch = (t, q) => { if (q && GREQ_ACTIVE.has(q.state) && q.state !== "choose") setTimeout(() => { if (t === ticket && !$("dialog[open]")) { keepScroll = true; route(); } else if (t === ticket) askWatch(t, q); }, 20000); };
 /** a page's facts: a word, and what it is */
 const factList = (facts) => { const rows = facts.filter(([, v]) => v); return rows.length ? `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""; };
@@ -152,8 +152,8 @@ async function showGame(t, id) {
   paint(t, hero({
     kind: "Game", title: x.title, backdrop: x.screenshots[0], image: x.poster, poster: true,
     meta: facts.map((f) => `<span>${esc(f)}</span>`).join("") + (x.rating ? `<span><span class="star">★</span> ${esc(x.rating)}%${x.reviews ? ` of ${esc(compact.format(x.reviews))} reviews` : ""}</span>` : "") + (x.genres.length ? `<span>${esc(x.genres.slice(0, 3).join(", "))}</span>` : ""),
-    blurb: x.summary, action: actBar(main, [storeLink("On Steam", x.store, "Its page in Steam's store")]),
-  }) + `<div class="wrap">${askedHere("game", q)}
+    blurb: x.summary, action: actBar(main, [storeLink("On Steam", x.store, "Its page in Steam's store")]) + askedHere("game", q),
+  }) + `<div class="wrap">
       ${x.screenshots.length ? `<div class="shelf-head"><h2>Screenshots</h2></div><div class="gshots">${x.screenshots.map((s) => `<img src="${esc(s)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("")}</div>` : ""}
       ${factList([["Made by", x.developers.join(", ")], ["Published by", x.publishers.join(", ")], ["Runs on", x.platforms.map((p) => p.replace(/^PC \((.*)\)$/, "$1")).join(", ")], ["Played", x.modes.join(", ")]])}
     </div>`);
@@ -166,8 +166,8 @@ async function showBook(t, id) {
   paint(t, hero({
     kind: "Book", title: x.title, image: x.poster?.replace("-M.jpg", "-L.jpg"), poster: true,
     meta: [x.author, x.year].filter(Boolean).map((f) => `<span>${esc(f)}</span>`).join("") + (x.rating ? `<span><span class="star">★</span> ${esc(x.rating)} of 5</span>` : ""),
-    blurb: x.summary, action: actBar(main, [storeLink("On Open Library", x.store, "Its page at Open Library")]),
-  }) + `<div class="wrap">${askedHere("book", q)}${factList([["About", x.subjects.join(", ")], ["First published", x.year], ["Editions", x.editions > 1 && x.editions.toLocaleString()]])}</div>`);
+    blurb: x.summary, action: actBar(main, [storeLink("On Open Library", x.store, "Its page at Open Library")]) + askedHere("book", q),
+  }) + `<div class="wrap">${factList([["About", x.subjects.join(", ")], ["First published", x.year], ["Editions", x.editions > 1 && x.editions.toLocaleString()]])}</div>`);
   askWatch(t, q);
 }
 

@@ -263,7 +263,7 @@ document.addEventListener("click", (e) => {
   popover(b, m.title, [["Every missing season", plural(open.length, "season"), () => request(m, open.map((x) => +x.value), b)], ["Choose seasons…", "", toSeasons]]);
 });
 
-async function showPerson(t, [id]) {
+async function showAskPerson(t, [id]) {
   const [p] = await Promise.all([api(`/api/seerr/person/${encodeURIComponent(id)}`), askAllowed()]);
   const day = (iso) => (/^\d{4}-\d\d-\d\d/.test(iso || "") ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : iso);
   const life = [p.born && `Born ${day(p.born)}`, p.died && `Died ${day(p.died)}`, p.place].filter(Boolean);
@@ -292,7 +292,7 @@ document.addEventListener("click", (e) => {
 const askedDo = (run, said) => run().then(() => { toast(said); keepScroll = true; route(); }, (err) => toast(err.message));
 
 /** one word for how a film's or a show's request stands: the answer while there is none, then how far the title is */
-const filmAsked = (q) => (["pending", "declined", "failed"].includes(q.status) ? [q.status, q.status === "pending" ? "Waiting for a yes" : ""] : ["available", "partial", "processing"].includes(q.media) ? [q.media] : q.status === "completed" ? ["available"] : ["processing"]);
+const filmAsked = (q) => (["pending", "declined", "failed"].includes(q.status) ? [q.status, q.status === "pending" ? "Waiting" : ""] : ["available", "partial", "processing"].includes(q.media) ? [q.media] : q.status === "completed" ? ["available"] : ["processing"]);
 function filmRow(q, whose) {
   const mine = q.mine || ME?.admin, waits = q.status === "pending", at = `/api/seerr/requests/${q.id}`, [st, said] = filmAsked(q);
   return askedRow({ key: `film:${q.id}`, image: q.poster, title: q.title, href: `#/${esc(q.type)}/${esc(q.tmdb)}`, st, said,
@@ -308,7 +308,7 @@ document.addEventListener("click", (e) => {
   askedDo(() => post(`/api/seerr/requests/${d.dataset.decide}/approve`), "Approved: it's on its way").then(() => { d.disabled = false; });
 });
 
-const REQ_FILTERS = [["all", "Everything"], ["pending", "Waiting for a yes"], ["approved", "Approved"], ["processing", "On its way"], ["available", "Available"], ["failed", "Failed"]];
+const REQ_FILTERS = [["all", "All"], ["pending", "Waiting"], ["approved", "Approved"], ["processing", "On its way"], ["available", "Available"], ["failed", "Failed"]];
 // Your requests: every kind in one list (#/requests), or one kind: #/requests/mine and /all are films & shows (yours, everyone's), /music is music, /games is games, /books is books
 async function showRequests(t, [a = "", filter = "all"]) {
   const kind = ["music", "games", "books"].includes(a) ? a : a ? "mine" : "", scope = a === "all" ? "all" : "mine";
@@ -342,5 +342,5 @@ async function showRequests(t, [a = "", filter = "all"]) {
 page("media", showMedia, "media");
 page("movie", (t, parts) => showTitle(t, "movie", parts), "media");
 page("tv", (t, parts) => showTitle(t, "tv", parts), "media");
-page("person", showPerson, "media");
+page("person", showAskPerson, "media");
 page("requests", showRequests, "media");
