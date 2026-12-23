@@ -1,123 +1,151 @@
-/* TVs and the remote, on a phone or a computer */
+/* TVs and the remote, on a phone or a computer; the pairing screens' code; the faces */
 
 .tvpair .gate-card { width: min(640px, 100%); text-align: center; }
-.tvcode { margin: 22px 0 10px; font: 700 3.6rem/1 ui-monospace, "SF Mono", monospace; letter-spacing: .14em; color: var(--text);
-  display: flex; justify-content: center; align-items: center; gap: 18px; text-shadow: 0 0 30px color-mix(in oklab, var(--accent) 45%, transparent); }
+.tvcode { margin: 22px 0 10px; font: 700 3.6rem/1 ui-monospace, "SF Mono", monospace; letter-spacing: .14em; color: var(--text); display: flex; justify-content: center; align-items: center; gap: 18px; }
 .tvcode i { width: 14px; height: 4px; border-radius: 2px; background: var(--dim); }
 .tvask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgb(0 0 0 / .55); }
 .tvask .primary { font-size: 1.4rem; padding: 0 34px; height: 64px; }
-.tvadd .actions { align-items: end; }
-.tvlist { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 8px; }
-.tvlist li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: var(--raise); border: 1px solid var(--line); }
-.tvlist li div { display: grid; min-width: 0; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); opacity: .5; }
-.dot.on { background: var(--ok); opacity: 1; box-shadow: 0 0 12px var(--ok); animation: breathe 2.4s ease-in-out infinite; }
-.remote { max-width: 460px; display: grid; gap: 16px; padding-top: 20px; }
-.remote header { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; }
-.remote h1 { margin: 0; font-size: 1.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.remote header select { min-height: 36px; max-width: 130px; padding: 4px 8px; }
-.remote [data-r], .remote .pad { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }  /* a press acts at the touch: it is never the start of a scroll */
-#rType { align-items: end; margin: 0; }
-#rType .field { margin-top: 0; }
-.remote.off .pad, .remote.off > .rrow { opacity: .5; }  /* the TV is off: the keys still say so when pressed */
-.remote.held .pad, .remote.held > .rrow { opacity: .45; }  /* someone else has the remote: a press says who */
-.rhold { justify-self: start; min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 14px; }
-.rhold[aria-pressed="true"] { background: color-mix(in oklab, var(--accent) 22%, transparent); border-color: var(--accent); }
-.rhold:disabled { opacity: 1; color: var(--dim); }
-.remote input[type="range"] { width: 100%; min-width: 0; height: 28px; margin: 0; accent-color: var(--accent); touch-action: pan-y; }
+.dot.on { background: var(--ok); opacity: 1; }
 /* a person's round picture: their initial on a colour of their own */
 .avatar { display: inline-grid; place-items: center; flex: none; width: 2.4em; height: 2.4em; border-radius: 50%; font-weight: 800; color: var(--on-accent); background: oklch(.82 .13 calc(var(--h) * 1deg)); }
-.who { display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; }
+.who { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
 .who:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.rnow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: center; padding: 14px; border-radius: 16px; background: var(--raise); border: 1px solid var(--line); }
+
+/* ---------- a list of TVs: the row is its remote, what else it can do is behind its ⋯ */
+.tvs-page { max-width: 720px; } @media (min-width: 900px) { .tvs-page { margin: 0; } }
+.tvs-page > .ghost { margin-top: var(--s4); }
+.tvrows { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+.tvrows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.tvrow { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-height: 72px; padding: 6px 0; border: 0; background: none; color: var(--text); text-align: left; }
+.tvrow:hover { text-decoration: none; }
+.tvrow .ic { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r-m); color: var(--accent-ink); background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.tvrow .ic .dot { position: absolute; right: -3px; top: -3px; width: 14px; height: 14px; border: 2px solid var(--bg); opacity: 1; background: color-mix(in oklab, var(--dim) 70%, var(--bg)); } .tvrow .ic .dot.on { background: var(--ok); }
+.panel .tvrow .ic .dot { border-color: var(--raise); }
+.tvrow .tw { display: grid; min-width: 0; } .tvrow b { font-size: var(--t-m); font-weight: 600; line-height: 1.35; } .tvrow small { color: var(--dim); font-size: .8125rem; line-height: 1.4; }
+.tvrow :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvrow .tm { display: grid; place-items: center; width: 44px; height: 44px; color: var(--dim); }
+.tvadd-ways { margin: var(--s2) 0 0; padding-left: 1.3em; display: grid; gap: var(--s2); color: var(--dim); font-size: .9375rem; }
+.tvadd-ways b { color: var(--text); } .tvadd-ways .addr { overflow-wrap: anywhere; }
+#tvAddCode { font: 700 22px/1.2 ui-monospace, "SF Mono", monospace; letter-spacing: .1em; text-transform: uppercase; } #tvAddCode::placeholder { font-weight: 500; opacity: .55; }
+.hwaddr { margin-top: var(--s5); } .hwaddr .ghost { margin-top: var(--s3); }
+#hwPanel > .ghost { margin-top: var(--s3); }
+
+/* ---------- the remote: one screen, whatever the phone: its parts keep their size and the pad takes the rest, up to a third of the height.
+   What plays keeps its height too, playing or not: nothing moves under the thumb */
+.remote { display: grid; grid-template: "head" 44px "now" 116px "warn" auto "pad" minmax(128px, 34dvh) "keys" auto "play" auto "vol" auto / minmax(0, 1fr); align-content: space-between; gap: 10px; box-sizing: border-box; max-width: 492px;
+  height: calc(100dvh - var(--bar-h) - var(--safe-t) - var(--stack)); min-height: 528px; margin: 0 auto calc(-1 * var(--s6)); padding-block: 4px 12px; }
+.remote > .rhead { grid-area: head; } .remote > .rnow { grid-area: now; } .remote > .rwarn { grid-area: warn; } .remote > .pad { grid-area: pad; } .remote > .rkeys { grid-area: keys; } .remote > .rplay { grid-area: play; } .remote > .rvol { grid-area: vol; }
+.remote.warns { grid-template-rows: 44px 100px auto minmax(128px, 34dvh) auto auto auto; gap: 8px; min-height: 560px; }
+.rhead { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.rhead h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* the bar says it */
+.rsaid { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-s); font-weight: 600; } .rsaid .dim { font-weight: 500; }
+.rothers { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; } .rothers[hidden] { display: none; } /* the other TVs: a list under an icon */
+.rothers select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .rothers select option { background: var(--raise); color: var(--text); } .rothers:focus-within { outline: 3px solid var(--accent); outline-offset: -2px; }
+.rhead .icon-btn { margin-right: -10px; }
+.rhead .dot { flex: none; margin: 0 4px 0 2px; }
+.who .avatar { font-size: .875rem; }
+.remote [data-r], .remote .pad { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }  /* a press acts at the touch: it is never the start of a scroll */
+.remote:is(.off, .held) :is(.pad, .rkeys, .rplay, .rvol) { opacity: .45; }  /* off, or someone else has it: a press still says so */
+.remote.idle:not(.off, .held) .rplay { opacity: .5; }
+.rnow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 0 14px; padding: 4px 14px 0; border-radius: var(--r-l); background: var(--raise); }
 .rnow > * { grid-column: 1 / -1; }
-.rnow > img { grid-column: 1; width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: var(--sunk); }
+.rnow > .rline { margin-top: -2px; }
+.rnow > img { grid-column: 1; width: 56px; height: 56px; border-radius: var(--r-s); object-fit: cover; background: var(--sunk); }
 .rnow > img:not([hidden]) + .rtitle { grid-column: 2; }
-.rtitle { display: grid; min-width: 0; }
-.rtitle b { font-size: 1.1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rtitle small { font-size: .74rem; letter-spacing: .05em; text-transform: uppercase; }
-.rtitle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; color: var(--dim); font-size: .82rem; font-variant-numeric: tabular-nums; }
-.rnow .rline { background: none; }  /* the book reader's .rline (above) is a bar itself: here it's a row with a bar in it */
-.rnow .rline i { width: auto; height: 4px; border-radius: 2px; background: var(--sunk); overflow: hidden; transition: none; }
-.rline b { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s linear; }
-.rnow #hwLine { height: 14px; border-radius: 7px; cursor: pointer; }  /* pressed to jump: big enough for a thumb */
-.rhw .rnow { margin: 4px 0 10px; }
-.rwarn { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in oklab, var(--bad) 16%, transparent); color: var(--text); font-size: .88rem; }
-/* the touchpad: a slab the thumb swipes on, an arrow at each edge, OK in the middle, a glow under the finger */
-.pad { position: relative; justify-self: center; width: min(100%, 340px); aspect-ratio: 1.3; border-radius: 28px; overflow: hidden; cursor: pointer;
-  background: radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--raise) 86%, var(--accent)), var(--sunk) 70%);
-  border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), inset 0 -18px 40px rgb(0 0 0 / .28), 0 18px 40px rgb(0 0 0 / .25); }
-.pad:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
-.pad.held { border-color: color-mix(in oklab, var(--accent) 50%, var(--line)); }
+.rtitle { display: grid; min-width: 0; align-content: center; }
+.rtitle b { font-size: var(--t-m); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtitle :is(small, span) { font-size: .8125rem; line-height: 1.4; }
+.rtitle span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } .rtitle :is(small, span, b):empty { display: none; }
+.rnow .rline { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; background: none; color: var(--dim); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.rnow .rline[hidden] { display: none; }
+.rwarn { margin: 0; padding: 10px 14px; border-radius: var(--r-m); background: color-mix(in oklab, var(--bad) 16%, transparent); color: var(--text); font-size: .875rem; line-height: 1.4; }
+.rwarn[hidden] { display: none; }
+/* its two lines, where it is and how loud: 44 px to take hold of, 6 px to see */
+.remote input[type="range"] { appearance: none; -webkit-appearance: none; width: 100%; min-width: 0; height: 44px; margin: 0; background: none; touch-action: pan-y; cursor: pointer; }
+.remote input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(var(--accent), var(--accent)) 0 / var(--at, 0%) 100% no-repeat, var(--tone-2); }
+.remote input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--text); }
+.remote input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--tone-2); } .remote input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+.remote input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--text); }
+.remote input[type="range"]:focus-visible { outline: 3px solid var(--accent); outline-offset: -6px; border-radius: 22px; }
+/* the touchpad: a slab the thumb swipes on, an arrow at each edge, OK in the middle, a light under the finger */
+.pad { position: relative; min-height: 0; border-radius: 28px; overflow: hidden; cursor: pointer; background: var(--raise); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--line) 60%, transparent); }
+.pad:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .pad .edge { position: absolute; display: grid; place-items: center; width: 44px; height: 44px; color: var(--dim); pointer-events: none; }
-.edge.up { top: 2%; left: 50%; translate: -50% 0; } .edge.down { bottom: 2%; left: 50%; translate: -50% 0; }
-.edge.left { left: 2%; top: 50%; translate: 0 -50%; } .edge.right { right: 2%; top: 50%; translate: 0 -50%; }
-.pad .padok { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; pointer-events: none;
-  border: 1.5px solid color-mix(in oklab, var(--accent) 55%, transparent); color: var(--accent-ink); font-weight: 800; letter-spacing: .06em; }
-.pad .padtouch { position: absolute; left: -50px; top: -50px; width: 100px; height: 100px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .25s ease;
-  background: radial-gradient(circle, color-mix(in oklab, var(--accent) 55%, transparent), transparent 68%); }
+.edge.up { top: 2%; left: 50%; margin-left: -22px; } .edge.down { bottom: 2%; left: 50%; margin-left: -22px; }
+.edge.left { left: 8px; top: 50%; margin-top: -22px; } .edge.right { right: 8px; top: 50%; margin-top: -22px; }
+.pad .padok { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; pointer-events: none; background: var(--tone); color: var(--text); font-weight: 700; }
+.pad .padtouch { position: absolute; left: -50px; top: -50px; width: 100px; height: 100px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .25s ease; background: radial-gradient(circle, color-mix(in oklab, var(--accent) 50%, transparent), transparent 68%); }
 .pad.held .padtouch { opacity: 1; transition: none; }
-.rrow { display: flex; justify-content: center; align-items: center; gap: 14px; }
-.rrow .icon-btn { width: 52px; height: 52px; background: var(--raise); color: var(--text); font-weight: 700; }
-.rrow .icon-btn.big { width: 68px; height: 68px; background: var(--text); color: var(--bg); }
-.rvol { gap: 8px; }
-.rvol input { flex: 1; }
-.rvol .icon-btn { width: 44px; height: 44px; flex: none; }
-.rvol #rVol { width: 3.4em; text-align: right; font-size: .86rem; font-variant-numeric: tabular-nums; }
-#rMute[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
-/* the remote's quick search: titles to play on the TV */
-.rfound { list-style: none; margin: -6px 0 0; padding: 6px; display: grid; gap: 2px; border-radius: 14px; background: var(--raise); border: 1px solid var(--line); }
+.rkeys, .rset { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s2); }
+.remote .rkeys .act.on { color: var(--on-accent); background: var(--accent); } .remote .rkeys .act.on .i { color: inherit; }
+.rplay { display: flex; justify-content: space-between; align-items: center; max-width: 360px; width: 100%; margin: 0 auto; }
+.rplay .icon-btn { width: 52px; height: 52px; color: var(--text); font-weight: 700; font-size: .9375rem; font-variant-numeric: tabular-nums; } .rplay .icon-btn .i { width: 26px; height: 26px; }
+.rplay .icon-btn.big { width: 60px; height: 60px; background: var(--accent); color: var(--on-accent); } .rplay .icon-btn.big .i { width: 30px; height: 30px; }
+.rvol { display: flex; align-items: center; gap: var(--s1); }
+.rvol .icon-btn { flex: none; color: var(--text); font-size: 22px; font-weight: 600; } .rvol input { flex: 1; margin: 0 var(--s1); }
+#rMute { margin-left: -8px; } #rMute[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+/* search, or typing on the TV */
+.sheet.rfind > form { display: flex; flex-direction: row; align-items: center; gap: var(--s2); padding: 20px var(--s4) 0; } .rfind .input { flex: 1; min-width: 0; }
+.rfind > p { padding: 0 var(--s5) var(--s3); } .rfind .rfound { min-height: 34vh; }
+.rfound { list-style: none; margin: 0; padding: 0 var(--s2) var(--s4); display: grid; align-content: start; }
 .rfound[hidden] { display: none; }
-.rfound li.dim { padding: 10px; }
-.rfound .rshow { padding: 8px 8px 4px; }
-.rfound .rshow .chips { padding: 8px 0 0; }
-.rfound .rshow .chips button { display: inline-flex; width: auto; padding: 0 14px; border: 1px solid var(--line); background: var(--raise); }
-.rfound .rshow .chips [aria-pressed="true"] { background: var(--text); color: var(--bg); }
-.rfound button { display: grid; grid-template-columns: 40px minmax(0, 1fr) 24px; gap: 12px; align-items: center; width: 100%; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; }
-.rfound button:hover, .rfound button:focus-visible { background: var(--sunk); }
-.rfound img, .rfound i { width: 40px; height: 56px; border-radius: 6px; object-fit: cover; background: var(--sunk); }
+.rfound li.dim { padding: 10px var(--s4); }
+.rfound .rshow { padding: 8px var(--s2) 4px; } .rfound .rshow b { font-size: var(--t-m); }
+.rfound .rshow .chips { margin: 0; padding: 8px 0 4px; } .rfound .rshow .chips button { display: inline-flex; width: auto; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--tone); } .rfound .rshow .chips [aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.rfound button { display: grid; grid-template-columns: 44px minmax(0, 1fr) 24px; gap: 12px; align-items: center; width: 100%; min-height: 60px; padding: 6px var(--s2); border: 0; border-radius: var(--r-m); background: none; color: var(--text); text-align: left; }
+.rfound button:hover, .rfound button:focus-visible { background: var(--tone); }
+.rfound img, .rfound button > i { display: grid; place-items: center; width: 44px; height: 60px; border-radius: 6px; object-fit: cover; background: var(--sunk); font-style: normal; font-weight: 700; color: var(--dim); } .rfound button > i .i { width: 24px; height: 24px; } .rfound button > .i { color: var(--dim); }
 .rfound span { display: grid; min-width: 0; }
 .rfound b, .rfound small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rmore { border-top: 1px solid var(--line); }
-.rmore summary { padding: 12px 0; font-weight: 700; color: var(--dim); cursor: pointer; }
-.rmore[open] summary { color: var(--text); }
-.rmore select { width: 100%; }
-.rmore .rrow { flex-wrap: wrap; justify-content: flex-start; gap: 10px; margin: 16px 0 6px; }
+/* what else: in a sheet */
+.rfields { padding: 0 var(--s5) var(--s4); } .rfields .field { margin-top: var(--s3); } .rlag { padding: 0 var(--s5) var(--s4); font-size: var(--t-xs); } .rlag:empty { display: none; }
+#rHold[aria-pressed="true"] { color: var(--accent-ink); } #rHold:disabled { opacity: 1; color: var(--dim); cursor: default; } #rMore [hidden] { display: none; }
+/* the TV set's own buttons */
+.rhw { display: grid; gap: var(--s2); } .rhw[hidden] { display: none; } #rMore .rhw { padding: 0 var(--s5) var(--s5); }
+.rhwhead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; } .rhwhead h3 { margin: 0; } .rhwhead .pick select { padding-left: 16px; }
+.rhw .rset .act { flex-direction: row; height: 44px; font-size: var(--t-s); }
+.rhw .rnow { padding: 14px; gap: 10px; background: var(--tone); } .rhw .rnow[hidden] { display: none; } .rhw .rplay { justify-content: flex-start; gap: var(--s2); }
+.rnow .rline i { width: auto; height: 6px; border-radius: 3px; background: var(--tone-2); overflow: hidden; transition: none; } .rline b { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s linear; }
+.rnone { margin: 0; font-size: var(--t-s); }
+.rnow #hwLine { height: 14px; border-radius: 7px; cursor: pointer; }  /* pressed to jump: big enough for a thumb */
+/* a phone on its side: the pad at the right, the rest at the left; and a computer: under its name */
+@media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) {
+  .remote, .remote.warns { grid-template: "head pad" 44px "now pad" auto "warn pad" auto "play pad" auto "vol keys" 48px / minmax(0, 1fr) minmax(0, 1fr); gap: 6px 20px; max-width: none; min-height: 0; padding-block: 2px 8px; }
+  .remote > .rnow { padding-block: 6px; }
+}
+@media (min-width: 900px) {
+  .remote { height: auto; min-height: 0; grid-template-rows: auto 124px auto 280px auto auto auto; align-content: start; padding-block: 32px; gap: 14px; }
+  .rhead h1 { position: static; width: auto; height: auto; clip-path: none; font-size: var(--t-2xl); line-height: 1.2; text-overflow: ellipsis; } .rhead .dot { margin-left: 8px; } .rsaid { flex: 1 0 120px; }
+  .remote.warns { grid-template-rows: auto 124px auto 280px auto auto auto; }
+}
 /* Who's watching, on a phone */
-.whos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 16px; }
-.whos button { display: grid; justify-items: center; gap: 6px; padding: 14px 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--sunk); color: var(--text); }
-.whos button[aria-current] { border-color: var(--accent); }
+.whos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--s2); margin-top: var(--s4); }
+.whos button { display: grid; justify-items: center; gap: 6px; padding: 14px 8px; border: 0; border-radius: var(--r-m); background: none; color: var(--text); }
+.whos button:hover { background: var(--tone); }
+.whos button[aria-current] { background: var(--tone); } .whos button[aria-current] .avatar { outline: 3px solid var(--accent); outline-offset: 3px; }
+.whos b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--t-s); }
 .whos .avatar { font-size: 1.5rem; }
 .whos small { display: flex; align-items: center; gap: 4px; }
 .whos small .i { width: 14px; height: 14px; }
-.tvguests { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; } /* the owner's list of who added themselves */
-.tvguests .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 10px; border-radius: 999px; background: color-mix(in oklab, var(--text) 8%, transparent); color: var(--text); }
-.tvguests .ghost-round { width: 28px; height: 28px; min-height: 0; padding: 0; }
-.tvaddp select { width: auto; min-width: 9rem; } /* an admin adds a person to their TV by name */
-.tvwho-people .tvwho-add:focus { transform: scale(1.06); background: var(--raise); outline: none; }
-/* the phone's Add a TV: the two ways, numbered */
-.tvadd-ways { margin: 4px 0 14px; padding-left: 1.3em; display: grid; gap: 6px; color: var(--dim); }
-.tvadd-ways b { color: var(--text); }
+.tvwho-people .tvwho-add:focus { transform: scale(1.06); background: var(--raise); }
+.sheet-list button > .avatar { width: 28px; height: 28px; font-size: var(--t-s); }
 @media (prefers-reduced-motion: reduce) { .tvlink-people span { animation: none; } }
-/* a TV's session is refused these (app.py TV_NEVER): they are managed from a phone or a computer */
-/* On TV: what one of this account's TVs plays, on every other page */
-.tvbar { position: fixed; z-index: 29; right: 16px; display: flex; align-items: center; gap: 6px; max-width: min(360px, calc(100vw - 32px));
-  padding: 6px 6px 6px 14px; border-radius: 28px; background: var(--raise); border: 1px solid var(--line); box-shadow: 0 12px 30px rgb(0 0 0 / .35); }
+
+/* ---------- what one of your TVs plays, on every other page: a bar on the stack, as the song's; from 900 px it floats at the right */
+.tvbar { position: fixed; z-index: 13; left: var(--rail-l); right: 0; bottom: var(--low); height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s2); padding: 0 var(--s2) 0 var(--s3); background: var(--raise); }
 .tvbar[hidden], body.tv .tvbar { display: none; }
-.tvbar a { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text); text-decoration: none; }
-.tvbar a .i { flex: none; color: var(--accent-ink); }
-.tvbar span { display: grid; min-width: 0; }
-.tvbar b, .tvbar small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tvbar small { color: var(--dim); font-size: .78rem; }
-.tvbar .icon-btn { flex: none; color: var(--text); }
-.rhw { display: grid; gap: 12px; padding: 16px 0; border-block: 1px solid var(--line); }
-.rhw .rrow { flex-wrap: wrap; gap: 10px; }
-.rhw select { min-height: 34px; padding: 4px 8px; }
-.hwlist li { grid-template-columns: 14px minmax(0, 1fr) auto; }
-.hwlist li .hwacts, .hwlist li .hwwho { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.hwlist li .hwwho { grid-column: 1 / -1; font-size: .92rem; }
-.hwlist li .hwedit { grid-column: 1 / -1; align-items: end; } /* a set edited in place: its form across the row */
-.hwlist li .hwedit[hidden] { display: none; }
-.hwwho .check { margin-top: 0; }
-#hwAdd { align-items: end; }
+.tvbar-at { position: absolute; left: 0; top: 0; height: 2px; background: var(--accent); }
+.tvbar a { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--s3); min-width: 0; height: 100%; color: var(--text); text-decoration: none; }
+.tvbar-art { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 6px; overflow: hidden; background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent-ink); }
+.tvbar-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .tvbar-art img[hidden] { display: none; }
+.tvbar a > span:last-child { display: grid; min-width: 0; }
+.tvbar :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tvbar b { font-weight: 650; line-height: 1.35; }
+.tvbar small { color: var(--dim); font-size: .8125rem; line-height: 1.4; }
+.tvbar .icon-btn { color: var(--text); } .tvbar .icon-btn .i { width: 26px; height: 26px; }
+body:has(#tvBar:not([hidden])) { --tvbar-h: 64px; }
+@media (min-width: 900px) { .tvbar { left: auto; right: 24px; bottom: calc(var(--low) + var(--s3)); width: 340px; border-radius: var(--r-m); overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 12px 30px rgb(0 0 0 / .35); } }
+@media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) { /* up in the bar, so it covers nothing (shell.css keeps the room) */
+  body:has(#tvBar:not([hidden])) { --tvbar-h: 0px; }
+  .tvbar { left: auto; right: 112px; top: calc(var(--safe-t) + 2px); bottom: auto; width: 250px; height: 44px; padding: 0; background: none; } .tvbar-at { display: none; }
+}

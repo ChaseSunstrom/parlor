@@ -92,6 +92,16 @@ def flick(page, direction):
     page.mouse.up()
 
 
+def sheet(page, which):
+    """open the remote's More (#rMore) or its search (#rFind), once"""
+    if not page.evaluate("(s) => document.querySelector(s).open", which):
+        page.click(f"{which}Open")
+
+
+def shut(page):
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach((d) => d.close())")
+
+
 def focused(page):
     return page.evaluate("(() => { const a = document.activeElement; return a ? [a.closest('#side') ? 'side' : 'main', a.getAttribute('href') || a.textContent.trim().slice(0, 30)] : null; })()")
 
@@ -118,9 +128,10 @@ with sync_playwright() as pw:
     square = screen.evaluate("!!document.querySelector('.tvqr svg')")  # the code as a square to scan
     phone = signed_in_phone(b)
     phone.goto(BASE + "/#/tvs")
-    phone.wait_for_selector("#tvAdd", timeout=30000)
+    phone.click("#tvAddOpen")
     phone.fill("#tvAddCode", code.lower())
-    phone.fill("#tvAddName", "Living room")
+    phone.click("#tvAdd .primary")
+    phone.fill("#tvAddName", "Living room")  # a code no TV that is on shows: a new one, so its name is asked
     phone.click("#tvAdd .primary")
     screen.wait_for_selector("#tvCode", state="detached", timeout=30000)
     screen.wait_for_function("typeof tvMe !== 'undefined' && ME && ME.name === 'family' && tvMe && tvMe.name === 'Living room' && document.body.classList.contains('tv')", timeout=30000)
@@ -384,9 +395,9 @@ with sync_playwright() as pw:
         press(screen, "Escape")
         checks["the TV's own keys and a phone's presses take the same path"] = screen.evaluate(f"tvHeard.slice({own}).map((m) => m.key || m.cmd).join()") == "down,toggle,back"
         # the TV answers each press after the frame that shows it; the remote says how long the whole way took
-        phone.wait_for_function("/answers in \\d+ ms/.test(document.querySelector('#rStatus').textContent)", timeout=5000)
+        phone.wait_for_function("/answers in \\d+ ms/.test(document.querySelector('#rLag').textContent)", timeout=5000)
         said = phone.evaluate("remote.tv.state")
-        print(f"the remote says: {phone.inner_text('#rStatus')}; the TV took {said.get('took')} ms to act, {said.get('paint')} ms to its frame")
+        print(f"the remote says: {phone.text_content('#rLag')}; the TV took {said.get('took')} ms to act, {said.get('paint')} ms to its frame")
         checks["the remote shows how fast the TV answers"] = said["lag"] < 400 and said.get("paint") is not None
         # a long swipe is a step for every 44 px; resting at its end keeps going; a tap is OK; a tap on an edge is one step that way
         heard = screen.evaluate("(() => { window.tvKeys = []; const was = tvDo; window.tvDo = (m) => { tvKeys.push(m.key || m.cmd); was(m); }; return true; })()")
@@ -411,6 +422,7 @@ with sync_playwright() as pw:
         # an album from the phone: ⋯ → Play on TV; it plays in the TV's dock, and both remotes see it
         phone.goto(BASE + "/#/library/The%20Gulls/Harbor")
         phone.wait_for_selector(".hero [data-local-more]", timeout=30000)
+        phone.wait_for_function("tvKnown.length")
         phone.click(".hero [data-local-more]")
         phone.click("#queueMenu [data-qm=tv]")
         screen.wait_for_function("!dock.audio.paused && dock.audio.currentTime > 0.3 && dock.queue[dock.at].title === 'Dawn'", timeout=20000)
@@ -423,7 +435,7 @@ with sync_playwright() as pw:
         other.wait_for_function("byId('tvBar') && !byId('tvBar').hidden && byId('tvBar').textContent.includes('Dawn')", timeout=10000)
         other.click("#tvBar button")
         screen.wait_for_function("dock.audio.paused", timeout=5000)
-        other.wait_for_function("byId('tvBar').textContent.includes('paused')", timeout=5000)
+        other.wait_for_function("byId('tvBar').textContent.includes('Paused')", timeout=5000)
         other.screenshot(path=str(OUT / "remote-bar.png"))
         other.click("#tvBar button")
         screen.wait_for_function("!dock.audio.paused", timeout=5000)
@@ -477,12 +489,12 @@ with sync_playwright() as pw:
         # the film's own lists (sound, subtitles, quality) are in More on the remote
         lists = phone.evaluate("remote.tv.state.lists")
         print("the film's lists on the remote:", [(l["name"], len(l["all"])) for l in lists])
-        phone.click("#rMore summary")
+        sheet(phone, "#rMore")
         n = next(i for i, l in enumerate(lists) if l["name"] != "Quality" and len(l["all"]) > 1)
         phone.select_option(f"#rLists select[data-opt='{n}']", lists[n]["all"][1][0])
         screen.wait_for_function(f"tvLists()[{n}].selectedIndex === 1", timeout=5000)
         phone.screenshot(path=str(OUT / "remote-more.png"), full_page=True)
-        phone.click("#rMore summary")
+        shut(phone)
         checks["a film's subtitles and sound are chosen from the remote"] = True
         phone.click("[data-r='seek:-10']")  # back to its start, for what follows
         screen.wait_for_function("document.querySelector('#jfVideo').currentTime < 2.5", timeout=5000)
@@ -498,8 +510,11 @@ with sync_playwright() as pw:
         screen.wait_for_function("document.body.classList.contains('tvopts') && document.activeElement.closest('.ptools')", timeout=5000)
         screen.evaluate("document.querySelector('#jfSubs').focus()")
         subs = screen.evaluate("[document.querySelector('#jfSubs').selectedIndex, document.querySelector('#jfSubs').options.length]")
+        press(screen, "Enter")  # every choice, the one in force lit
+        lit = screen.evaluate("[document.querySelectorAll('dialog[open] .sheet-list button').length, [...document.querySelectorAll('dialog[open] .sheet-list button')].indexOf(document.activeElement)]")
+        press(screen, "ArrowDown" if subs[0] + 1 < subs[1] else "ArrowUp")
         press(screen, "Enter")
-        stepped = screen.evaluate("document.querySelector('#jfSubs').selectedIndex") == (subs[0] + 1) % subs[1]
+        stepped = lit == [subs[1], subs[0]] and screen.evaluate("document.querySelector('#jfSubs').selectedIndex") == (subs[0] + 1 if subs[0] + 1 < subs[1] else subs[0] - 1)
         screen.screenshot(path=str(OUT / "tv-film-options.png"))
         press(screen, "ArrowUp", 4)
         film["out"] = screen.evaluate("!document.body.classList.contains('tvopts') && document.activeElement === document.querySelector('#jfBox')")
@@ -507,7 +522,7 @@ with sync_playwright() as pw:
         press(screen, "ArrowRight")
         film["seek"] = screen.evaluate("document.querySelector('#jfVideo').currentTime") - t0
         print("film:", film, "subtitle list", subs, "stepped", stepped)
-        checks["a film fills the TV: OK pauses under a strip, Down opens its options, OK steps a list, Up returns, the arrows seek"] = film["full"] and film["bare"] and "Night Train" in film["title"] \
+        checks["a film fills the TV: OK pauses under a strip, Down opens its options, OK opens a list and takes a choice, Up returns, the arrows seek"] = film["full"] and film["bare"] and "Night Train" in film["title"] \
             and film["tools"] == "none" and stepped and film["out"] and 9 < film["seek"] < 11
         # burn-in: a paused film lets its strip go, dims after quiet minutes, and the pictures come on over it; a key wakes it, still paused
         screen.evaluate("tvOsdPausedFor = 300; tvOsd()")
@@ -543,6 +558,7 @@ with sync_playwright() as pw:
         # typing: the remote's text goes into the TV's search
         phone.click("[data-r='key:back']")
         screen.wait_for_timeout(600)
+        sheet(phone, "#rFind")
         phone.fill("#rText", "Gale")
         phone.click("#rType .primary")
         screen.wait_for_function("location.hash.includes('search/') && decodeURIComponent(location.hash).includes('Gale')", timeout=10000)
@@ -552,6 +568,7 @@ with sync_playwright() as pw:
         # search open, what is typed shows there letter by letter.
         phone.click("[data-r='key:home']")
         phone.wait_for_function("remote.tv.state.page === '#/' && !remote.tv.state.input", timeout=10000)
+        sheet(phone, "#rFind")
         phone.fill("#rText", "Night")
         phone.wait_for_selector("#rFound [data-found]", timeout=10000)
         stayed = screen.evaluate("location.hash") in ("", "#/")
@@ -560,16 +577,19 @@ with sync_playwright() as pw:
         screen.wait_for_function("location.hash.startsWith('#/jf/play/')", timeout=10000)
         screen.evaluate("go('#/tvsearch')")
         phone.wait_for_function("remote.tv.state.input", timeout=10000)
+        sheet(phone, "#rFind")
         phone.locator("#rText").press_sequentially("Gal")
         screen.wait_for_function("document.querySelector('#tvq')?.textContent === 'Gal'", timeout=10000)
         checks["the remote's box finds a title and plays it on the TV, and types into the TV's own search"] = stayed and phone.evaluate("byId('rFound').hidden")
         phone.fill("#rText", "")
+        shut(phone)
         # a show found opens a picker of its seasons and episodes on the phone; the episode picked plays on the TV
         phone.click("[data-r='key:home']")
         phone.wait_for_function("remote.tv.state.page === '#/' && !remote.tv.state.input", timeout=10000)
+        sheet(phone, "#rFind")
         phone.fill("#rText", "Harbour")
-        phone.wait_for_selector(f"#rFound [data-show='{jfs.SERIES}']", timeout=10000)
-        phone.click(f"#rFound [data-show='{jfs.SERIES}']")
+        phone.wait_for_selector(f"#rFound [data-rshow='{jfs.SERIES}']", timeout=10000)
+        phone.click(f"#rFound [data-rshow='{jfs.SERIES}']")
         phone.wait_for_selector(f"#rFound [data-found='jf:{jfs.EP2}']", timeout=10000)
         picker = phone.evaluate("""[[...document.querySelectorAll('#rFound [data-season]')].map((b) => [b.textContent.trim(), b.getAttribute('aria-pressed')]),
           [...document.querySelectorAll("#rFound [data-found^='jf:']")].map((b) => b.querySelector('b').textContent), !!document.querySelector("#rFound [data-found^='item:']")]""")
@@ -596,7 +616,7 @@ with sync_playwright() as pw:
         phone.wait_for_timeout(400)
         phone.screenshot(path=str(OUT / "remote-phone.png"))
         # the sleep timer: set from More; when its time comes what plays pauses and the screen goes dark
-        phone.click("#rMore summary")
+        sheet(phone, "#rMore")
         screen.evaluate("dock.audio.currentTime = 0; tvDo({ cmd: 'play' })")  # the song from before (20 s long), playing again
         screen.wait_for_function("!dock.audio.paused", timeout=5000)
         phone.select_option("#rSleep", "-1")  # when this ends: the moment follows the song
@@ -609,6 +629,7 @@ with sync_playwright() as pw:
         screen.evaluate("tvSleep = Date.now() + 300")  # its time has come
         screen.wait_for_function("tvSleep === 0 && document.querySelector('#tvIdle') && dock.audio.paused", timeout=8000)
         phone.wait_for_function("!byId('rSleepAt').textContent.includes('goes dark at')", timeout=5000)
+        shut(phone)
         checks["a sleep timer from the remote pauses the TV and darkens its screen"] = True
         # Who's watching: family (who paired this TV) and kid become the household; kid has a PIN. The TV's picker switches
         # to kid after the PIN on its pad (a wrong one first), and the remote's round picture switches it back.
@@ -663,12 +684,13 @@ with sync_playwright() as pw:
         guest = gctx.new_page()
         guest.on("pageerror", lambda e: errors.append(f"guest: {e}"))
         asked = []  # the phone names the TV and its owner and asks before adding itself
-        guest.on("dialog", lambda d: (asked.append(d.message), d.accept()))
         guest.goto(BASE + f"/#/tvs/link/{link}")
         guest.wait_for_selector("#gateForm")
         guest.fill("#gName", "guest")
         guest.fill("#gPw", PASSWORD)
         guest.click("#gateForm .primary")
+        asked.append(guest.text_content("#sureSheet h2"))
+        guest.click("#sureSheet [data-yes]")
         guest.wait_for_function(f"location.hash === '#/tvs/{tid}' && !!document.querySelector('#rPad')", timeout=30000)
         guest.screenshot(path=str(OUT / "guest-remote.png"))
         screen.wait_for_function(f"document.querySelector('#tvLinkCode') && document.querySelector('#tvLinkCode').textContent !== '{link}'"
@@ -677,21 +699,23 @@ with sync_playwright() as pw:
         screen.wait_for_selector("#tvWho [data-who]", timeout=10000)
         listed = screen.evaluate("[...document.querySelectorAll('#tvWho [data-who] b')].map((b) => b.textContent)")
         phone.goto(BASE + "/#/tvs")  # the owner sees who added themselves, with a way to take them off
-        phone.wait_for_selector(".tvguests [data-who]", timeout=10000)
-        owner_sees = phone.evaluate("document.querySelector('.tvguests').textContent.includes('guest')")
+        phone.click("[data-tv-menu]")
+        owner_sees = phone.locator("dialog[open] >> text=Take guest off").count() == 1
         phone.screenshot(path=str(OUT / "owner-guests.png"))
         # the owner, an admin, takes the guest off and adds them back by name from the phone: no code read off the TV
         core.db().execute("UPDATE users SET admin = 1 WHERE name = 'family'")  # the user's case: the admin's TV
         phone.reload()
-        phone.wait_for_selector(".tvguests [data-who]", timeout=10000)
-        phone.once("dialog", lambda d: d.accept())
-        phone.click(".tvguests [data-who]")
-        phone.wait_for_selector(".tvaddp:not([hidden]) select", timeout=10000)
-        phone.select_option(".tvaddp select", label="guest")
-        phone.once("dialog", lambda d: d.accept())
-        phone.click(".tvaddp button")
-        phone.wait_for_selector(".tvguests [data-who]", timeout=10000)
-        readded = phone.evaluate("document.querySelector('.tvguests').textContent.includes('guest')")
+        phone.click("[data-tv-menu]")
+        phone.click("dialog[open] >> text=Take guest off")
+        phone.click("#sureSheet [data-yes]")
+        phone.wait_for_function("!tvKnown[0].remotes.length", timeout=10000)
+        phone.click("[data-tv-menu]")
+        phone.click("dialog[open] >> text=Add a person")
+        phone.click("dialog[open] .sheet-list button:has-text('guest')")
+        phone.click("#sureSheet [data-yes]")
+        phone.wait_for_function("tvKnown[0].remotes.some((g) => g.name === 'guest')", timeout=10000)
+        phone.click("[data-tv-menu]")
+        readded = phone.locator("dialog[open] >> text=Take guest off").count() == 1
         screen.wait_for_function("tvPeople.people.some((p) => p.name === 'guest')", timeout=15000)
         phone.screenshot(path=str(OUT / "owner-adds.png"))
         print("the owner adds a person by name:", readded)
@@ -702,16 +726,19 @@ with sync_playwright() as pw:
             len(link) == 8 and qr and "guest" in listed and bool(asked) and "family's TV" in asked[0] and owner_sees and screen.evaluate("!!document.querySelector('#tvWho .tvwho-add')")
         # keeping the remote: the guest keeps it, the owner's phone says so and takes it, and then the guest's presses are refused
         guest.reload()
-        guest.wait_for_selector("#rHold:not([hidden])", timeout=15000)
+        guest.wait_for_selector("#rHold:not([hidden])", state="attached", timeout=15000)
+        sheet(guest, "#rMore")
         guest.click("#rHold")
         guest.wait_for_function("document.querySelector('#rHold').getAttribute('aria-pressed') === 'true'", timeout=10000)
         phone.goto(BASE + f"/#/tvs/{tid}")
         phone.wait_for_function("/guest has the remote · take it/.test(document.querySelector('#rHold')?.textContent || '')", timeout=15000)
         phone.screenshot(path=str(OUT / "remote-held.png"))
+        sheet(phone, "#rMore")
         phone.click("#rHold")
         guest.wait_for_function("/family has the remote/.test(document.querySelector('#rHold').textContent) && document.querySelector('#rHold').disabled"
                                 " && document.querySelector('#remote').classList.contains('held')", timeout=15000)
         refused = guest.evaluate(f"post('/api/tv/{tid}/do', {{ cmd: 'key', key: 'down' }}).then(() => 'sent', (e) => e.message)")
+        shut(guest)
         guest.screenshot(path=str(OUT / "guest-held-off.png"))
         phone.wait_for_function("document.querySelector('#rHold').getAttribute('aria-pressed') === 'true'", timeout=10000)  # the phone's own answer is in
         phone.click("#rHold")  # the owner lets go
