@@ -17,9 +17,10 @@ function tvOsd() {
   if (!$(".tvosd", box)) {
     box.insertAdjacentHTML("beforeend", `<div class="tvosd"><p class="tvosd-top"><b></b></p>
       <div class="tvosd-bot"><span class="tvosd-at"></span><span class="tvosd-bar"><i></i></span><span class="tvosd-left"></span></div>
-      <p class="tvosd-hint">OK pause · ◀ ▶ 10 seconds · ▼ sound, subtitles and more · Back to leave</p></div>`);
+      <p class="tvosd-hint">OK pause · ◀ ▶ 10 seconds<span> · ▼ options</span> · Back to leave</p></div>`);
   }
   $(".tvosd-top b", box).textContent = $("#view .vinfo h1")?.textContent || "";
+  $(".tvosd-hint span", box).hidden = !tvTools().length;
   tvOsdTime(v);
   box.classList.add("osd");
   clearTimeout(tvOsdTimer);
@@ -36,11 +37,31 @@ for (const k of ["loadedmetadata", "pause", "seeking", "waiting"]) document.addE
 document.addEventListener("play", (e) => { if (e.target === tvBox()?.querySelector("video")) tvOsd(); }, true);
 document.addEventListener("timeupdate", (e) => { if (e.target.closest?.(".player.osd")) tvOsdTime(e.target); }, true);
 
-/** the player's options (sound, subtitles, quality): shown over the film, the arrows stay inside them */
+/** the player's options (sound, subtitles, quality, chapters, what comes next: .ptools, play.js and ytplay.js) over the film's foot;
+    the arrows stay in them, OK on a list opens it (tvPick) */
+const tvTools = () => $$(TV_FOCUSABLE, $("#view .ptools") || document.createElement("i")).filter((el) => !el.closest("[hidden]") && !el.matches(".vh, [data-mini-ask], #theater, #fullscreen, #jfFull, #volume"));
 function tvOptions(on) {
-  const tools = $("#view .ptools");
-  document.body.classList.toggle("tvopts", !!(on && tools));
-  if (on && tools) { tvOsd(); [...tools.querySelectorAll(TV_FOCUSABLE)].find(tvShown)?.focus({ preventScroll: true }); } else { tvBox()?.focus({ preventScroll: true }); tvOsd(); }
+  const tools = on ? tvTools() : [];
+  document.body.classList.toggle("tvopts", !!tools.length);
+  (tools.find(tvShown) || tvBox())?.focus({ preventScroll: true });
+  tvOsd();
+}
+/** the subtitles key: their list at once */
+function tvSubtitles() { const el = tvTools().find((x) => x.matches("#jfSubs, #captions")); if (el) tvPick(el); }
+
+/** every choice of a list, the one in force lit: OK takes it */
+function tvList(title, items, lit = 0) {
+  const d = sheet({ title, items: items.map(([note, text, press]) => ["", text, press, false, note]) });
+  d.classList.add("tvpick");
+  const b = $$(".sheet-list button", d)[Math.max(0, lit)];
+  b?.setAttribute("aria-current", "true");
+  b?.focus({ preventScroll: true });
+  b?.scrollIntoView({ block: "center" });
+}
+function tvPick(el) {
+  const list = [...el.options].filter((o) => !o.disabled && !o.hidden);
+  tvList(el.getAttribute("aria-label") || el.labels?.[0]?.querySelector("span")?.textContent || "Choose",
+    list.map((o) => ["", o.text, () => { el.value = o.value; el.dispatchEvent(new Event("change", { bubbles: true })); }]), list.findIndex((o) => o.value === el.value));
 }
 addEventListener("hashchange", () => document.body.classList.remove("tvopts"));
 
@@ -48,11 +69,11 @@ addEventListener("hashchange", () => document.body.classList.remove("tvopts"));
 const tvOver = () => [...(tvBox()?.querySelectorAll(".overlay") || [])].find((el) => tvShown(el) && el.querySelector("button, a[href]"));
 
 /** where the arrows may go: a question on the screen, a player's question or options, or (null) anywhere */
-const tvScope = () => $("#tvAsk") || $("dialog[open]") || (tvOpts() ? $("#view .ptools") : tvOver() || null);
+const tvScope = () => tvLayer() || (tvOpts() ? $("#view .ptools") : tvOver() || null);
 
 function tvPlayerKey(key) {
   const box = tvBox(), v = box?.querySelector("video"), over = tvOver();
-  if (!box || $("#tvAsk")) return false;
+  if (!box) return false;
   if (tvOpts()) { // in the options: the arrows walk them; Up off the top, or Back, returns to the film
     const was = document.activeElement;
     if (key === "back") return tvOptions(false), true;
@@ -94,48 +115,105 @@ let tvDrops = null;
 
 /* ---------- search on a TV: a keyboard on the screen (a phone's typing lands here too) ---------- */
 
-const TV_KEYS = [..."abcdefghijklmnopqrstuvwxyz1234567890"];
+const TV_DEL = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6h11a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-11L3 12zM11.5 9.5l5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TV_ABC = "abcdefghijklmnopqrstuvwxyz1234567890";
+const TV_KEYS = { search: [...TV_ABC], abc: [...TV_ABC, ..."-.'@"], ABC: [...TV_ABC.toUpperCase(), ..."_,&!"], "#+=": [...`.,-_@:;/\\!?'"&+*=#%()[]{}<>|~^$€£§°\`•…¿¡`], 123: [..."1234567890"] };
+const tvKeys = (layer) => TV_KEYS[layer].map((k) => `<button data-k="${esc(k)}">${esc(k)}</button>`).join("");
+const TV_KINDS = [["Movie", "Films"], ["Series", "Shows"], ["Episode", "Episodes"], ["MusicAlbum", "Albums"], ["MusicArtist", "Artists"]];
 let tvSearchTimer = 0;
 async function showTvSearch(t, [q = ""]) {
   if (!onTv()) return go(`#/search/${encodeURIComponent(q)}`);
-  paint(t, `<div class="tvsearch" id="tvSearch"><div class="tvkeys">
+  paint(t, `<div class="tvsearch" id="tvSearch"><div class="tvkeys" data-column>
       <p class="tvq" id="tvq" aria-live="polite"></p>
-      <div class="tvkeygrid">${TV_KEYS.map((k) => `<button data-k="${k}">${k}</button>`).join("")}
-        <button data-k=" " class="wide">space</button><button data-k="del" class="wide" aria-label="Delete">⌫</button><button data-k="clear" class="wide">clear</button></div>
-      <a class="ghost" id="tvSearchAll" href="#/search/">Search YouTube and everything else</a></div>
-    <div class="tvfound" id="tvFound"></div></div>`);
-  const set = (text) => {
+      <div class="tvkeygrid">${tvKeys("search")}
+        <button data-k=" " class="wide">space</button><button data-k="del" class="wide" aria-label="Delete">${TV_DEL}</button><button data-k="clear" class="wide">clear</button></div>
+      <a class="ghost" id="tvSearchAll" href="#/search/">Search everything else</a></div>
+    <div class="tvfound" id="tvFound" data-column></div></div>`);
+  const find = async () => {
+    const word = q.trim(), box = $("#tvFound");
+    let found = null, failed = null;
+    if (word && libraryOpen()) {
+      box.setAttribute("aria-busy", "true");
+      try { found = await api(`/api/jf/items?search=${encodeURIComponent(word)}&types=${TV_KINDS.map(([k]) => k)}&limit=60`); } catch (err) { failed = err; }
+    }
+    if (t !== ticket || !box.isConnected || q.trim() !== word) return; // typed on since
+    box.removeAttribute("aria-busy");
+    const items = found?.items || found || [], shape = { Episode: "wide", MusicAlbum: "squares", MusicArtist: "squares" };
+    const rows = TV_KINDS.map(([kind, name]) => [kind, name, items.filter((x) => x.type === kind)]).filter(([, , of]) => of.length);
+    if (failed) box.innerHTML = errorBox(failed);
+    else if (rows.length) box.innerHTML = rows.map(([kind, name, of]) => `<div class="shelf-head"><h2>${name}</h2></div><div class="jstrip ${shape[kind] || ""}">${of.map((x) => jcard(x, { wide: kind === "Episode" })).join("")}</div>`).join("");
+    else if (word) box.innerHTML = stateBox({ icon: ICON.find, title: libraryOpen() ? "Not in the library" : "Search everything else", text: esc(libraryOpen() ? `Nothing here is called “${word}”. YouTube, music and what you can request are one line down, under the keys.` : "YouTube, music and what you can request are under the keys.") });
+    else box.innerHTML = tvLately();
+  };
+  const set = (text, wait = 350) => {
     q = text.slice(0, 80);
     $("#tvq").textContent = q;
     $("#tvq").classList.toggle("empty", !q);
     $("#tvSearchAll").href = `#/search/${encodeURIComponent(q.trim())}`;
     $("#tvSearchAll").hidden = !q.trim();
+    history.replaceState(history.state, "", `#/tvsearch${q ? `/${encodeURIComponent(q)}` : ""}`); // Back from a title finds the word again, and the title
+    here = location.hash;
     clearTimeout(tvSearchTimer);
-    tvSearchTimer = setTimeout(async () => {
-      const found = q.trim() && libraryOpen() ? await api(`/api/jf/items?search=${encodeURIComponent(q.trim())}&types=Movie,Series,Episode,MusicAlbum,MusicArtist&limit=18`).catch(() => null) : null;
-      if (t !== ticket || !$("#tvFound")) return;
-      const items = found?.items || found || [];
-      $("#tvFound").innerHTML = !q.trim() ? `<p class="dim">Type a title with the arrows and OK, or type on your phone's remote.</p>`
-        : items.length ? `<div class="grid jgrid">${items.map((x) => jcard(x)).join("")}</div>` : `<p class="dim">Nothing in the library for “${esc(q.trim())}”.</p>`;
-    }, 350);
+    tvSearchTimer = setTimeout(find, wait);
   };
   $("#tvSearch").addEventListener("click", (e) => {
     const k = e.target.closest("[data-k]")?.dataset.k;
     if (k) set(k === "del" ? q.slice(0, -1) : k === "clear" ? "" : q + k);
   });
   showTvSearch.set = set;
-  set(q);
+  showTvSearch.add = (k) => set(q + k);
+  set(q, 0);
   $("#tvSearch [data-k]").focus({ preventScroll: true });
+}
+/** nothing typed yet: what came lately, from this TV's last Home */
+function tvLately() {
+  let data = TVH.rows;
+  if (!data.length) try { data = tvhRows(JSON.parse(localStorage.getItem(`parlor:last:${ME?.id}:tvhome`)) || {}); } catch { data = []; }
+  const rows = data.filter((r) => /^(new:|mine)/.test(r.key)).slice(0, 2);
+  return `<p class="dim">Type with the arrows and OK, or on your phone's remote.</p>` + rows.map((r) => `<div class="shelf-head"><h2>${esc(r.title)}</h2></div><div class="jstrip${r.shape === "square" ? " squares" : ""}">${r.items.map((x) => card({ href: x.href, art: x.img, title: x.title, sub: x.meta?.[0] || "", shape: r.shape })).join("")}</div>`).join("");
 }
 page("tvsearch", showTvSearch, "home");
 
+/* a keyboard on the screen for every box on a page: OK on a box opens it, a phone's typing and a real keyboard write in it too */
+let tvTyping = null; // the open one: {field, press(key), set(text)}
+function tvKeyboard(field) {
+  const number = field.type === "number" || /numeric|tel/.test(field.dataset.keys || field.getAttribute("inputmode") || "") || field.type === "tel", secret = field.type === "password";
+  let layer = number ? "123" : "abc", text = field.value;
+  const name = field.getAttribute("aria-label") || field.labels?.[0]?.querySelector("span")?.textContent || field.labels?.[0]?.textContent.trim() || field.placeholder || "Type";
+  const d = sheet({ id: "tvKeys", label: name, html: `<div class="tvtype"><p class="tvtype-name">${esc(name)}</p><p class="tvq" aria-live="polite"></p><div class="tvkeygrid"></div></div>` });
+  const say = () => { const q = $(".tvq", d); q.textContent = secret ? "•".repeat(Math.max(0, text.length - 1)) + text.slice(-1) : text; q.classList.toggle("empty", !text); q.dataset.hint = field.placeholder || ""; };
+  const write = () => { field.value = text; field.dispatchEvent(new Event("input", { bubbles: true })); say(); };
+  const keys = (at) => {
+    $(".tvkeygrid", d).className = `tvkeygrid${number ? " few" : ""}`;
+    $(".tvkeygrid", d).innerHTML = tvKeys(layer) + (number ? "" : `<button data-k="layer" class="wide">${{ abc: "ABC", ABC: "#+=", "#+=": "abc" }[layer]}</button><button data-k=" " class="space">space</button>`)
+      + `<button data-k="del" class="wide" aria-label="Delete">${TV_DEL}</button><button data-k="done" class="wide done">Done</button>`;
+    $(`[data-k="${at}"]`, d)?.focus();
+  };
+  const press = (k) => {
+    if (k === "done") return d.close();
+    if (k === "layer") { layer = { abc: "ABC", ABC: "#+=", "#+=": "abc" }[layer]; return keys("layer"); }
+    text = k === "del" ? text.slice(0, -1) : (text + k).slice(0, field.maxLength > 0 ? field.maxLength : 2000);
+    write();
+  };
+  tvTyping = { field, press, set: (all) => { text = all; write(); } };
+  d.addEventListener("click", (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k) press(k); });
+  d.addEventListener("close", () => { tvTyping = null; field.dispatchEvent(new Event("change", { bubbles: true })); if (field.isConnected) field.focus({ preventScroll: true }); });
+  say();
+  keys(number ? "5" : TV_KEYS.abc[0]);
+}
+
 /** text typed on a phone's remote: into the box the focus is in, else it is a search */
+let tvTypeTimer = 0;
 function tvType(text, enter) {
-  const box = document.activeElement?.matches?.("input:not([type=range]):not([type=checkbox]), textarea") ? document.activeElement : null;
+  const box = tvTyping?.field || (document.activeElement?.matches?.(TV_TEXT) ? document.activeElement : null);
+  clearTimeout(tvTypeTimer);
   if (box) {
-    box.value = text;
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-    if (enter) box.form?.requestSubmit();
+    if (tvTyping) tvTyping.set(text);
+    else { box.value = text; box.dispatchEvent(new Event("input", { bubbles: true })); }
+    const done = () => box.isConnected && box.dispatchEvent(new Event("change", { bubbles: true })); // a setting is saved when it changes, not letter by letter
+    if (!enter) { tvTypeTimer = setTimeout(done, 1200); return; }
+    if (tvTyping) $("#tvKeys").close(); else done();
+    box.form?.requestSubmit();
   } else if (enter) go(`#/search/${encodeURIComponent(text.trim())}`);
   else if ($("#tvSearch")) showTvSearch.set(text);
   else go(`#/tvsearch/${encodeURIComponent(text)}`);
@@ -238,25 +316,51 @@ function tvRailKey(key) {
   return true;
 }
 
+/** the song's bar, under the page's last line: Down enters it, Up and Back leave it for where you came from */
+let tvDockFrom = null;
+function tvDockIn(from) {
+  const dockEl = byId("dock"), to = dockEl && !dockEl.hidden && tvShown(dockEl) && [byId("dockPlay"), ...dockEl.querySelectorAll(TV_FOCUSABLE)].find((el) => el && tvShown(el));
+  if (!to) return false;
+  tvDockFrom = from;
+  to.focus({ preventScroll: true });
+  return true;
+}
+function tvDockKey(key) {
+  const inside = byId("dock")?.contains(document.activeElement), home = $("#tvh") && TVH.rows.length;
+  if (!inside) return key === "down" && home && TVH.r >= TVH.rows.length - 1 && !!document.activeElement.closest("#tvhStack") && tvDockIn(document.activeElement);
+  if (key === "enter") return false;
+  if (key !== "up" && key !== "back") tvMove(key); // Down has nowhere to go
+  else if (tvDockFrom?.isConnected && tvShown(tvDockFrom)) { tvDockFrom.focus({ preventScroll: true }); if (!home) tvShow(tvDockFrom); }
+  else { document.activeElement.blur(); tvLand(); }
+  return true;
+}
+
 /** every key on a TV asks the screens here first (tv.js tvDo): true means the generic arrows stay out of it */
 function tvScreenKey(key) {
-  return tvAwake() || tvPlayerKey(key) || tvRailKey(key) || tvhKey(key);
+  if (tvAwake()) return true;
+  if (!document.dispatchEvent(new CustomEvent("parlor:key", { cancelable: true, detail: key }))) return true; // a page with keys of its own (the reader turns its pages) took it
+  if (tvLayer()) return false; // what lies over the page has the keys: the arrows walk it, Back closes it
+  return tvPlayerKey(key) || tvDockKey(key) || tvRailKey(key) || tvhKey(key);
 }
+setInterval(() => { if (onTv() && !$("#tvIdle")) tvLand(); }, 400); // what changes the page without a key (an answer that came late, a film's end, a phone) loses the focus for a moment, not for good
 
 /* ---------- Who's watching: the people this TV can act as (tv.py); picked, the TV starts again as them ---------- */
 
+/** this TV, also for a page that is the first one opened (the session is still being asked then, tvBoot) */
+const tvSelf = async () => (tvMe ||= (await api("/api/tv/me").catch(() => ({}))).tv || null);
 async function showWho(t) {
+  await tvSelf();
   const p = tvMe && await api(`/api/tv/${tvMe.id}/people`).catch(() => null);
   if (t !== ticket) return;
-  if (!p || p.people.length < 2) return go("#/");
+  if (!p || p.people.length < 2) return location.replace("#/");
   tvPeople = p;
   try { sessionStorage.setItem("parlor:who", "1"); } catch { /* no storage */ } // asked: the restart after a pick doesn't ask again
   const now = p.viewer ?? p.people.find((x) => x.owner)?.id;
   paint(t, `<div class="tvwho" id="tvWho"><h1>Who's watching?</h1>
-    <div class="tvwho-people" id="tvWhoPeople">${p.people.map((x) => `<button data-who="${x.id}"${x.id === now ? ' aria-current="true"' : ""}>${avatar(x.name)}<b>${esc(x.name)}</b><small>${x.pin ? `${ICON.lock}PIN` : "&nbsp;"}</small></button>`).join("")}
+    <div class="tvwho-people" id="tvWhoPeople">${p.people.map((x) => `<button data-who="${x.id}"${x.id === now ? ' aria-current="true"' : ""}>${avatar(x.name)}<b>${esc(x.name)}</b><small>${x.pin ? `${ICON.lock}PIN` : ""}</small></button>`).join("")}
       <a class="tvwho-add" href="#/tvremote"><span class="avatar">+</span><b>Add someone</b><small>with their phone</small></a></div>
     <div class="tvwho-pin" id="tvWhoPin" hidden><p id="tvWhoFor"></p><div class="tvwho-dots" id="tvWhoDots" aria-live="polite"></div>
-      <div class="tvwho-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `<button data-d="${d}">${d}</button>`).join("")}<button data-d="del" aria-label="Delete">⌫</button><button data-d="0">0</button><button data-d="ok" class="primary">OK</button></div>
+      <div class="tvwho-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => `<button data-d="${d}">${d}</button>`).join("")}<button data-d="del" aria-label="Delete">${TV_DEL}</button><button data-d="0">0</button><button data-d="ok" class="primary">OK</button></div>
       <p class="tvwho-said" id="tvWhoSaid" role="alert"></p></div></div>`);
   let chosen = null, pin = "";
   const dots = () => { $("#tvWhoDots").textContent = "•".repeat(pin.length) || "····"; $("#tvWhoDots").classList.toggle("empty", !pin); };
@@ -287,7 +391,14 @@ async function showWho(t) {
     if (who) pick(+who.dataset.who);
     else if (d) key(d.dataset.d);
   });
-  $("#tvWho").addEventListener("keydown", (e) => { if (!$("#tvWhoPin").hidden && /^[0-9]$/.test(e.key)) key(e.key); }); // a keyboard's digits, or a remote with number keys
+  showWho.digit = key; // a remote's number keys (tv.js)
+  showWho.people = () => { // Back from a PIN: the people again, on the one it was for
+    $("#tvWhoPin").hidden = true;
+    $("#tvWhoPeople").hidden = false;
+    $("#tvWhoSaid").textContent = pin = "";
+    dots();
+    $(`#tvWho [data-who="${chosen}"]`)?.focus({ preventScroll: true });
+  };
   ($("#tvWho [aria-current]") || $("#tvWho [data-who]")).focus({ preventScroll: true });
 }
 page("who", showWho, "home");
@@ -296,7 +407,7 @@ page("who", showWho, "home");
 
 let tvRemoteTimer = 0;
 async function showTvRemote(t) {
-  if (!tvMe) return go("#/");
+  if (!await tvSelf()) return location.replace("#/tvs");
   clearTimeout(tvRemoteTimer);
   let got = null, error = "";
   try { got = await post("/api/tv/remote-code"); } catch (err) { error = err.message; }
@@ -323,4 +434,4 @@ showTvRemote.people = () => {
   box.dataset.n = now;
   if (was && was !== now) route(); // that code was used: show a fresh one
 };
-page("tvremote", showTvRemote, "you");
+page("tvremote", showTvRemote, "settings");

@@ -16,82 +16,93 @@ async function remoteBoot() {
 page("tvs", showTvs, "settings");
 
 async function showTvs(t, [id, all] = []) {
+  if (TV_MODE || onTv()) return location.replace("#/tvremote"); // a TV is worked, it doesn't work others: here a phone is added to it
   if (id && /^\d+$/.test(id)) return showRemote(t, +id, all === "all");
   const { tvs } = await api("/api/tv");
   if (t !== ticket) return;
   tvKnown = tvs;
   tvBar();
-  paint(t, `<section class="home">${aurora}<h1>TVs</h1><p>Play things on a TV and work it from here, like a remote.</p></section>
-    <div class="wrap tvs-page">
-      <form class="panel tvadd" id="tvAdd"><h3>Add a TV</h3>
-        <ol class="tvadd-ways"><li><b>A TV that shows Parlor already:</b> on the TV open <b>You → Add a remote</b> (or <b>Add someone</b> in Who's watching), then scan its square with this phone's camera or enter its code here.</li>
-          <li><b>A new TV:</b> open <b>${esc(location.origin)}/tv</b> on it (or the Android app), and enter the code it shows, with a name for it.</li></ol>
-        <div class="actions"><label class="field"><span>The code on the TV</span><input id="tvAddCode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" required></label>
-        <label class="field grow"><span>A name, for a new TV</span><input id="tvAddName" maxlength="60" placeholder="Living room"></label>
-        <button class="primary small">Add</button></div>
-        <p class="dim">Only enter a code you see on a TV in front of you: that screen and this account get each other.</p></form>
-      ${tvs.length ? `<ul class="tvlist">${tvs.map((x) => `<li data-tv="${x.id}"><span class="dot${x.online ? " on" : ""}"></span>
-        <div><a href="#/tvs/${x.id}"><b>${esc(x.name)}</b></a><small class="dim">${x.online ? (x.state?.title ? `Playing ${esc(x.state.title)}` : "On") : "Off, or not showing Parlor"}</small></div>
-        <a class="ghost" href="#/tvs/${x.id}">${ICON.tv}Remote</a>${x.linked ? `<button class="ghost danger" data-tv-unlink="${x.id}">Remove</button>` : `<button class="ghost danger" data-tv-drop="${x.id}">Unpair</button>`}
-        ${x.remotes?.length ? `<p class="tvguests dim">Also works it: ${x.remotes.map((g) => `<span class="chip">${esc(g.name)}<button class="ghost-round" data-tv-unlink="${x.id}" data-who="${g.id}" data-name="${esc(g.name)}" title="Take ${esc(g.name)} off ${esc(x.name)}" aria-label="Take ${esc(g.name)} off ${esc(x.name)}">${ICON.x}</button></span>`).join(" ")}</p>` : ""}${x.remotes && ME?.admin ? `<form class="tvguests tvaddp" data-tv-add="${x.id}" hidden></form>` : ""}</li>`).join("")}</ul>`
-        : `<div class="empty-state"><strong>No TVs yet</strong>Add one above. A TV someone else paired shows here once they add you (an admin can, from their TVs page), or when you scan the square in the TV's You → Add a remote.</div>`}
-      <div class="rhw" id="rHw" hidden></div>
+  const now = (x) => (!x.online ? "Off, or not showing Parlor" : x.state?.title ? `${x.state.playing ? "Playing" : "Paused"}: ${x.state.title}` : "On");
+  paint(t, `<section class="home"><h1>TVs</h1></section><div class="wrap tvs-page">
+      ${tvs.length ? `<ul class="tvrows">${tvs.map((x) => tvRow({ href: `#/tvs/${x.id}`, on: x.online, name: x.name, now: now(x), menu: `data-tv-menu="${x.id}"` })).join("")}</ul>
+        <button class="ghost" id="tvAddOpen">${ICON.plus}Add a TV</button>`
+        : stateBox({ icon: ICON.screen, title: "No TVs yet", text: "Play things on a TV and work it from here, like a remote. Someone else's TV shows here once they add you to it.", action: `<button class="primary" id="tvAddOpen">Add a TV</button>` })}
+      <section class="panel rhw" id="rHw" hidden></section>
     </div>`);
-  for (const f of document.querySelectorAll("[data-tv-add]")) // an admin's own TVs: add a person by name, no code read off the TV
-    api(`/api/tv/${f.dataset.tvAdd}/addable`).then(({ people }) => {
-      if (t !== ticket || !people.length) return;
-      f.innerHTML = `<label class="dim" for="tvAddWho${f.dataset.tvAdd}">Add a person</label><select id="tvAddWho${f.dataset.tvAdd}">${people.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</select><button class="ghost small">Add</button>`;
-      f.hidden = false;
-    }, () => {});
+  $("#tvAddOpen").addEventListener("click", () => tvAdd());
   api("/api/tv/hw").then(({ sets }) => t === ticket && drawHw(0, sets), () => {});  // the sets themselves need no paired screen
-  if (id === "pair" && all) { $("#tvAddCode").value = all.toUpperCase().slice(0, 8); $("#tvAddName").focus(); } // the TV's square was scanned: only its name is left to type
-  if (id === "link" && all) { $("#tvAddCode").value = all.toUpperCase().slice(0, 8); tvLink(all).catch((err) => toast(err.message)); } // a TV's Add a remote square, scanned (after signing in, if this phone wasn't): asked first, by name
+  if (id === "pair" && all) tvAdd(all, true); // the TV's square was scanned: only its name is left to type
+  if (id === "link" && all) tvLink(all).catch((err) => toast(err.message)); // a TV's Add a remote square, scanned (after signing in, if this phone wasn't): asked first, by name
+}
+
+/** one TV in a list: the row is its remote, ⋯ is the rest */
+const tvRow = ({ href, on, name, now, menu, icon = ICON.screen }) => `<li><${href ? `a href="${href}"` : `button ${menu}`} class="tvrow"><span class="ic">${icon}<span class="dot${on ? " on" : ""}"></span></span><span class="tw"><b>${esc(name)}</b><small>${esc(now)}</small></span>${href ? "" : `<span class="tm">${ICON.more}</span>`}</${href ? "a" : "button"}>${
+  href ? `<button class="icon-btn" ${menu} aria-haspopup="dialog" aria-label="More for ${esc(name)}">${ICON.more}</button>` : ""}</li>`;
+
+/** what else a TV's owner, or a guest of it, can do */
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tv-menu]"), x = b && tvKnown.find((y) => y.id === +b.dataset.tvMenu);
+  if (!x) return;
+  const off = (g) => sure(`Take ${g.name} off ${x.name}?`, "They can't work it or be picked on it until they're added again.", "Take off", () => del(`/api/tv/${x.id}/remotes/${g.id}`).then(route, (err) => toast(err.message)));
+  sheet({ title: x.name, items: [
+    [ICON.tv, "Remote", `#/tvs/${x.id}`],
+    ...(x.remotes && ME?.admin ? [[ICON.plus, "Add a person", () => tvAddPerson(x)]] : []),
+    ...(x.remotes || []).map((g) => [ICON.user, `Take ${g.name} off`, () => off(g)]),
+    x.linked ? [ICON.x, "Take yourself off it", () => sure(`Take yourself off ${x.name}?`, "This account can't work it any more. The code it shows adds you again.", "Take off", () => del(`/api/tv/${x.id}/remotes/${ME.id}`).then(route, (err) => toast(err.message))), true]
+      : [ICON.trash, "Unpair", () => tvUnpair(x.id, x.name), true],
+  ] });
+});
+const tvUnpair = (id, name, all = "") => sure(`Unpair ${name}?`, "It signs out and shows a code. Pairing it again takes that code.", "Unpair", () => del(`/api/tv/${id}${all}`).then(route, (err) => toast(err.message)));
+
+/** an admin's own TV: a person added by name, no code read off the TV */
+async function tvAddPerson(x) {
+  const people = await api(`/api/tv/${x.id}/addable`).then((r) => r.people, () => []);
+  if (!people.length) return toast("Everyone here can use it already");
+  sheet({ title: `Who else may use ${x.name}?`, items: people.map((p) => [avatar(p.name), p.name, () => sure(`Let ${p.name} use ${x.name}?`, "Their phone works it as a remote, and it can act as them when they're picked in Who's watching.", "Let them",
+    () => post(`/api/tv/${x.id}/remotes`, { user_id: p.id }).then(() => { toast(`${p.name} can use it now`); route(); }, (err) => toast(err.message)), { danger: false })]) });
+}
+
+/** Add a TV: one code. A TV that is on already takes this account as a remote; a new one is asked its name */
+function tvAdd(code = "", fresh = false) {
+  const d = sheet({ id: "tvAddSheet", label: "Add a TV", html: `<form id="tvAdd"><h2>Add a TV</h2>
+    <ol class="tvadd-ways"><li><b>A new TV:</b> open <b class="addr">${esc((SERVER || location.origin).replace(/^https?:\/\//, ""))}/tv</b> in its browser, or the Android app on it.</li>
+      <li><b>One that shows Parlor:</b> there, <b>You</b>, then <b>Add a remote</b>.</li></ol>
+    <label class="field"><span>The code on its screen</span><input id="tvAddCode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" required value="${esc(code.toUpperCase().slice(0, 9))}"></label>
+    <label class="field" id="tvAddNew"${fresh ? "" : " hidden"}><span>A new TV. What is it called?</span><input id="tvAddName" maxlength="60" placeholder="Living room"></label>
+    <p class="err" id="tvAddSaid" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-no>Cancel</button><button class="primary small">Add</button></div></form>` });
+  const said = (text) => { $("#tvAddSaid").textContent = text; };
+  $("[data-no]", d).addEventListener("click", () => d.close());
+  $(fresh ? "#tvAddName" : "#tvAddCode").focus();
+  $("#tvAddCode").addEventListener("input", () => said(""));
   $("#tvAdd").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const code = $("#tvAddCode").value, name = $("#tvAddName").value.trim();
-    try {
-      return await tvLink(code); // a TV that is on already, adding this account
-    } catch (err) { if (err.status !== 404) return toast(err.message); }
-    if (!name) { toast("That's a new TV's code: give it a name"); return $("#tvAddName").focus(); }
+    const name = $("#tvAddName").value.trim(), code = $("#tvAddCode").value, asked = !$("#tvAddNew").hidden;
+    if (!asked) try {
+      return await tvLink(code, () => d.close()); // a TV that is on already, adding this account
+    } catch (err) { if (err.status !== 404) return said(err.message); }
+    $("#tvAddNew").hidden = false;
+    if (!name) { if (asked) said("Give it a name first."); return $("#tvAddName").focus(); }
     try {
       const r = await post("/api/tv/pair", { code, name });
-      toast(`Paired with ${r.name}: it signs in by itself in a moment`);
-      setTimeout(route, 2500);
-    } catch (err) { toast(err.message); }
+      d.close();
+      toast(`${r.name} is yours: it signs in by itself in a moment`);
+      setTimeout(() => /^#\/tvs($|\/pair)/.test(location.hash) && (location.hash === "#/tvs" ? route() : location.replace("#/tvs")), 2500);
+    } catch (err) { said(err.message); }
   });
 }
 
-/** add this account to a TV that is on, by the code it shows (Add a remote), then open its remote */
-async function tvLink(code) {
-  const { tv } = await post("/api/tv/link", { code, peek: true }); // a link can come from anyone: say whose TV it is and ask, never add in one tap
-  if (!confirm(`Add this account to ${tv.owner}'s TV “${tv.name}”?\n\nThis phone works it as a remote, and when you're picked in its Who's watching, the TV acts as you: your history, your libraries. Only say yes to a TV in front of you.`)) return;
-  const r = await post("/api/tv/link", { code });
-  toast(`Added: this phone works ${r.tv.name} now`);
-  remoteBoot();
-  location.replace(`#/tvs/${r.tv.id}`);
+/** add this account to a TV that is on, by the code it shows (Add a remote), then open its remote. A link can come from
+    anyone: say whose TV it is and ask, never add in one tap */
+async function tvLink(code, found) {
+  const { tv } = await post("/api/tv/link", { code, peek: true });
+  found?.();
+  sure(`Add yourself to ${tv.owner}'s TV “${tv.name}”?`, "This phone works it as a remote, and when you're picked in its Who's watching the TV acts as you: your history, your libraries. Only say yes to a TV in front of you.", "Add me", () =>
+    post("/api/tv/link", { code }).then((r) => { toast(`This phone works ${r.tv.name} now`); remoteBoot(); location.replace(`#/tvs/${r.tv.id}`); }, (err) => toast(err.message)), { danger: false });
 }
 
-document.addEventListener("submit", (e) => {
-  const f = e.target.closest("[data-tv-add]");
-  if (!f) return;
-  e.preventDefault();
-  const who = f.querySelector("select");
-  if (f.querySelector("button").disabled) return; // a double tap adds once
-  if (confirm(`Let ${who.selectedOptions[0].text} use this TV? Their phone works it as a remote, and it can act as them when they're picked in Who's watching.`))
-    (f.querySelector("button").disabled = true) && post(`/api/tv/${f.dataset.tvAdd}/remotes`, { user_id: +who.value })
-      .then(() => { toast(`${who.selectedOptions[0].text} can use it now`); route(); }, (err) => { f.querySelector("button").disabled = false; toast(err.message); });
-});
-
-document.addEventListener("click", (e) => {
-  const off = e.target.closest("[data-tv-unlink]");
-  const who = off?.dataset.who; // the owner taking a guest off, or this account taking itself off
-  if (off && confirm(who ? `Take ${off.dataset.name} off this TV? They can't work it or be picked on it until they're added again.` : "Take this account off that TV? Its code adds it again."))
-    del(`/api/tv/${off.dataset.tvUnlink}/remotes/${who || ME.id}`).then(route, (err) => toast(err.message));
-  const drop = e.target.closest("[data-tv-drop]");
-  if (drop && confirm("Unpair this TV? It signs out, and shows a new code.")) del(`/api/tv/${drop.dataset.tvDrop}${drop.hasAttribute("data-tv-all") ? "?everyone=true" : ""}`).then(route, (err) => toast(err.message));
-});
-
 let remote = null;
+const R_KEYS = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8.5 14.5h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const chev = (deg) => ICON.chev.replace("<svg", `<svg style="rotate:${deg}deg"`);
 const R_MUTE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="m16 9.5 4.5 5m0-5-4.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const R_SHAKE = [{ translate: "0" }, { translate: "-6px" }, { translate: "6px" }, { translate: "-3px" }, { translate: "0" }]; // a press that didn't get there
@@ -126,39 +137,45 @@ async function showRemote(t, id, everyone) {
   remote?.end();
   setPref("tvLast", id);
   paint(t, `<div class="wrap remote" id="remote" data-tv="${id}">
-    <header><span class="dot" id="rDot"></span><div><h1 id="rName">${esc(tvKnown.find((x) => x.id === id)?.name || "TV")}</h1><small class="dim" id="rStatus">Connecting…</small></div>
-      <select id="rTvs" aria-label="Another TV" hidden></select><button class="who" id="rWho" hidden></button></header>
-    <button class="rhold" id="rHold" aria-pressed="false" hidden>Keep the remote</button>
+    <header class="rhead"><h1 id="rName">${esc(tvKnown.find((x) => x.id === id)?.name || "TV")}</h1>
+      <span class="dot" id="rDot"></span><span class="rsaid"><span id="rStatus">Connecting…</span><span class="dim" id="rAs"></span></span>
+      <span class="pick" id="rOthers" hidden><select id="rTvs" aria-label="Another TV"></select></span><button class="who" id="rWho" hidden></button>
+      <button class="icon-btn" id="rMoreOpen" aria-haspopup="dialog" aria-label="More for this TV">${ICON.more}</button></header>
     <div class="rnow" id="rNow" aria-live="polite"><img id="rArt" alt="" hidden>
       <div class="rtitle"><small class="dim" id="rWhere"></small><b id="rTitle">Nothing playing</b><span class="dim" id="rBy"></span></div>
-      <div class="rline"><span id="rAt">0:00</span><input type="range" id="rSeek" min="0" max="0" value="0" step="1" disabled aria-label="Where it is: drag to jump"><span id="rLen">0:00</span></div>
-      <p class="rwarn" id="rWarn" role="alert" hidden></p></div>
+      <div class="rline" id="rLine"><span id="rAt">0:00</span><input type="range" id="rSeek" min="0" max="0" value="0" step="1" disabled aria-label="Where it is: drag to jump"><span id="rLen">0:00</span></div></div>
+    <p class="rwarn" id="rWarn" role="alert" hidden></p>
     <div class="pad" id="rPad" tabindex="0" role="group" aria-label="Touchpad: swipe for the arrows and rest to keep going, tap for OK, tap an edge for one step that way. Arrow keys and Enter work too.">
       <span class="edge up">${chev(-90)}</span><span class="edge right">${chev(0)}</span><span class="edge down">${chev(90)}</span><span class="edge left">${chev(180)}</span>
       <span class="padok" aria-hidden="true">OK</span><i class="padtouch" aria-hidden="true"></i>
       <span class="vh">${[["up", "Up"], ["left", "Left"], ["enter", "OK"], ["right", "Right"], ["down", "Down"]].map(([k, l]) => `<button tabindex="-1" data-r="key:${k}">${l}</button>`).join("")}</span>
     </div>
-    <div class="rrow"><button class="ghost" data-r="key:back">${chev(180)}Back</button><button class="ghost" data-r="key:home">${ICON.home}Home</button></div>
-    <div class="rrow">
+    <div class="rkeys"><button class="act" data-r="key:back">${chev(180)}<span>Back</span></button><button class="act" data-r="key:home">${ICON.home}<span>Home</span></button>
+      <button class="act" id="rFindOpen" aria-haspopup="dialog">${ICON.find}<span>Search</span></button></div>
+    <div class="rplay">
+      <button class="icon-btn" data-r="skip:-1" aria-label="Previous, or from the start">${ICON.prev}</button>
       <button class="icon-btn" data-r="seek:-10" aria-label="Back 10 seconds">−10</button>
       <button class="icon-btn big" data-r="toggle" id="rToggle" aria-label="Play or pause">${ICON.play}</button>
       <button class="icon-btn" data-r="seek:30" aria-label="Forward 30 seconds">+30</button>
-      <button class="icon-btn" data-r="skip:1" aria-label="Next song">${ICON.next}</button>
+      <button class="icon-btn" data-r="skip:1" aria-label="Next">${ICON.next}</button>
     </div>
-    <div class="rrow rvol"><button class="icon-btn" data-r="mute" id="rMute" aria-label="Mute" aria-pressed="false">${R_MUTE}</button>
+    <div class="rvol"><button class="icon-btn" data-r="mute" id="rMute" aria-label="Mute" aria-pressed="false">${R_MUTE}</button>
       <button class="icon-btn" data-r="volume:-0.1" aria-label="Quieter">−</button>
       <input type="range" id="rVolume" min="0" max="100" value="100" aria-label="Volume">
-      <button class="icon-btn" data-r="volume:0.1" aria-label="Louder">+</button><span class="dim" id="rVol">100%</span></div>
-    <form class="actions" id="rType"><label class="field grow"><span class="vh">Search, or type on the TV</span><input id="rText" maxlength="200" placeholder="Search, or type on the TV" autocomplete="off" enterkeyhint="send"></label><button class="primary small">Send</button></form>
-    <ul class="rfound" id="rFound" hidden></ul>
-    <details class="rmore" id="rMore"><summary>More</summary>
-      <div id="rLists"></div>
-      <label class="field"><span>Sleep timer</span><select id="rSleep"><option value="0">Off</option><option value="-1">When this ends</option>${[15, 30, 45, 60, 90, 120].map((m) => `<option value="${m}">In ${m} minutes</option>`).join("")}</select>
-        <small id="rSleepAt">The sound fades, what plays pauses and the screen goes dark.</small></label>
-      <div class="rrow"><a class="ghost" id="rHere" hidden>Continue on this phone</a><button class="ghost" data-r="stop">Stop</button><a class="ghost" href="#/tvs">All TVs</a></div>
-    </details>
-    <div class="rhw" id="rHw" hidden></div>
+      <button class="icon-btn" data-r="volume:0.1" aria-label="Louder">+</button><span class="vh" id="rVol">100%</span></div>
+    <dialog class="sheet rfind" id="rFind" aria-label="Search, or type on the TV">
+      <form id="rType"><input class="input" id="rText" maxlength="200" placeholder="A film or a show" aria-label="Search, or type on the TV" autocomplete="off" enterkeyhint="send"><button class="primary small">Send</button></form>
+      <p class="dim" id="rFindSay"></p><ul class="rfound" id="rFound" hidden></ul></dialog>
+    <dialog class="sheet" id="rMore" aria-label="More for this TV">
+      <div class="sheet-head"><strong id="rMoreName"></strong></div>
+      <div class="sheet-list"><button type="button" id="rHold" aria-pressed="false" hidden>${ICON.lock}<span>Keep the remote</span></button>
+        <a id="rHere" hidden>${ICON.play}<span>Continue on this phone</span></a><button type="button" data-r="stop">${ICON.x}<span>Stop what plays</span></button><a href="#/tvs">${ICON.screen}<span>All TVs</span></a></div>
+      <div class="rfields"><div id="rLists"></div>
+        <label class="field"><span>Sleep timer</span><select id="rSleep"><option value="0">Off</option><option value="-1">When this ends</option>${[15, 30, 45, 60, 90, 120].map((m) => `<option value="${m}">In ${m} minutes</option>`).join("")}</select>
+          <small id="rSleepAt"></small></label></div>
+      <div class="rhw" id="rHw" hidden></div><p class="dim rlag" id="rLag"></p></dialog>
   </div>`);
+  const fill = (el) => el.style.setProperty("--at", `${el.max > 0 ? (100 * el.value) / el.max : 0}%`); // how much of a line is coloured
   const all = everyone ? "?everyone=true" : ""; // an admin's remote from Settings → TVs
   const gone = new AbortController();
   const r = (remote = { id, all, stream: new EventSource(`/api/tv/events${all}`), tv: null, heardAt: Date.now() });
@@ -174,6 +191,7 @@ async function showRemote(t, id, everyone) {
     seek.max = length;
     seek.disabled = !length;
     seek.value = at;
+    fill(seek);
     $("#rAt").textContent = clock(at);
     $("#rLen").textContent = clock(length);
   };
@@ -181,16 +199,20 @@ async function showRemote(t, id, everyone) {
   const draw = (r.draw = () => {
     if (t !== ticket || !$("#remote")) return;
     const x = r.tv, s = x?.state || {}, on = !!x?.online, f = (!s.title && s.focus) || null, at = String(s.page || ""); // nothing playing: what the TV's focus is on
-    if (r.heard) $("#rName").textContent = x?.name || "This TV isn't paired any more";
+    if (r.heard && $("#rName").textContent !== (x?.name || "TV")) { $("#rName").textContent = x?.name || "TV"; barTitle(); } // the bar says which TV this is
+    $("#rMoreName").textContent = x?.name || "TV";
     $("#rDot").className = `dot${on ? " on" : ""}`;
     $("#remote").classList.toggle("off", !on);
+    $("#remote").classList.toggle("idle", !s.title);
     if (s.lag != null) { r.lag = s.lag; r.ack = s.ack; } // the last press the TV answered: its number, and the time from the server to the TV's frame and back
-    $("#rStatus").textContent = !navigator.onLine ? "This device is offline" : r.lost ? "Can't reach Parlor: trying again…" : !x ? ""
-      : on ? (s.page ? `On${r.lag == null ? "" : r.lag < 400 ? ` · answers in ${r.lag} ms` : ` · slow to answer (${(r.lag / 1000).toFixed(1)} s)`}` : "On, starting")
-        : "Off, or not showing Parlor. It reconnects by itself when it's back.";
+    $("#rStatus").textContent = !navigator.onLine ? "This device is offline" : r.lost ? "Can't reach Parlor: trying again…" : !x ? (r.heard ? "Not paired any more" : "Connecting…")
+      : !on ? "Off, or not showing Parlor" : !s.page ? "On, starting" : r.lag > 400 ? "On, slow to answer" : "On";
+    $("#rAs").textContent = on && !r.lost && r.as ? ` · ${r.as} is watching` : "";
+    $("#rLag").textContent = r.lag == null ? "" : `It answers in ${r.lag < 1000 ? `${r.lag} ms` : `${(r.lag / 1000).toFixed(1)} s`}.`;
     $("#rWhere").textContent = !on ? "" : s.title ? (s.waiting ? "Loading…" : s.playing ? "Playing" : "Paused") : `On its screen: ${tvPlace(at)}`;
-    $("#rTitle").textContent = s.title || f?.title || "Nothing playing";
-    $("#rBy").textContent = s.by || (f && f.kind) || "";
+    $("#rTitle").textContent = on || s.title ? s.title || f?.title || "Nothing playing" : "";
+    $("#rBy").textContent = !on && x ? "It comes back here by itself when it shows Parlor again." : s.by || (f && f.kind) || "";
+    $("#rLine").hidden = !s.title;
     const art = tvOwn(s.title ? s.image : f?.image), img = $("#rArt");
     if (img.dataset.src !== art) { img.dataset.src = art; img.hidden = !art; if (art) img.src = art; }
     $("#rWarn").hidden = !(s.blocked || s.muted || s.silent);
@@ -200,7 +222,7 @@ async function showRemote(t, id, everyone) {
     $("#rToggle").innerHTML = s.playing ? ICON.pause : ICON.play;
     $("#rToggle").setAttribute("aria-label", s.playing ? "Pause" : "Play");
     const volume = Math.round((s.volume ?? 1) * 100);
-    if (!r.sliding) $("#rVolume").value = volume;
+    if (!r.sliding) { $("#rVolume").value = volume; fill($("#rVolume")); }
     $("#rVol").textContent = s.muted ? "Muted" : `${volume}%`;
     $("#rMute").setAttribute("aria-pressed", String(!!s.muted));
     const offered = (Array.isArray(s.lists) ? s.lists : []).filter((l) => Array.isArray(l?.all) && l.all.every(Array.isArray));
@@ -212,10 +234,16 @@ async function showRemote(t, id, everyone) {
     if (document.activeElement !== $("#rSleep") && (!s.sleep || s.sleepEnd)) $("#rSleep").value = s.sleepEnd ? "-1" : "0";
     $("#rSleep option[value='-1']").disabled = !s.length; // nothing with an end is playing
     const sleepAt = s.sleep && new Date(s.sleep * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    $("#rSleepAt").textContent = s.sleepEnd ? `The TV goes dark when this ends, about ${sleepAt}.` : s.sleep ? `The TV pauses and goes dark at ${sleepAt}.` : "The sound fades, what plays pauses and the screen goes dark.";
+    $("#rSleepAt").textContent = s.sleepEnd ? `The TV goes dark when this ends, about ${sleepAt}.` : s.sleep ? `The TV pauses and goes dark at ${sleepAt}.` : "";
+    const typing = !!s.input; // the TV has a box open: what is typed here shows there
+    $("#rFindOpen").classList.toggle("on", typing);
+    if ($("#rFindOpen").dataset.typing !== String(typing)) { $("#rFindOpen").dataset.typing = typing; $("#rFindOpen").innerHTML = `${typing ? R_KEYS : ICON.find}<span>${typing ? "Type" : "Search"}</span>`; }
+    $("#rFindSay").textContent = typing ? "It shows on the TV as you type." : `A title you tap plays on ${x?.name || "the TV"}. Send searches everything there.`;
+    $("#rText").placeholder = typing ? "Type on the TV" : "A film or a show";
     const here = on && s.kind === "video" && /^#\/(jf\/play\/[0-9a-f]{32}|watch\/[\w-]{11})/.exec(at); // a film or a video: this phone can carry on with it
     const h = x?.hold, mine = !!h && !!ME && h.id === ME.id, outranks = everyone || x?.user_id === ME?.id; // one person keeps the remote; the owner outranks
-    $("#rHold").textContent = mine ? "You have the remote · let go" : h ? `${h.name} has the remote${outranks ? " · take it" : ""}` : "Keep the remote";
+    $("#rHold span").textContent = mine ? "You have the remote · let go" : h ? `${h.name} has the remote${outranks ? " · take it" : ""}` : "Keep the remote";
+    if (on && h) $("#rAs").textContent = mine ? " · only you have the remote" : ` · ${h.name} has the remote`;
     $("#rHold").setAttribute("aria-pressed", String(mine));
     $("#rHold").disabled = !!h && !mine && !outranks;
     $("#remote").classList.toggle("held", !!h && !mine && !outranks);
@@ -231,19 +259,22 @@ async function showRemote(t, id, everyone) {
     $("#rHold").hidden = p.people.length < 2; // keeping the remote matters once someone else can work it
     if (p.people.length < 2) return;
     const now = p.people.find((x) => x.id === p.viewer) || p.people.find((x) => x.owner) || p.people[0];
+    r.as = now.name;
+    draw();
     $("#rWho").hidden = false;
     $("#rWho").innerHTML = `${avatar(now.name)}<span class="vh">Watching as ${esc(now.name)}: change who</span>`;
     $("#rWho").title = `Watching as ${now.name}`;
     $("#rWho").onclick = () => whoAsk(id, p.people, now.id, all);
   };
   r.stream.onmessage = (e) => {
+    if (t !== ticket || !$("#remote")) return r.end(); // it answered after the page was left
     const m = JSON.parse(e.data);
     Object.assign(r, { lost: false, heard: true });
     if (m.type === "tvs") {
       r.tv = m.tvs.find((x) => x.id === id) || null;
       r.heardAt = Date.now();
       const tvs = $("#rTvs"); // more than one TV: the others are one press away
-      tvs.hidden = m.tvs.length < 2;
+      $("#rOthers").hidden = m.tvs.length < 2;
       tvs.innerHTML = m.tvs.map((x) => `<option value="${x.id}"${x.id === id ? " selected" : ""}>${esc(x.name)}${x.online ? "" : " (off)"}</option>`).join("");
     } else if (m.tv !== id || !r.tv) return;
     else if (m.type === "online") r.tv.online = true;
@@ -265,13 +296,15 @@ async function showRemote(t, id, everyone) {
   for (const k of ["online", "offline"]) addEventListener(k, draw, { signal: gone.signal });
   const send = (body) => tvSend(id, body, all);
   touchpad(byId("rPad"), (key) => send({ cmd: "key", key }));
+  for (const [open, sel] of [["#rMoreOpen", "#rMore"], ["#rFindOpen", "#rFind"]]) $(open).addEventListener("click", () => { $(sel).showModal(); if (sel === "#rFind") $("#rText").focus(); else if (matchMedia("(hover: none)").matches) $(sel).focus(); });
+  const found = (says) => { $("#rText").value = ""; $("#rFound").hidden = true; $("#rFind").close(); toast(says); };
   $("#rHold").addEventListener("click", () => post(`/api/tv/${id}/hold${all}`, { on: !(r.tv?.hold && ME && r.tv.hold.id === ME.id) })
     .then((got) => { if (r.tv) r.tv.hold = got.hold; draw(); }, (err) => toast(err.message)));
   who();
   api("/api/tv/hw").then(({ sets }) => t === ticket && drawHw(id, sets), () => {});
   $("#rTvs").addEventListener("change", (e) => go(`#/tvs/${e.target.value}${everyone ? "/all" : ""}`));
   // where it is: dragged, the time under the thumb shows; let go, the TV jumps there
-  $("#rSeek").addEventListener("input", (e) => { r.seeking = true; $("#rAt").textContent = clock(+e.target.value); });
+  $("#rSeek").addEventListener("input", (e) => { r.seeking = true; fill(e.target); $("#rAt").textContent = clock(+e.target.value); });
   $("#rSeek").addEventListener("change", (e) => {
     const s = r.tv?.state;
     if (s) { s.at = +e.target.value; r.heardAt = Date.now(); }
@@ -279,7 +312,7 @@ async function showRemote(t, id, everyone) {
     send({ cmd: "seek", to: +e.target.value });
   });
   const volume = latest((v) => send({ cmd: "volume", to: v / 100 }));
-  $("#rVolume").addEventListener("input", (e) => { r.sliding = true; $("#rVol").textContent = `${e.target.value}%`; volume(+e.target.value); });
+  $("#rVolume").addEventListener("input", (e) => { r.sliding = true; $("#rVol").textContent = `${e.target.value}%`; fill(e.target); volume(+e.target.value); });
   $("#rVolume").addEventListener("change", () => { r.sliding = false; });
   // the text box: the TV's keyboard while the TV has a box of its own open; otherwise a search here, whose answers play there
   const typed = latest((text) => tvSend(id, { cmd: "type", text }, all, true)); // letter by letter: no notice for each
@@ -293,7 +326,7 @@ async function showRemote(t, id, everyone) {
   $("#rType").addEventListener("submit", (e) => {
     e.preventDefault();
     clearTimeout(finding);
-    send({ cmd: "type", text: $("#rText").value, key: "enter" }).then((ok) => { if (ok) { $("#rText").value = ""; $("#rFound").hidden = true; toast("Typed on the TV"); } });
+    send({ cmd: "type", text: $("#rText").value, key: "enter" }).then((ok) => { if (ok) found("Sent to the TV"); });
   });
   $("#rFound").addEventListener("click", (e) => {
     const show = e.target.closest("[data-show], [data-season]");
@@ -301,7 +334,7 @@ async function showRemote(t, id, everyone) {
     const b = e.target.closest("[data-found]");
     if (!b) return;
     const [kind, item] = b.dataset.found.split(":");
-    send({ cmd: "cast", cast: { kind, id: item } }).then((ok) => { if (ok) { $("#rText").value = ""; $("#rFound").hidden = true; toast(kind === "item" ? "Opened on the TV" : "Playing on the TV"); } });
+    send({ cmd: "cast", cast: { kind, id: item } }).then((ok) => { if (ok) found(kind === "item" ? "Opened on the TV" : "Playing on the TV"); });
   });
   $("#rMore").addEventListener("change", (e) => {
     if (e.target.dataset.opt) send({ cmd: "set", opt: +e.target.dataset.opt, value: e.target.value });
@@ -317,7 +350,7 @@ async function remoteFind(t, q) {
   if (t !== ticket || !box || byId("rText").value.trim() !== q) return; // typed on since
   const items = found?.items || found || [];
   box.hidden = !q || !libraryOpen();
-  box.innerHTML = items.length ? items.map((x) => `<li><button type="button" ${x.type === "Series" ? `data-show="${esc(x.id)}"` : `data-found="jf:${esc(x.id)}"`}>${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : "<i></i>"}
+  box.innerHTML = items.length ? items.map((x) => `<li><button type="button" ${x.type === "Series" ? `data-show="${esc(x.id)}"` : `data-found="jf:${esc(x.id)}"`}>${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : `<i>${esc((x.series || x.name)[0])}</i>`}
       <span><b>${esc(x.type === "Episode" ? x.series || x.name : x.name)}</b><small class="dim">${esc([TVH_KIND[x.type], x.type === "Episode" ? [epCode(x), x.name].filter(Boolean).join(" · ") : x.year].filter(Boolean).join(" · "))}</small></span>
       ${x.type === "Series" ? chev(0) : ICON.play}</button></li>`).join("")
     : `<li class="dim">Nothing in the library for “${esc(q)}”. Send searches everything, on the TV.</li>`;
@@ -341,14 +374,12 @@ async function remoteShow(id, season) {
 /** Who's watching, from a phone: the people a TV can act as. Someone with a PIN is asked for it (not for their own, on
     their own phone); the TV starts again as the person picked. */
 function whoAsk(tid, people, viewer, all = "") {
-  byId("whoAsk")?.remove();
-  document.body.insertAdjacentHTML("beforeend", `<dialog class="sheet who" id="whoAsk"><form method="dialog"><h2>Who's watching?</h2>
-    <p class="dim">The TV shows their rows, carries on where they left off and keeps to their limits.</p>
+  const d = sheet({ id: "whoAsk", label: "Who's watching?", html: `<form method="dialog"><h2>Who's watching?</h2>
+    <p class="dim">The TV shows their rows and carries on where they left off.</p>
     <div class="whos">${people.map((p) => `<button type="button" data-who="${p.id}"${p.id === viewer ? ' aria-current="true"' : ""}>${avatar(p.name)}<b>${esc(p.name)}</b>${p.pin ? `<small class="dim">${ICON.lock}PIN</small>` : ""}</button>`).join("")}</div>
     <label class="field" id="whoPinField" hidden><span id="whoPinFor"></span><input id="whoPin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
-    <p class="rwarn" id="whoSaid" role="alert" hidden></p>
-    <div class="actions"><button class="ghost" value="cancel">Close</button><button type="button" class="primary small" id="whoGo" hidden>Switch</button></div></form></dialog>`);
-  const d = byId("whoAsk");
+    <p class="err" id="whoSaid" role="alert" hidden></p>
+    <div class="actions" hidden id="whoActs"><button type="button" class="primary small" id="whoGo">Switch</button></div></form>` });
   let chosen = null;
   const pick = async (pid, pin) => {
     const name = people.find((p) => p.id === pid).name;
@@ -358,7 +389,7 @@ function whoAsk(tid, people, viewer, all = "") {
       toast(`The TV is ${name}'s now`);
     } catch (err) {
       const ask = err.status === 403 && !pin; // they have a PIN: ask for it
-      if (ask) { chosen = pid; byId("whoPinField").hidden = byId("whoGo").hidden = false; byId("whoPinFor").textContent = `${name}'s PIN`; byId("whoPin").value = ""; byId("whoPin").focus(); }
+      if (ask) { chosen = pid; byId("whoPinField").hidden = byId("whoActs").hidden = false; byId("whoPinFor").textContent = `${name}'s PIN`; byId("whoPin").value = ""; byId("whoPin").focus(); }
       byId("whoSaid").hidden = ask;
       byId("whoSaid").textContent = err.message;
     }
@@ -369,8 +400,6 @@ function whoAsk(tid, people, viewer, all = "") {
     else if (e.target.id === "whoGo" && chosen != null) pick(chosen, byId("whoPin").value);
   });
   byId("whoPin").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); byId("whoGo").click(); } });
-  d.addEventListener("close", () => d.remove());
-  d.showModal();
 }
 
 /** the TV set's own buttons on the remote (tvhw.py): power, input and its volume, for the sets an admin gave this account.
@@ -380,17 +409,17 @@ function drawHw(tvId, sets) {
   const box = byId("rHw");
   if (!box || !sets.length) return;
   const set = sets.find((s) => s.id === pref(`hw${tvId}`)) || sets[0];
-  const row = (keys) => keys.some((k) => set.keys.includes(k)) ? `<div class="rrow">${keys.filter((k) => set.keys.includes(k)).map((k) => `<button class="ghost" data-hw="${k}">${HW[k]}</button>`).join("")}</div>` : "";
+  const row = (keys) => keys.some((k) => set.keys.includes(k)) ? `<div class="rset">${keys.filter((k) => set.keys.includes(k)).map((k) => `<button class="act" data-hw="${k}">${HW[k]}</button>`).join("")}</div>` : "";
   box.hidden = false;
   box.dataset.set = set.id;
-  box.innerHTML = `<div class="rrow"><b>The TV set</b>${sets.length > 1 ? `<select id="rHwSet" aria-label="Which TV set">${sets.map((s) => `<option value="${s.id}"${s === set ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select>` : `<span class="dim">${esc(set.name)}</span>`}</div>
+  box.innerHTML = `<div class="rhwhead"><h3>The TV set</h3>${sets.length > 1 ? `<span class="pick"><select id="rHwSet" aria-label="Which TV set">${sets.map((s) => `<option value="${s.id}"${s === set ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</select></span>` : `<span class="dim">${esc(set.name)}</span>`}</div>
     ${set.plays ? `<div class="rnow" id="hwNow" hidden aria-live="polite"><div class="rtitle"><b id="hwTitle"></b><span class="dim" id="hwState"></span></div>
       <div class="rline"><span id="hwAt">0:00</span><i id="hwLine" title="Press along the line to jump there"><b id="hwBar"></b></i><span id="hwLen">0:00</span></div>
-      <div class="rrow"><button class="icon-btn" data-hwp="seek:-10" aria-label="Back 10 seconds">−10</button>
+      <div class="rplay"><button class="icon-btn" data-hwp="seek:-10" aria-label="Back 10 seconds">−10</button>
         <button class="icon-btn big" data-hwp="pause" id="hwToggle" aria-label="Pause">${ICON.pause}</button>
         <button class="icon-btn" data-hwp="seek:30" aria-label="Forward 30 seconds">+30</button><button class="ghost" data-hwp="stop">Stop</button></div></div>
-      <p class="dim rnone" id="hwIdle" hidden>To play something on it, open a film or an episode in the <a href="#/jf">Library</a>, or a video in <a href="#/yt">Watch</a>, and press <b>On TV</b>. The buttons to pause and skip show here.</p>` : ""}
-    ${row(["power", "input", "voldown", "mute", "volup"])}${row(["hdmi1", "hdmi2", "hdmi3", "hdmi4"])}${row(["parlor"])}`;
+      <p class="dim rnone" id="hwIdle" hidden>Press <b>On TV</b> at a film, an episode or a video to play it here.</p>` : ""}
+    ${row(["power", "input"])}${row(["voldown", "mute", "volup"])}${row(["hdmi1", "hdmi2", "hdmi3", "hdmi4"])}${row(["parlor"])}`;
   byId("rHwSet")?.addEventListener("change", (e) => { setPref(`hw${tvId}`, +e.target.value); drawHw(tvId, sets); });
   hwShown = set.plays ? set.id : 0;
   if (hwShown) hwNow(hwShown);
@@ -581,7 +610,7 @@ document.addEventListener("click", (e) => { // a keyboard's Enter, a screen read
   if (b && remoteDown !== b) remotePress(b);
 });
 document.addEventListener("keydown", (e) => { // a computer's keyboard works the remote too
-  if (!remote || !$("#remote") || e.target.matches("input, textarea, select") || TV_MODE || byId("whoAsk")) return;
+  if (!remote || !$("#remote") || e.target.matches("input, textarea, select") || TV_MODE || $("dialog[open]")) return;
   if ((e.key === "Enter" || e.key === " ") && e.target.closest("button, a, summary")) return; // the button itself acts
   const key = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "enter", Escape: "back", Backspace: "back" }[e.key];
   if (key) { e.preventDefault(); tvSend(remote.id, { cmd: "key", key }, remote.all); }
@@ -615,14 +644,17 @@ function tvBar() {
     tvKnown = tvs;
     for (const y of tvs) tvLock(`tv${y.id}`, tvNow(y), tvActs(y.id));
     const on = tvs.find((x) => x.online && x.state?.title);
-    if (!byId("tvBar")) document.body.insertAdjacentHTML("beforeend", `<div class="tvbar" id="tvBar" hidden><a>${ICON.tv}<span><b></b><small></small></span></a><button class="icon-btn"></button></div>`);
+    if (!byId("tvBar")) document.body.insertAdjacentHTML("beforeend", `<div class="tvbar" id="tvBar" hidden><i class="tvbar-at"></i><a><span class="tvbar-art">${ICON.screen}<img alt="" hidden></span><span><b></b><small></small></span></a><button class="icon-btn"></button></div>`);
     const bar = byId("tvBar");
     bar.hidden = !on;
     if (!on) return;
     bar.dataset.tv = on.id;
     $("a", bar).href = `#/tvs/${on.id}`;
     $("b", bar).textContent = on.state.title;
-    $("small", bar).textContent = `${on.name} · ${on.state.playing ? "playing" : "paused"}`;
+    $("small", bar).textContent = `${on.state.playing ? "Playing" : "Paused"} on ${on.name}`;
+    $(".tvbar-at", bar).style.width = on.state.length ? `${Math.min(100, (100 * on.state.at) / on.state.length)}%` : "0";
+    const art = tvOwn(on.state.image), img = $("img", bar);
+    if (img.dataset.src !== art) { img.dataset.src = art; img.hidden = !art; if (art) img.src = art; }
     $("button", bar).innerHTML = on.state.playing ? ICON.pause : ICON.play;
     $("button", bar).setAttribute("aria-label", `${on.state.playing ? "Pause" : "Play"} on ${on.name}`);
   };
@@ -651,22 +683,7 @@ async function tvChoose(anchor, cast, own = null) {
     if (await tvSend(x.id, { cmd: "cast", cast: await cast() })) toast(`Playing on ${x.name}`);
   };
   if (on.length === 1) return send(on[0]);
-  byId("tvMenu")?.remove();
-  const m = document.createElement("div");
-  m.className = "popover qmenu";
-  m.id = "tvMenu";
-  m.setAttribute("role", "menu");
-  m.innerHTML = `<strong>Play on</strong>${on.map((x, i) => `<button role="menuitem" data-tv-pick="${i}">${ICON.tv}<span>${esc(x.name)}${x.set ? " (its own player)" : ""}</span></button>`).join("")}`;
-  document.body.append(m);
-  const r = anchor.getBoundingClientRect();
-  m.style.top = `${Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 90)}px`;
-  m.style.left = `${Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
-  m.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-tv-pick]");
-    if (b) { m.remove(); send(on[+b.dataset.tvPick]); }
-  });
-  setTimeout(() => document.addEventListener("pointerdown", (e) => { if (!m.contains(e.target)) m.remove(); }, { once: true }), 0);
-  m.querySelector("button")?.focus();
+  sheet({ title: "Play on", items: on.map((x) => [ICON.screen, x.name, () => send(x), false, x.set ? "its own player" : x.state?.title ? "playing now" : ""]) });
 }
 
 /* Play on TV buttons: films and episodes, YouTube videos (from a player, from where you are, and this one pauses;
@@ -685,69 +702,69 @@ document.addEventListener("click", (e) => {
 const tvButton = (attr, id) => (tvMe ? "" : `<button class="act ontv" ${attr}="${esc(id)}"${tvKnown.length || tvSets.length ? "" : " hidden"}>${ICON.screen}<span>On TV</span></button>`);
 
 /** Settings → TVs (admins): every account's TVs, a remote for each, and unpairing; then the TV sets themselves (tvhw.py) */
+let hwPanel = { sets: [], kinds: {}, members: [] };
 async function drawTvPanel() {
   const box = $("#tvPanel");
   if (!box) return;
-  const [{ tvs }, hw, users] = await Promise.all([api("/api/tv?everyone=true").catch(() => ({ tvs: [] })), api("/api/tv/sets").catch(() => ({ sets: [], kinds: {} })), api("/api/users").catch(() => [])]);
-  const members = users.filter((u) => !u.admin);
-  const hwRow = (s) => `<li data-hw-set="${s.id}"><span class="dot${s.paired || !s.pairs ? " on" : ""}"></span>
-    <div><b>${esc(s.name)}</b><small class="dim">${esc(hw.kinds[s.kind])}${s.host ? ` · ${esc(s.host)}` : ""}${s.pairs ? (s.paired ? " · paired" : " · not paired yet") : ""}</small></div>
-    <span class="hwacts"><button class="ghost" data-hw-test>${s.pairs && !s.paired ? "Pair" : "Test"}</button><button class="ghost" data-hw-edit aria-expanded="false">Edit</button><button class="ghost danger" data-hw-drop>Remove</button></span>
-    <form class="actions hwedit" data-hw-form hidden><label class="field"><span>Its name</span><input name="name" maxlength="40" value="${esc(s.name)}" required></label>
-      ${s.kind === "cec" ? "" : `<label class="field"><span>Its address</span><input name="host" maxlength="253" value="${esc(s.host || "")}" autocomplete="off" spellcheck="false"></label>`}
-      ${["webos", "tizen"].includes(s.kind) ? `<label class="field"><span>Its MAC, to switch it on (optional)</span><input name="mac" maxlength="17" value="${esc((s.mac || "").replace(/(..)(?!$)/g, "$1:"))}" placeholder="a0:b1:c2:d3:e4:f5" autocomplete="off" spellcheck="false"></label>` : ""}
-      <button class="primary small">Save</button></form>
-    <div class="hwwho"><span class="dim">Who may use it (admins always can):</span>${members.length ? members.map((u) => `<label class="check"><input type="checkbox" value="${u.id}"${s.users.includes(u.id) ? " checked" : ""}>${esc(u.name)}</label>`).join("") : `<span class="dim">no other accounts yet</span>`}</div></li>`;
-  const hwPanel = `<section class="panel" id="hwPanel"><h3>TV sets</h3><p>Power, input and volume on the TV itself, from the remote: a Roku, an LG, a Samsung, an Android TV, or anything on an HDMI-CEC adapter plugged into the server. Parlor only connects to addresses on your home network.</p>
-    ${hw.sets.length ? `<ul class="tvlist hwlist">${hw.sets.map(hwRow).join("")}</ul>` : ""}
-    <form class="actions" id="hwAdd"><label class="field"><span>Type</span><select id="hwKind">${Object.entries(hw.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
-      <label class="field"><span>Its name</span><input id="hwName" maxlength="40" placeholder="Living room TV" required></label>
-      <label class="field" id="hwHostField"><span>Its address</span><input id="hwHost" maxlength="253" placeholder="192.168.1.40" autocomplete="off" spellcheck="false"></label>
-      <label class="field" id="hwMacField" hidden><span>Its MAC, to switch it on (optional)</span><input id="hwMac" maxlength="17" placeholder="a0:b1:c2:d3:e4:f5" autocomplete="off" spellcheck="false"></label>
-      <button class="primary small">Add</button></form>
-    <form class="actions" id="hwAddr"><label class="field grow"><span>The address TVs reach Parlor at</span><input id="hwAddrText" maxlength="300" value="${esc(hw.address || "")}" placeholder="http://192.168.1.20:8800" autocomplete="off" spellcheck="false">
-      <small>Only needed when you open Parlor by a name or an https address a TV can't use: a TV set fetches films, and opens Parlor, at this one. Empty: the address you're using.</small></label>
-      <button class="ghost">Save</button></form></section>`;
-  box.innerHTML = `<section class="panel"><h3>Paired TVs</h3><p>Every account's paired TVs. Only from here can an admin work someone else's TV.</p>
-    ${tvs.length ? `<ul class="tvlist">${tvs.map((x) => `<li><span class="dot${x.online ? " on" : ""}"></span><div><b>${esc(x.name)}</b><small class="dim">${esc(x.owner)}${x.online ? " · on" : ""}</small></div>
-      <a class="ghost" href="#/tvs/${x.id}/all">${ICON.tv}Remote</a><button class="ghost danger" data-tv-drop="${x.id}" data-tv-all>Unpair</button></li>`).join("")}</ul>` : `<p class="dim">No TVs are paired.</p>`}</section>${hwPanel}`;
-  const kind = byId("hwKind"), fields = () => { byId("hwHostField").hidden = kind.value === "cec"; byId("hwMacField").hidden = !["webos", "tizen"].includes(kind.value); };
-  kind.addEventListener("change", fields);
-  fields();
-  byId("hwAddr").addEventListener("submit", (e) => {
+  const [{ tvs }, hw, users] = await Promise.all([api("/api/tv?everyone=true"), api("/api/tv/sets"), api("/api/users")]).catch((err) => { box.innerHTML = errorBox(err); return [{}]; });
+  if (!tvs) return;
+  hwPanel = { ...hw, members: users.filter((u) => !u.admin), tvs };
+  const about = (x) => [hw.kinds[x.kind], x.host, x.pairs ? (x.paired ? "paired" : "not paired yet") : ""].filter(Boolean).join(" · ");
+  box.innerHTML = `<section class="panel"><h3>Paired TVs</h3>
+      ${tvs.length ? `<ul class="tvrows">${tvs.map((x) => tvRow({ href: `#/tvs/${x.id}/all`, on: x.online, name: x.name, now: `${x.owner}${x.online ? " · on" : ""}`, menu: `data-tv-all="${x.id}"` })).join("")}</ul>` : `<p>None yet: You, then TVs, adds one.</p>`}</section>
+    <section class="panel" id="hwPanel"><h3>TV sets</h3><p>Power, input and volume of the TV itself, on its remote here. At addresses in your home only.</p>
+      ${hw.sets.length ? `<ul class="tvrows">${hw.sets.map((x) => tvRow({ on: x.paired || !x.pairs, name: x.name, now: about(x), menu: `data-hw-set="${x.id}" aria-haspopup="dialog"`, icon: ICON.tv })).join("")}</ul>` : ""}
+      <button class="ghost" id="hwAddOpen">${ICON.plus}Add a TV set</button>
+      <form class="hwaddr" id="hwAddr"><label class="field"><span>The address TVs reach Parlor at</span><input id="hwAddrText" maxlength="300" value="${esc(hw.address || "")}" placeholder="http://192.168.1.20:8800" autocomplete="off" spellcheck="false">
+        <small>Only when you open Parlor by a name or an https address that a TV can't use. Empty: the address you're using.</small></label><button class="ghost">Save</button></form></section>`;
+  $("#hwAddOpen").addEventListener("click", () => hwForm());
+  $("#hwAddr").addEventListener("submit", (e) => {
     e.preventDefault();
     put("/api/tv/address", { address: byId("hwAddrText").value }).then((r) => { byId("hwAddrText").value = r.address; toast(r.address ? "Saved" : "Saved: TVs get the address you're using"); }, (err) => toast(err.message));
   });
-  byId("hwAdd").addEventListener("submit", (e) => {
+}
+/** a TV set added, or (`x`) its name, address and MAC changed where it is: its pairing stays */
+function hwForm(x = null) {
+  const kinds = hwPanel.kinds, mac = (x?.mac || "").replace(/(..)(?!$)/g, "$1:");
+  const d = sheet({ id: "hwSheet", label: x ? x.name : "Add a TV set", html: `<form id="${x ? "hwEdit" : "hwAdd"}"><h2>${x ? esc(x.name) : "Add a TV set"}</h2>
+    ${x ? "" : `<label class="field"><span>What it is</span><select id="hwKind">${Object.entries(kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>`}
+    <label class="field"><span>Its name</span><input id="hwName" name="name" maxlength="40" placeholder="Living room TV" value="${esc(x?.name || "")}" required></label>
+    <label class="field" id="hwHostField"><span>Its address</span><input id="hwHost" name="host" maxlength="253" placeholder="192.168.1.40" value="${esc(x?.host || "")}" autocomplete="off" spellcheck="false"></label>
+    <label class="field" id="hwMacField"><span>Its MAC, to switch it on (optional)</span><input id="hwMac" name="mac" maxlength="17" placeholder="a0:b1:c2:d3:e4:f5" value="${esc(mac)}" autocomplete="off" spellcheck="false"></label>
+    <p class="err" id="hwSaid" role="alert"></p>
+    <div class="actions"><button type="button" class="ghost" data-no>Cancel</button><button class="primary small">${x ? "Save" : "Add"}</button></div></form>` });
+  const kind = () => x?.kind || byId("hwKind").value, wakes = () => ["webos", "tizen"].includes(kind());
+  const fields = () => { byId("hwHostField").hidden = kind() === "cec"; byId("hwMacField").hidden = !wakes(); };
+  byId("hwKind")?.addEventListener("change", fields);
+  fields();
+  $("[data-no]", d).addEventListener("click", () => d.close());
+  $("form", d).addEventListener("submit", (e) => {
     e.preventDefault();
-    const cec = kind.value === "cec", wakes = !byId("hwMacField").hidden;
-    post("/api/tv/sets", { kind: kind.value, name: byId("hwName").value.trim(), host: cec ? "" : byId("hwHost").value.trim(), mac: wakes ? byId("hwMac").value.trim() : "" })
-      .then(() => { toast("Added: now press Pair or Test"); drawTvPanel(); }, (err) => toast(err.status === 422 ? "Check the name, and the MAC (six pairs like a0:b1:c2:d3:e4:f5)" : err.message));
+    const body = { name: byId("hwName").value.trim(), host: kind() === "cec" ? "" : byId("hwHost").value.trim(), mac: wakes() ? byId("hwMac").value.trim() : "" };
+    (x ? put(`/api/tv/sets/${x.id}`, body) : post("/api/tv/sets", { kind: kind(), ...body })).then(() => { d.close(); toast(x ? "Saved: its pairing is kept" : "Added. Press it to pair or test it"); drawTvPanel(); },
+      (err) => { byId("hwSaid").textContent = err.status === 422 ? "Check the name, and the MAC (six pairs like a0:b1:c2:d3:e4:f5)." : err.message; });
+  });
+}
+/** who may use a set: admins always can */
+function hwWho(x) {
+  const { members } = hwPanel;
+  const d = sheet({ id: "hwWho", label: `Who may use ${x.name}?`, html: `<div class="sheet-in"><h2>Who may use ${esc(x.name)}?</h2><p class="dim">${members.length ? "Admins always can." : "Only admins: there are no other accounts yet."}</p>
+    ${members.map((u) => `<label class="check"><input type="checkbox" value="${u.id}"${x.users.includes(u.id) ? " checked" : ""}>${esc(u.name)}</label>`).join("")}</div>` });
+  d.addEventListener("change", () => {
+    const users = $$("input:checked", d).map((i) => +i.value);
+    put(`/api/tv/sets/${x.id}/users`, { users }).then(() => { x.users = users; toast("Saved"); }, (err) => { toast(err.message); d.close(); drawTvPanel(); });
   });
 }
 document.addEventListener("click", (e) => {
-  const li = e.target.closest("[data-hw-set]"), test = e.target.closest("[data-hw-test]");
-  if (!li) return;
-  if (test) {
-    test.disabled = true;
-    if (test.textContent === "Pair") toast("Look at the TV: accept Parlor there");
-    post(`/api/tv/sets/${li.dataset.hwSet}/test`).then((r) => toast(r.said), (err) => toast(err.message)).then(drawTvPanel);
-  } else if (e.target.closest("[data-hw-edit]")) {
-    const b = e.target.closest("[data-hw-edit]"), f = li.querySelector("[data-hw-form]");
-    f.hidden = !f.hidden;
-    b.setAttribute("aria-expanded", String(!f.hidden));
-    if (!f.hidden) f.querySelector("input").focus();
-  } else if (e.target.closest("[data-hw-drop]") && confirm("Remove this TV set? Its pairing goes with it.")) del(`/api/tv/sets/${li.dataset.hwSet}`).then(drawTvPanel, (err) => toast(err.message));
-});
-document.addEventListener("submit", (e) => { // a set's name, address and MAC, changed where it is: its pairing stays
-  const f = e.target.closest("[data-hw-form]");
-  if (!f) return;
-  e.preventDefault();
-  const v = (n) => f.elements[n]?.value.trim() ?? "";
-  put(`/api/tv/sets/${f.closest("[data-hw-set]").dataset.hwSet}`, { name: v("name"), host: v("host"), mac: v("mac") })
-    .then(() => { toast("Saved: its pairing is kept"); drawTvPanel(); }, (err) => toast(err.status === 422 ? "Check the name, and the MAC (six pairs like a0:b1:c2:d3:e4:f5)" : err.message));
-});
-document.addEventListener("change", (e) => {
-  const li = e.target.closest(".hwwho")?.closest("[data-hw-set]");
-  if (li) put(`/api/tv/sets/${li.dataset.hwSet}/users`, { users: [...li.querySelectorAll(".hwwho input:checked")].map((i) => +i.value) }).then(() => toast("Saved"), (err) => { toast(err.message); drawTvPanel(); });
+  const all = e.target.closest("[data-tv-all]"), b = e.target.closest("#hwPanel [data-hw-set]");
+  const tv = all && hwPanel.tvs?.find((y) => y.id === +all.dataset.tvAll), x = b && hwPanel.sets.find((y) => y.id === +b.dataset.hwSet);
+  if (tv) sheet({ title: `${tv.name} · ${tv.owner}`, items: [[ICON.tv, "Remote", `#/tvs/${tv.id}/all`], [ICON.trash, "Unpair", () => tvUnpair(tv.id, tv.name, "?everyone=true"), true]] });
+  if (!x) return;
+  const pair = x.pairs && !x.paired;
+  sheet({ title: x.name, items: [
+    [ICON.link, pair ? "Pair" : "Test", () => { toast(pair ? "Look at the TV: accept Parlor there" : `Asking ${x.name}…`); post(`/api/tv/sets/${x.id}/test`).then((r) => toast(r.said), (err) => toast(err.message)).then(drawTvPanel); }],
+    [ICON.user, "Who may use it", () => hwWho(x)],
+    [ICON.gear, "Name and address", () => hwForm(x)],
+    [ICON.trash, "Remove", () => sure(`Remove ${x.name}?`, "Its pairing goes with it.", "Remove", () => del(`/api/tv/sets/${x.id}`).then(drawTvPanel, (err) => toast(err.message))), true],
+  ] });
 });

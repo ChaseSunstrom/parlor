@@ -53,7 +53,7 @@ body.tv .home { padding-top: 0; }
 body.tv #pages:not([hidden]) ~ #view .home > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 body.tv #pages[hidden] ~ #view .home > h1 { font-size: var(--t-2xl); line-height: 56px; }
 body.tv .home > p { font-size: var(--t-s); }
-body.tv .shelf-head { margin: 20px 0 0; } body.tv h2 { margin: 24px 0 12px; font-size: var(--t-l); }
+body.tv .shelf-head { margin: 20px 0 0; } body.tv h2 { margin: 24px 0 12px; font-size: var(--t-l); } body.tv .shelf-head h2 { margin: 0; }
 body.tv :is(.shelf-head, h2, h3) { scroll-margin-top: 24px; }
 body.tv .shelf-head .more { font-size: var(--t-s); }
 body.tv .picks { padding: 8px 0 4px; min-height: 60px; } body.tv .picks .n { margin-right: 12px; font-size: var(--t-m); }
@@ -64,7 +64,7 @@ body.tv :is(.jstrip.wide, .vstrip) { grid-auto-columns: 272px; } body.tv .strip 
 body.tv :is(.jgrid, .pgrid, .grid, .vgrid) { gap: 28px 20px; padding-top: 12px; }
 body.tv :is(.jgrid, .pgrid) { grid-template-columns: repeat(7, minmax(0, 1fr)); } body.tv :is(.jgrid.squares, .grid) { grid-template-columns: repeat(6, minmax(0, 1fr)); } body.tv :is(.jgrid.wide, .vgrid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.tv :is(.jstrip, .pstrip, .strip, .vstrip, .jgrid, .pgrid, .grid, .vgrid) > * { scroll-margin: 104px 48px 32px; }
-body.tv :is(.card-a, .t, .name) { scroll-margin: 104px 48px 32px; }
+body.tv main :is(a, button, input, select, summary, textarea) { scroll-margin: 104px 48px calc(var(--dock-h) + 56px); } /* never flush with an edge, never under the song's bar */
 body.tv :is(.jcard, .pcard, .vcard) .t, body.tv .tile .name { font-size: var(--t-s); } body.tv :is(.jcard, .pcard) .s, body.tv .tile .sub, body.tv .vmeta :is(.c, .s) { font-size: var(--t-xs); }
 body.tv .noart { font-size: var(--t-m); padding: 12px; }
 body.tv .jart .seen[title] { width: 28px; height: 28px; }
@@ -117,20 +117,42 @@ body.tv #view .player #jfSkip { z-index: 3; right: 56px; bottom: 130px; font-siz
 body.tv #view .player .overlay { z-index: 3; }
 body.tvopts .tvosd-hint, body.tvopts .tvosd-bot { opacity: 0; }
 body.tv #view .ptools { display: none; }
-body.tvopts #view .ptools { display: flex; position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; margin: 0; padding: 26px 56px 34px; gap: 14px; flex-wrap: wrap; background: none; border: 0; font-size: 1.15rem; }
-body.tvopts #view .ptools select, body.tvopts #view .ptools .ghost { height: 52px; font-size: 1.1rem; background: rgb(30 28 38 / .92); }
+/* the film's options, over its foot: a line of names, each with what it is set to (their own look: player.css) */
+body.tvopts #view .ptools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; margin: 0; padding: 20px 56px 36px; border: 0; background: none; }
+body.tvopts #view .ptools :is(select, .ghost, .act) { height: 52px; font-size: var(--t-s); }
+body.tvopts #view .ptools :is(select, .ghost, .act):not(:focus) { background-color: #2a2735; }
+body.tv #view .ptools :is([data-mini-ask], #theater, #fullscreen, #jfFull, .vol, .stat, .grow, .ontv) { display: none; } /* a mouse's: a film fills a TV already, and its remote has the volume */
+/* a list's choices as a sheet: the one in force has a mark */
+body.tv .tvpick .sheet-list button { grid-template-columns: minmax(0, 1fr) auto 24px; }
+.tvpick .sheet-list button::after { content: ""; grid-column: 3; justify-self: center; width: 12px; height: 12px; border-radius: 50%; }
+.tvpick .sheet-list [aria-current]::after { background: var(--accent); }
+.tvpick .sheet-list small { grid-row: 1; grid-column: 2; font-variant-numeric: tabular-nums; }
+body.tv dialog.sheet { max-height: 640px; } body.tv dialog.sheet .sheet-head { padding: 22px 28px 12px; } body.tv .sheet-head strong { font-size: var(--t-xl); }
+body.tv .sheet-list { padding: 0 14px 16px; } body.tv .sheet-list :is(button, a):focus { outline-offset: -4px; background: var(--tone-2); }
+body.tv input[type="range"].held { outline: 4px solid var(--text); } /* taken hold of: Left and Right move it */
 body.tv #view .seekmap { display: none; }
 
-/* search on a TV: the keyboard on the left, what it finds on the right */
-.tvsearch { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 40px; padding: 26px 48px 0; }
-.tvq { margin: 0 0 16px; min-height: 58px; padding: 12px 18px; border-radius: 14px; background: var(--sunk); border: 2px solid var(--line); font-size: 26px; font-weight: 700; white-space: pre; overflow: hidden; }
-.tvq.empty::before { content: "Search"; color: var(--dim); font-weight: 600; }
-.tvq::after { content: ""; display: inline-block; width: 3px; height: 1em; margin-left: 3px; vertical-align: -.12em; background: var(--accent); }
-.tvkeygrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 18px; }
-.tvkeygrid button { height: 54px; border-radius: 12px; border: 0; background: var(--raise); color: var(--text); font: 700 22px var(--font); text-transform: uppercase; cursor: pointer; }
+/* search on a TV: the keyboard on the left, which stays; what it finds, a row for each kind, slides under the screen's right side */
+.tvsearch { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 44px; padding: 0 0 0 48px; align-items: start; }
+.tvkeys { position: sticky; top: 28px; }
+.tvq { margin: 0 0 16px; min-height: 58px; padding: 12px 18px; border-radius: 14px; background: var(--sunk); border: 2px solid var(--line); font-size: 26px; line-height: 30px; font-weight: 700; white-space: pre; overflow: hidden; display: flex; justify-content: flex-end; }
+.tvq.empty { justify-content: flex-start; } .tvq.empty::before { content: "Search"; color: var(--dim); font-weight: 600; }
+.tvq::after { content: ""; flex: none; width: 3px; height: 30px; margin: 0 auto 0 3px; background: var(--accent); } .tvq.empty::after { order: -1; margin: 0 3px 0 0; }
+.tvkeygrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 20px; }
+.tvkeygrid button { height: 54px; padding: 0; border-radius: 12px; border: 0; background: var(--raise); color: var(--text); font: 700 22px var(--font); text-transform: uppercase; cursor: pointer; }
 .tvkeygrid button.wide { grid-column: span 2; font-size: 17px; text-transform: none; }
-body.tv .tvkeygrid button:focus { outline: none; box-shadow: none; background: var(--accent); color: var(--on-accent); transform: scale(1.08); } /* design-lint: allow afterglow a TV's slow graphics chip animates only transform and opacity; a colour changes at once */
-.tvfound { min-width: 0; font-size: 1.2rem; }
+body.tv .tvkeygrid button:focus { background: var(--text); color: var(--bg); outline-offset: 2px; }
+body.tv .tvkeys .ghost { width: 100%; justify-content: center; }
+.tvfound { min-width: 0; min-height: 560px; }
+.tvfound > .dim { margin: 14px 0 4px; font-size: var(--t-s); }
+body.tv .tvfound .shelf-head:first-child { margin-top: 0; }
+body.tv .tvfound .jstrip { margin: -6px 0 0 -20px; padding-left: 20px; padding-right: 48px; scroll-padding-inline: 20px 48px; }
+body.tv .tvfound .nothing { margin-top: 90px; }
+/* the same keyboard for any box on a page */
+body.tv #tvKeys { width: 760px; } .tvtype { padding: 24px 28px 28px; } body.tv .tvtype .tvtype-name { margin: 0 0 10px; color: var(--dim); font-size: var(--t-s); font-weight: 600; }
+body.tv .tvtype .tvq { margin: 0 0 16px; font-size: 26px; } .tvtype .tvq.empty::before { content: attr(data-hint); }
+.tvtype .tvkeygrid { grid-template-columns: repeat(10, 1fr); margin: 0; } .tvtype .tvkeygrid button { background: var(--tone); text-transform: none; } .tvtype .tvkeygrid .space { grid-column: span 4; font-size: 17px; }
+.tvtype .tvkeygrid.few { grid-template-columns: repeat(5, 1fr); } .tvtype .tvkeygrid.few button.wide { grid-column: auto; } .tvtype .tvkeygrid.few .done { grid-column: span 4; }
 
 /* nobody is using the TV: black, with a dim clock that sits somewhere else each minute */
 .tvidle { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #000; animation: tvidle 1.2s ease both; }
@@ -138,7 +160,7 @@ body.tv .tvkeygrid button:focus { outline: none; box-shadow: none; background: v
 .tvidle-card { position: relative; z-index: 1; display: grid; gap: 6px; text-align: center; color: #8d8a96; transition: transform 3s ease; }
 .tvidle b { font-size: 96px; font-weight: 700; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 .tvidle span { font-size: 24px; font-weight: 600; }
-.tvidle small:empty { display: none; }
+.tvidle small { max-width: 640px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; } .tvidle small:empty { display: none; }
 /* burn-in care (tvhome.js): the chrome moves a few pixels every three minutes; two quiet minutes dim the screen */
 body.tv :is(.side, .dock, .tvh-clock, .tvh-hero, .tvh-row h2, #pages, .tvosd-top, .tvosd-bot, .tvosd-hint, .tvwho, .tvlink, #mini .minibar) { translate: var(--pxy, none); transition: translate 4s ease; } /* none at rest: a translate, even 0, holds fixed children to it */
 .tvdim { position: fixed; inset: 0; z-index: 85; background: #000; opacity: 0; pointer-events: none; transition: opacity .3s ease; }
@@ -181,15 +203,16 @@ body.tv .side .side-head.who .avatar { font-size: 16px; }
 .tvqr { width: 144px; margin: 2px auto 6px; padding: 8px; border-radius: 14px; background: #fff; }
 .tvqr svg { display: block; width: 100%; height: auto; }
 /* Add a remote, on a TV: the words and code at the left, the square to scan at the right */
-.tvlink { position: fixed; inset: 0 0 0 var(--rail); display: flex; align-items: center; justify-content: center; gap: 64px; padding: 0 64px; }  /* fixed, not 100vh: a TV's root is zoomed */
+.tvlink { position: fixed; inset: 0 0 0 var(--rail); display: flex; align-items: center; justify-content: space-between; gap: 64px; padding: 0 var(--gutter); }  /* fixed, not 100vh: a TV's root is zoomed */
 body.docked .tvlink { bottom: 76px; }
+.tvlink-qr svg { max-width: 100%; }
 .tvlink-text { max-width: 620px; }
 .tvlink h1 { margin: 4px 0 14px; font-size: 48px; line-height: 1.05; letter-spacing: -.02em; }
 .tvlink p { margin: 0 0 8px; font-size: 21px; }
 .tvlink .tvcode { justify-content: flex-start; margin: 18px 0 14px; }
 .tvlink-qr { flex: none; width: 300px; margin: 0; padding: 14px; border-radius: 22px; box-shadow: 0 24px 60px rgb(0 0 0 / .45); }
 .tvlink-people { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 22px; }
-.tvlink-people span { display: inline-flex; align-items: center; gap: 10px; padding: 5px 16px 5px 5px; border-radius: 999px; background: var(--raise); font-size: 18px; animation: tvlink-in .4s cubic-bezier(.2, .8, .2, 1) both; }
+.tvlink-people > span { display: inline-flex; align-items: center; gap: 10px; padding: 5px 16px 5px 5px; border-radius: 999px; background: var(--raise); font-size: 18px; animation: tvlink-in .4s cubic-bezier(.2, .8, .2, 1) both; }
 .tvlink-people .avatar { font-size: 14px; }
 @keyframes tvlink-in { from { opacity: 0; transform: scale(.8); } }
 .tvwho-people .tvwho-add { display: grid; justify-items: center; gap: 12px; width: 190px; padding: 24px 12px 16px; border-radius: 28px; color: var(--text); font-size: 24px; font-weight: 700; text-decoration: none; transition: transform .18s ease; }

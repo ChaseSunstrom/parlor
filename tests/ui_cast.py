@@ -80,12 +80,13 @@ with sync_playwright() as pw:
 
     # Settings → TVs: the set, and the address TVs reach Parlor at
     boss.goto(BASE + "/#/settings")
-    boss.wait_for_selector("#hwAdd", timeout=30000)
+    boss.click("#hwAddOpen")
     boss.select_option("#hwKind", "webos")
     boss.fill("#hwName", "Den LG")
     boss.fill("#hwHost", "127.0.0.1")
     boss.click("#hwAdd .primary")
     boss.wait_for_selector("#hwPanel li:has-text('Den LG')", timeout=10000)
+    boss.wait_for_selector("#hwSheet", state="detached")
     boss.fill("#hwAddrText", "http://93.184.216.34:8800")
     boss.click("#hwAddr button")
     boss.wait_for_selector(".toast:has-text('home network')", timeout=5000)
