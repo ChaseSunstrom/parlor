@@ -2,6 +2,7 @@
 
 /* ---------- the player ---------- */
 
+let autoplayTimer = 0;
 let player = null; // the current watch page's state, torn down on leaving it
 const SB_LABEL = { sponsor: "Sponsor", selfpromo: "Self-promotion", interaction: "Subscribe reminder", intro: "Intro", outro: "Outro",
   preview: "Preview/recap", music_offtopic: "Non-music part", filler: "Filler", poi_highlight: "Highlight" };
@@ -31,60 +32,56 @@ function linkify(text, seekable) {
     .map((part, i) => (i % 2 ? `<a href="${part}" target="_blank" rel="noopener noreferrer">${part}</a>` : times(part))).join("");
 }
 
+const laterTile = (v) => act(v.later ? ICON.ok : ICON.clock, v.later ? "Saved" : "Later", { on: v.later, attrs: 'data-yt-later title="Watch later"' });
+
 async function showWatch(t, [id, at]) {
-  paint(t, `<div class="watch"><div><div class="player"><div class="overlay">${SPIN}</div></div><div class="skel line" style="height:28px;margin-top:20px"></div><div class="skel line short"></div></div><aside class="aside">${skeletons(5, "v", "upnext")}</aside></div>`);
+  paint(t, `<div class="watch"><div class="wmain"><div class="player-wrap"><div class="player"><div class="overlay wait">${SPIN}</div></div></div><div class="vinfo"><div class="skel line" style="height:28px"></div><div class="skel line short"></div></div></div><aside class="aside" aria-busy="true"></aside></div>`);
   const [v, segments] = await Promise.all([api(`/api/yt/video/${encodeURIComponent(id)}`), api(`/api/yt/segments/${encodeURIComponent(id)}`).catch(() => [])]);
   if (t !== ticket) return;
   const card = { id: v.id, title: v.title, channel: v.channel, channel_id: v.channel_id, duration: v.duration, views: v.views };
   const published = v.published ? new Date(v.published * 1000).toLocaleDateString(undefined, { dateStyle: "medium" }) : "";
   const full = segments.find((s) => s.action === "full");
+  const soon = v.live === "is_live" || v.live === "is_upcoming", ago = v.published ? since(v.published) : "";
   paint(t, `<div class="watch${pref("theater") ? " theater" : ""}" id="watch">
-    <div>
+    <div class="wmain">
       <div class="player-wrap"><div class="player" id="player" style="${esc(`--photo:${cssUrl(v.thumbnail)}`)}">
-        <video id="video" playsinline controls controlslist="nofullscreen nodownload" poster="${esc(v.thumbnail)}"></video>
+        <video id="video" playsinline poster="${esc(v.thumbnail)}"></video>
         <audio id="audio" preload="auto"></audio>
-      </div></div>
-      <div class="seekmap" id="seekmap" title="Seek"></div>
+      </div><div class="seekmap" id="seekmap" aria-label="Where in the video"></div></div>
       <div class="ptools">
-        <select id="quality" aria-label="Quality"></select>
-        <select id="captions" aria-label="Captions"><option value="">Captions off</option>${v.captions.map((c) => `<option value="${esc(c.lang)}">${esc(c.name)}</option>`).join("")}</select>
-        <label class="ghost vol" style="gap:8px" title="Volume (↑ ↓, M mutes)">${ICON.note}<input id="volume" type="range" min="0" max="1" step="0.05" style="width:90px;accent-color:var(--accent)" aria-label="Volume"></label>
-        <button class="ghost${segments.length ? "" : " vh"}" id="sbToggle" aria-pressed="true" title="Skip sponsors and other marked parts (SponsorBlock)">Skip sponsors</button>
-        ${segments.some((s) => s.category === "poi_highlight") ? `<button class="ghost" id="highlight">Jump to highlight</button>` : ""}
-        <span class="grow"></span>
-        <span class="stat" id="stat"></span>
-        <button class="ghost icon" data-mini-ask title="Small, in the corner (I)" aria-label="Keep watching small, in the corner">${ICON.mini}</button>
-        <button class="ghost icon" id="theater" title="Theater mode (T)" aria-label="Theater mode">${ICON.wide}</button>
-        <button class="ghost icon" id="fullscreen" title="Full screen (F)" aria-label="Full screen">${ICON.full}</button>
+        ${popt("quality", "Quality")}${popt("captions", "Captions", `<option value="">Off</option>${v.captions.map((c) => `<option value="${esc(c.lang)}">${esc(c.name)}</option>`).join("")}`, !v.captions.length)}
+        ${popt("speed", "Speed", SPEEDS(pref("speed")))}${popt("chapterList", "Chapters", v.chapters.map((c) => `<option value="${c.start}">${esc(clock(c.start))} · ${esc(c.title)}</option>`).join(""), v.chapters.length < 2)}
+        <button class="act" id="sbToggle" data-opt aria-pressed="true" title="Skip sponsors and other marked parts (SponsorBlock)"${segments.length ? "" : " hidden"}><span>Skip sponsors</span></button>
+        ${segments.some((s) => s.category === "poi_highlight") ? `<button class="act" id="highlight" data-opt><span>Jump to the highlight</span></button>` : ""}
+        <span class="tvonly" data-video="${cardData(card)}">${laterTile(v)}</span><span class="tvonly">${subButton(v.channel_id, v.channel, null, v.subscribed)}</span>
+        <div class="pnext"></div>
       </div>
       <div class="vinfo">
         <h1>${esc(v.title)}</h1>
+        <p class="facts">${[v.views != null ? views(v.views) : "", ago ? `<span title="${esc(published)}">${esc(ago)}</span>` : "", v.likes != null ? `${compact.format(v.likes)} likes` : "", '<span class="stat" id="stat"></span>'].filter(Boolean).map((f) => `<span>${f}</span>`).join("")}</p>
+        <div data-video="${cardData(card)}">${tileRow([!soon && act(FICON.tune, "Options", { attrs: 'data-yt-options data-pop aria-haspopup="dialog"' }), tvButton("data-cast-yt", v.id), laterTile(v),
+    !soon && (v.downloaded ? act(ICON.ok, "Downloaded", { href: `#/yt/downloads`, on: true, attrs: 'title="Downloaded: on the server"' }) : act(ICON.dl, "Download", { attrs: 'data-vdl data-pop title="Download to the server"' })),
+    act(ICON.mini, "Small", { attrs: 'data-mini-ask title="Small, and look around (I)"' }), !soon && act(ICON.note, "Save audio", { attrs: 'data-tomusic title="Save the audio to your music"' }),
+    act(ICON.link, "Copy link", { attrs: 'data-copy title="Copy a link to this moment"' }), act(ICON.out, "YouTube", { href: `https://www.youtube.com/watch?v=${esc(v.id)}`, attrs: 'target="_blank" rel="noopener noreferrer" title="Open on YouTube"' })])}</div>
         <div class="chan">
-          <div class="who"><a href="${chanHref(v)}">${esc(v.channel)}${v.verified ? " ✓" : ""}</a><span>${v.followers != null ? `${compact.format(v.followers)} subscribers` : ""}</span></div>
+          <a class="who" href="${chanHref(v)}"><b>${esc(v.channel)}${v.verified ? `<span class="tick" title="Verified">${ICON.ok}</span>` : ""}</b>${v.followers != null ? `<span>${compact.format(v.followers)} subscribers</span>` : ""}</a>
           ${subButton(v.channel_id, v.channel, null, v.subscribed)}
-          <div class="btns" data-video="${cardData(card)}">
-            ${v.live === "is_live" || v.live === "is_upcoming" ? "" : `${v.downloaded ? `<span class="ghost on">${ICON.ok}Downloaded</span>` : `<button class="ghost" data-vdl>${ICON.dl}Download</button>`}
-            <button class="ghost" data-tomusic>${ICON.note}Save audio to music</button>`}
-            <button class="ghost${v.later ? " on" : ""}" data-later>${v.later ? ICON.ok : ICON.clock}<span>${v.later ? "Saved for later" : "Watch later"}</span></button>
-            <button class="ghost" data-copy title="Copy a link at the current time">${ICON.link}Copy link</button>
-            ${tvButton("data-cast-yt", v.id)}
-            <a class="ghost" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener noreferrer" title="Open on YouTube">${ICON.out}</a>
-          </div>
         </div>
-        ${full ? `<p class="pill pending" style="margin-top:14px"><span class="dot"></span>${esc(SB_LABEL[full.category] || full.category)}: marked for the whole video</p>` : ""}
-        ${v.music ? `<p style="margin-top:14px"><a class="ghost" href="#/music/search/${encodeURIComponent([v.music.artist, v.music.track].filter(Boolean).join(" "))}">${ICON.disc}Find “${esc(v.music.track)}” in Music</a></p>` : ""}
-        <div class="desc" id="desc">
-          <div class="stats"><span>${views(v.views)}</span><span>${esc(published)}</span>${v.likes != null ? `<span>${compact.format(v.likes)} likes</span>` : ""}${v.category ? `<span class="dim">${esc(v.category)}</span>` : ""}</div>
-          <div class="text">${linkify(v.description, true) || '<span class="dim">No description.</span>'}</div>
-          ${v.description.length > 300 || v.description.split("\n").length > 4 ? `<button class="toggle" data-desc>Show more</button>` : ""}
-        </div>
+        ${full ? `<p class="pill pending"><span class="dot"></span>${esc(SB_LABEL[full.category] || full.category)}: marked for the whole video</p>` : ""}
+        ${v.music ? `<p><a class="ghost" href="#/music/search/${encodeURIComponent([v.music.artist, v.music.track].filter(Boolean).join(" "))}">${ICON.disc}Find “${esc(v.music.track)}” in Music</a></p>` : ""}
+        ${v.description || v.category ? `<div class="desc" id="desc">
+          <div class="text">${linkify(v.description || "", true)}</div>
+          ${v.description?.length > 300 || v.description?.split("\n").length > 4 ? `<button class="more-txt" data-desc>More</button>` : ""}
+        </div>` : ""}
         ${v.chapters.length ? `<h2>Chapters</h2><ol class="chapters" id="chapters">${v.chapters.map((c) => `<li><button data-seek="${c.start}"><span class="at">${clock(c.start)}</span><span>${esc(c.title)}</span></button></li>`).join("")}</ol>` : ""}
-        <h2>Comments${v.comments ? ` <span class="dim" style="font-weight:500">${compact.format(v.comments)}</span>` : ""}</h2>
+        <h2>Comments${v.comments ? ` <span class="dim">${compact.format(v.comments)}</span>` : ""}</h2>
         <div id="comments"><button class="ghost" data-comments>Show comments</button></div>
       </div>
     </div>
-    <aside class="aside" id="aside"></aside>
+    <aside class="aside" id="aside" aria-busy="true"></aside>
   </div>`);
+  fitTiles();
+  nameOnce();
   setupPlayer(v, card, segments, at);
   fillAside(v);
 }
@@ -92,7 +89,7 @@ async function showWatch(t, [id, at]) {
 function setupPlayer(v, card, segments, at) {
   stopPlayer();
   const video = $("#video"), audio = $("#audio"), box = $("#player");
-  const state = { v, card, segments, video, audio, saved: 0, allowed: new Set(), timers: [], raf: 0, waitingForAudio: false, mode: "stream" };
+  const state = { v, card, segments, video, audio, saved: 0, allowed: new Set(), timers: [], waitingForAudio: false, mode: "stream" };
   player = state;
   const fmtOf = (list, id) => list.find((f) => f.id === id);
   const audioFmt = v.audio.find((f) => playable(audio, f));
@@ -101,25 +98,33 @@ function setupPlayer(v, card, segments, at) {
   const choices = v.video.filter((f) => playable(video, f) && (!f.hdr || !v.video.some((g) => !g.hdr && g.height === f.height)));
   const seen = new Set();
   const opts = choices.filter((f) => { const k = qualityLabel(f); if (seen.has(k)) return false; seen.add(k); return f === pickVideo(video, v.video.filter((g) => qualityLabel(g) === k), 9999); });
-  $("#quality").innerHTML = (v.downloaded ? `<option value="file">Downloaded copy (${esc(v.downloaded.quality === "best" ? "best" : v.downloaded.quality + "p")})</option>` : "") +
-    opts.map((f) => `<option value="${esc(f.id)}">${qualityLabel(f)} · ${f.codec.replace("vp09", "vp9")}</option>`).join("") +
+  $("#quality").innerHTML = (v.downloaded ? `<option value="file">Downloaded (${esc(v.downloaded.quality === "best" ? "best" : v.downloaded.quality + "p")})</option>` : "") +
+    opts.map((f) => `<option value="${esc(f.id)}">${qualityLabel(f)}</option>`).join("") +
     (v.muxed.length ? `<option value="muxed:${esc(v.muxed[0].id)}">${v.muxed[0].height || 360}p (one stream)</option>` : "");
 
   function overlay(html) {
-    $(".overlay", box)?.remove();
-    if (html) box.insertAdjacentHTML("beforeend", `<div class="poster-bg"></div><div class="overlay">${html}</div>`);
+    $$(".overlay, .poster-bg", box).forEach((x) => x.remove());
+    box.classList.toggle("asks", !!html);
+    if (!html) return;
+    box.insertAdjacentHTML("beforeend", `<div class="poster-bg"></div><div class="overlay">${html}</div>`);
+    if (isTv()) ($(".overlay .primary", box) || $(".overlay button, .overlay a", box))?.focus({ preventScroll: true });
   }
+  filmSession(video, { title: v.title, artist: v.channel, image: v.thumbnail, seek: v.live !== "is_live", next: () => upNext(true) });
+  const fullscreen = () => fullToggle(box, video);
   if (v.live === "is_upcoming") {
     return overlay(`<strong>This hasn't started yet</strong><p>${v.published ? `It starts ${esc(new Date(v.published * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))}. ` : ""}Come back then: it plays here.</p>`);
   }
   if (v.live === "is_live") { // through Parlor, in hls.js: go back over its last hour, LIVE takes you to now (live.js)
-    for (const el of ["#quality", "#captions", "#sbToggle", "#highlight", "#seekmap", ".ptools .vol"]) { const x = $(el); if (x) x.hidden = true; } // the player's own controls do these
-    $("#theater").addEventListener("click", () => { const on = !pref("theater"); setPref("theater", on); $("#watch").classList.toggle("theater", on); });
+    for (const el of ["#quality", "#captions", "#speed", "#chapterList"]) poptShow($(el), false); // a live stream has none of these
+    for (const el of ["#sbToggle", "#highlight", "#seekmap"]) { const x = $(el); if (x) x.hidden = true; }
+    filmControls(box, video, { title: v.title, live: true, full: fullscreen });
     state.mode = "live";
     state.live = livePlayer(box, video, `/api/live/yt/${encodeURIComponent(v.id)}.m3u8`);
-    $("#fullscreen").addEventListener("click", () => fullToggle(box, $("#video")));
     return;
   }
+
+  const tools = $("#view .ptools"), ctl = filmControls(box, video, { title: v.title, tools, full: fullscreen, mapped: true, len: () => (isFinite(video.duration) && video.duration > 0 ? video.duration : v.duration || 0) });
+  $("#view [data-yt-options]")?.addEventListener("click", (e) => filmOptions(tools, e.currentTarget));
 
   // the server streams video and audio apart; keep the audio element in step with the video
   const sync = () => { if (state.mode === "stream" && Math.abs(audio.currentTime - video.currentTime) > 0.3) audio.currentTime = video.currentTime; };
@@ -129,7 +134,9 @@ function setupPlayer(v, card, segments, at) {
   on(video, "seeking", () => { if (state.mode === "stream") audio.currentTime = video.currentTime; });
   on(video, "waiting", () => { if (state.mode === "stream") audio.pause(); });
   on(video, "playing", () => { if (state.mode === "stream") { sync(); if (audio.paused) audio.play().catch(() => {}); } });
-  on(video, "ratechange", () => { audio.playbackRate = video.playbackRate; setPref("speed", video.playbackRate); });
+  on(video, "ratechange", () => { audio.playbackRate = video.playbackRate; setPref("speed", video.playbackRate); $("#speed").value = String(video.playbackRate); });
+  on($("#speed"), "change", (e) => { video.playbackRate = +e.target.value; });
+  on($("#chapterList"), "change", (e) => { video.currentTime = +e.target.value; });
   on(audio, "waiting", () => {
     if (state.mode !== "stream" || video.paused) return;
     state.waitingForAudio = true;
@@ -156,27 +163,22 @@ function setupPlayer(v, card, segments, at) {
       toast("Switched to another sound stream");
     } else {
       video.pause();
-      overlay(`<strong>The sound wouldn't load</strong><p>${esc(audio.error?.message || "YouTube refused the audio stream.")}</p><button class="primary" data-retry-quality>Try again</button>`);
+      overlay(`<strong>The sound won't load</strong><p>YouTube didn't give it. Another quality often has one that works.</p><button class="primary" data-retry-quality>Try another quality</button>`);
     }
   });
   on(video, "ended", () => { audio.pause(); save(true); upNext(); });
   on(video, "timeupdate", () => { sponsorCheck(); chapterMark(); });
   on(video, "error", () => {
     if (state.mode === "file" || !video.currentSrc) return;
-    overlay(`<strong>This stream wouldn't play</strong><p>${esc(video.error?.message || "Your browser couldn't play it.")}</p>
+    overlay(`<strong>This won't play as it is</strong><p>This device can't play the video in this quality, or YouTube stopped sending it.</p>
       <button class="primary" data-retry-quality>Try another quality</button>`);
   });
   state.timers.push(setInterval(() => { if (!video.paused && !video.seeking) sync(); }, 1000));
   state.timers.push(setInterval(() => { if (!video.paused) save(); }, 10000));
 
-  const volume = $("#volume");
-  const setVolume = (x) => {
-    x = Math.min(1, Math.max(0, x));
-    audio.volume = video.volume = x; volume.value = x; setPref("volume", x);
-  };
-  setVolume(pref("volume"));
-  on(volume, "input", () => { audio.muted = video.muted = false; setVolume(+volume.value); });
-  on(video, "volumechange", () => { audio.muted = video.muted; });
+  const setVolume = (x) => { video.muted = false; video.volume = Math.min(1, Math.max(0, x)); setPref("volume", video.volume); }; // the control over the picture shows it
+  on(video, "volumechange", () => { audio.volume = video.volume; audio.muted = video.muted; }); // the picture carries the choice, the sound stream follows
+  audio.volume = video.volume;
 
   function load(choice, keepTime) {
     const t0 = keepTime ? video.currentTime : startAt();
@@ -190,15 +192,16 @@ function setupPlayer(v, card, segments, at) {
       video.src = `/api/yt/stream/${v.id}/${choice.slice(6)}`;
     } else {
       const f = fmtOf(v.video, choice);
-      if (!f || !audioFmt) return overlay(`<strong>Your browser can't play these streams</strong><p>Download the video instead, and it plays from here.</p>`);
+      if (!f || !audioFmt) return overlay(`<strong>This won't play here as it is</strong><p>Download it: then it plays from this page.</p><button class="primary" data-ask-dl data-pop>Download</button>`);
       state.mode = "stream";
       video.src = `/api/yt/stream/${v.id}/${f.id}`;
       if (!audio.src.endsWith(`/${audioFmt.id}`)) audio.src = `/api/yt/stream/${v.id}/${audioFmt.id}`;
-      $("#stat").textContent = `${qualityLabel(f)} · ${f.codec.replace("vp09", "vp9")} + ${audioFmt.codec} ${Math.round(audioFmt.abr || 0)}k`;
+      $("#stat").textContent = qualityLabel(f);
     }
-    if (state.mode === "file") $("#stat").textContent = choice === "file" ? "Playing your downloaded copy" : "One combined stream";
+    if (state.mode === "file") $("#stat").textContent = choice === "file" ? "Downloaded copy" : "";
     video.playbackRate = audio.playbackRate = pref("speed");
     video.addEventListener("loadedmetadata", () => {
+      ctl.marks(v.chapters.map((c) => [c.start, c.title]));
       if (t0) video.currentTime = t0;
       if (state.mode === "stream") audio.currentTime = video.currentTime;
       if (wasPlaying || !keepTime) video.play().catch(() => {});
@@ -214,10 +217,10 @@ function setupPlayer(v, card, segments, at) {
     return 0;
   }
   const initial = v.downloaded ? "file" : first ? first.id : v.muxed[0] ? `muxed:${v.muxed[0].id}` : null;
-  if (!initial) overlay(`<strong>Your browser can't play this video's streams</strong><p>Download it instead, and it plays from here.</p>`);
+  if (!initial) overlay(`<strong>This won't play here as it is</strong><p>Download it: then it plays from this page.</p><button class="primary" data-ask-dl data-pop>Download</button>`);
   else { $("#quality").value = initial; load(initial); }
   on($("#quality"), "change", (e) => load(e.target.value, true));
-  box.addEventListener("click", (e) => { if (e.target.closest("[data-retry-quality]")) { const sel = $("#quality"); sel.selectedIndex = Math.min(sel.options.length - 1, sel.selectedIndex + 1); load(sel.value, true); } });
+  box.addEventListener("click", (e) => { if (e.target.closest("[data-ask-dl]")) askDownload(e.target.closest("[data-ask-dl]"), card); if (e.target.closest("[data-retry-quality]")) { const sel = $("#quality"); sel.selectedIndex = Math.min(sel.options.length - 1, sel.selectedIndex + 1); load(sel.value, true); } });
 
   // captions
   const capSel = $("#captions");
@@ -279,23 +282,18 @@ function setupPlayer(v, card, segments, at) {
   const pct = (x) => `${(100 * x) / (v.duration || 1)}%`;
   map.innerHTML = heat + v.chapters.slice(1).map((c) => `<span class="chap" style="left:${pct(c.start)}"></span>`).join("") +
     segments.filter((s) => s.end > s.start).map((s) => `<span class="seg sb-${esc(s.category)}" title="${esc(SB_LABEL[s.category] || s.category)}" style="left:${pct(s.start)};width:${pct(s.end - s.start)}"></span>`).join("") +
-    `<span class="done"></span><span class="head"></span><span class="hover" hidden></span>`;
-  const head = $(".head", map), done = $(".done", map), tip = $(".hover", map);
-  const frame = () => {
-    const x = (100 * video.currentTime) / dur();
-    head.style.left = `${x}%`; done.style.width = `${x}%`;
-    state.raf = requestAnimationFrame(frame);
-  };
-  state.raf = requestAnimationFrame(frame);
-  const timeAt = (e) => { const r = map.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * dur(); };
-  on(map, "click", (e) => { video.currentTime = timeAt(e); });
-  on(map, "mousemove", (e) => {
-    const s = timeAt(e);
+    `<span class="hover" hidden></span>`;
+  const tip = $(".hover", map);
+  const line = seekLine(map, { len: dur, now: () => video.currentTime, to: (s) => { video.currentTime = s; ctl.wake(); }, show: (s) => { // dragged, or pointed at: where it leads
+    tip.hidden = s == null;
+    if (s == null) return;
     const ch = [...v.chapters].reverse().find((c) => c.start <= s);
-    tip.hidden = false; tip.textContent = clock(s) + (ch ? ` · ${ch.title}` : "");
-    tip.style.left = `${Math.min(92, Math.max(8, (100 * s) / dur()))}%`;
-  });
-  on(map, "mouseleave", () => { tip.hidden = true; });
+    tip.textContent = clock(s) + (ch ? ` · ${ch.title}` : "");
+    const half = tip.offsetWidth / 2 + 4, w = map.clientWidth;
+    tip.style.left = `${Math.min(w - half, Math.max(half, (s / dur()) * w))}px`;
+  } });
+  for (const k of ["timeupdate", "seeking", "loadedmetadata"]) on(video, k, line.draw);
+  line.draw();
 
   function chapterMark() {
     const list = $$("#chapters button");
@@ -303,50 +301,41 @@ function setupPlayer(v, card, segments, at) {
     let idx = -1;
     v.chapters.forEach((c, i) => { if (video.currentTime >= c.start) idx = i; });
     list.forEach((b, i) => b.classList.toggle("now", i === idx));
+    if (idx >= 0 && document.activeElement !== $("#chapterList")) $("#chapterList").selectedIndex = idx;
   }
 
   // theater, full screen, keys
-  on($("#theater"), "click", () => { const on_ = !pref("theater"); setPref("theater", on_); $("#watch").classList.toggle("theater", on_); });
-  const fullscreen = () => fullToggle(box, video);
-  on($("#fullscreen"), "click", fullscreen);
-  on(video, "dblclick", fullscreen);
+  const theater = () => { const on_ = !pref("theater"); setPref("theater", on_); $("#watch").classList.toggle("theater", on_); };
+  $(".fctl [data-f=full]", box)?.insertAdjacentHTML("beforebegin", `<button type="button" class="fb fwide" data-theater title="Theater (T)" aria-label="Theater: the picture over the whole width">${ICON.wide}</button>`);
+  $("[data-theater]", box)?.addEventListener("click", theater);
   state.keys = (e) => {
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey || e.altKey || inMini(video)) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || e.metaKey || e.ctrlKey || e.altKey || inMini(video) || document.querySelector("dialog[open]")) return;
     const k = e.key;
+    if (k === " " && document.activeElement.matches("button, a, summary")) return; // the space bar presses what has the focus
     const act = {
       " ": () => (video.paused ? video.play() : video.pause()), k: () => (video.paused ? video.play() : video.pause()),
       j: () => (video.currentTime -= 10), l: () => (video.currentTime += 10), ArrowLeft: () => (video.currentTime -= 5), ArrowRight: () => (video.currentTime += 5),
       ArrowUp: () => setVolume(video.volume + 0.05), ArrowDown: () => setVolume(video.volume - 0.05),
-      m: () => { video.muted = !video.muted; audio.muted = video.muted; toast(video.muted ? "Muted" : "Sound on"); },
-      f: fullscreen, t: () => $("#theater").click(), i: miniSmall,
+      m: () => { video.muted = !video.muted; toast(video.muted ? "Sound off" : "Sound on"); },
+      f: fullscreen, t: theater, i: miniSmall,
       c: () => { capSel.selectedIndex = capSel.selectedIndex ? 0 : Math.min(1, capSel.options.length - 1); capSel.dispatchEvent(new Event("change")); },
       ">": () => { video.playbackRate = Math.min(3, video.playbackRate + 0.25); toast(`${video.playbackRate}×`); },
       "<": () => { video.playbackRate = Math.max(0.25, video.playbackRate - 0.25); toast(`${video.playbackRate}×`); },
       N: () => upNext(true),
     }[k] || (/^[0-9]$/.test(k) ? () => (video.currentTime = (dur() * +k) / 10) : null);
-    if (act) { e.preventDefault(); act(); }
+    if (act) { e.preventDefault(); act(); ctl.wake(); }
   };
   document.addEventListener("keydown", state.keys);
 
-  // the system's media controls and lock screen
-  if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: v.title, artist: v.channel, artwork: [{ src: v.thumbnail, sizes: "1280x720" }] });
-    const ms = navigator.mediaSession;
-    ms.setActionHandler("play", () => video.play());
-    ms.setActionHandler("pause", () => video.pause());
-    ms.setActionHandler("seekbackward", () => (video.currentTime -= 10));
-    ms.setActionHandler("seekforward", () => (video.currentTime += 10));
-    ms.setActionHandler("nexttrack", () => upNext(true));
-  }
-
-  function save(ended) {
+  function save(ended, say = post) {
     const position = ended ? v.duration || video.currentTime : video.currentTime;
-    if (!position || Math.abs(position - state.saved) < 2) return;
+    if (!position || Math.abs(position - state.saved) < (say === post ? 2 : 1)) return;
     state.saved = position;
-    post("/api/me/history", { video: card, position }).catch(() => {});
+    say("/api/me/history", { video: card, position }).catch(() => {});
   }
   state.save = save;
-  addEventListener("pagehide", state.onHide = () => save());
+  addEventListener("pagehide", state.onHide = () => save(false, lastWord));
+  document.addEventListener("visibilitychange", state.onDark = () => { if (document.hidden) save(false, lastWord); });
 }
 
 function stopPlayer() {
@@ -355,13 +344,15 @@ function stopPlayer() {
   player.save?.();
   player.timers.forEach(clearInterval);
   clearTimeout(player.audioTimer);
-  cancelAnimationFrame(player.raf);
   document.removeEventListener("keydown", player.keys);
   removeEventListener("pagehide", player.onHide);
+  document.removeEventListener("visibilitychange", player.onDark);
   player.video.pause(); player.audio.pause();
   player.video.removeAttribute("src"); player.audio.removeAttribute("src");
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   player = null;
+  clearTimeout(autoplayTimer);
+  filmGone(); // the song's bar has the media keys again, and goes on if this was short
 }
 addEventListener("hashchange", () => { if (!location.hash.startsWith("#/watch/") && !inMini(player?.video)) stopPlayer(); }); // small in the corner: it plays on
 
@@ -382,33 +373,53 @@ async function fillAside(v) {
       items = (await api(`/api/yt/channel/${v.channel_id}`).catch(() => ({ items: [] }))).items.filter((i) => i.type === "video" && i.id !== v.id).slice(0, 20);
     }
   }
-  if (!$("#aside")) return;
-  aside.innerHTML = items.length ? `<h2>${esc(title)}</h2><div class="upnext"${playQueue ? ` data-queue="${esc(playQueue.title)}"` : ""}>${items.map((i) => vcard(i)).join("")}</div>` : "";
+  if (!aside.isConnected) return;
+  aside.removeAttribute("aria-busy");
+  aside.innerHTML = items.length ? `<h2>${esc(title)}</h2><div class="upnext">${items.map(upRow).join("")}</div>` : "";
   aside.dataset.next = items[0]?.id || "";
+  const four = $("#view .pnext"); // a TV's options show the first of them
+  if (four && isTv()) four.innerHTML = items.slice(0, 4).map((i) => card({ href: `#/watch/${esc(i.id)}`, shape: "wide", art: artUrl(i.thumb || ytThumb(i.id)), title: i.title, sub: i.channel })).join("");
 }
+/** one of the videos that come next: a picture at the left, its name, channel and views beside it; what else it can do as on its card */
+const upRow = (v) => `<article class="card upcard" data-video="${cardData(v)}"><a class="card-a" href="#/watch/${esc(v.id)}"><span class="jart"><img src="${esc(artUrl(v.thumb || ytThumb(v.id)))}" alt="" loading="lazy">${
+  v.live === "is_live" ? '<span class="len live">LIVE</span>' : v.duration ? `<span class="len">${clock(v.duration)}</span>` : ""}${v.position && v.duration ? `<span class="meter"><i style="width:${Math.min(100, (100 * v.position) / v.duration).toFixed(1)}%"></i></span>` : ""}</span>
+  <span class="uptxt"><span class="t">${esc(v.title)}</span><span class="s">${esc(v.channel || "")}</span><span class="s">${esc([views(v.views), since(v.published)].filter(Boolean).join(" · "))}</span></span></a></article>`;
 
-let autoplayTimer;
 function upNext(now) {
   const next = $("#aside")?.dataset.next;
-  if (!next || (!now && (!pref("autoplay") || inMini($("#player"))))) return;
-  if (now) return go(`#/watch/${next}`);
+  if (now) return next && go(`#/watch/${next}`);
   const box = $("#player");
-  box?.insertAdjacentHTML("beforeend", `<div class="overlay" id="autoplay"><strong>Up next in 5 seconds</strong><div class="actions" style="justify-content:center">
-    <a class="primary" href="#/watch/${esc(next)}">${ICON.play}Play now</a><button class="ghost" style="color:#fff" data-cancel-next>Cancel</button></div></div>`);
+  if (!box || inMini(box)) return;
+  const x = $("#aside .upcard"), auto = next && pref("autoplay");
+  let n = 5;
+  box.insertAdjacentHTML("beforeend", `<div class="overlay upnow" id="autoplay">${next ? `<img class="nextart" src="${esc($("img", x)?.src || "")}" alt=""><p>Up next</p><strong>${esc($(".t", x)?.textContent || "")}</strong>` : "<strong>The end</strong>"}
+    <div class="actions">${next ? `<a class="primary" href="#/watch/${esc(next)}">${ICON.play}Play now${auto ? `<span class="count" id="upCount">${n}</span>` : ""}</a>` : ""}<button class="${next ? "ghost" : "primary"}" data-cancel-next>${auto ? "Stay here" : "Watch again"}</button></div></div>`);
+  box.classList.add("asks");
+  if (isTv()) $("#autoplay .primary").focus({ preventScroll: true });
   clearTimeout(autoplayTimer);
-  autoplayTimer = setTimeout(() => { if ($("#autoplay")) go(`#/watch/${next}`); }, 5000);
-  $("[data-cancel-next]")?.addEventListener("click", () => { clearTimeout(autoplayTimer); $("#autoplay")?.remove(); });
+  const tick = () => { if (!$("#upCount")) return; if (--n <= 0) return go(`#/watch/${next}`); $("#upCount").textContent = n; autoplayTimer = setTimeout(tick, 1000); };
+  if (auto) autoplayTimer = setTimeout(tick, 1000);
+  $("[data-cancel-next]").addEventListener("click", () => { clearTimeout(autoplayTimer); $("#autoplay")?.remove(); box.classList.remove("asks"); if (!auto && player) { player.video.currentTime = 0; player.video.play().catch(() => {}); } });
 }
 
 document.addEventListener("click", (e) => {
   const seek = e.target.closest("[data-seek]");
-  if (seek && player) { player.video.currentTime = +seek.dataset.seek; player.video.play().catch(() => {}); scrollTo({ top: 0, behavior: "smooth" }); }
-  if (e.target.closest("[data-desc]")) { const d = $("#desc"); d.classList.toggle("open"); e.target.textContent = d.classList.contains("open") ? "Show less" : "Show more"; }
+  if (seek && player) { player.video.currentTime = +seek.dataset.seek; player.video.play().catch(() => {}); if (!phoneWide() || innerWidth > innerHeight) scrollTo({ top: 0, behavior: "smooth" }); } // held upright the picture is in sight already
+  if (e.target.closest("[data-desc]")) { const d = $("#desc"); d.classList.toggle("open"); e.target.textContent = d.classList.contains("open") ? "Less" : "More"; }
   const tomusic = e.target.closest("[data-tomusic]");
-  if (tomusic && player) queueVideo(player.card, "best", "music", tomusic);
+  if (tomusic && player) queueVideo(player.card, "best", "music");
   if (e.target.closest("[data-copy]") && player) {
     const at = Math.floor(player.video.currentTime);
     navigator.clipboard?.writeText(`https://youtu.be/${player.v.id}${at > 5 ? `?t=${at}` : ""}`).then(() => toast(at > 5 ? `Copied a link at ${clock(at)}` : "Copied the link"));
+  }
+  if (e.target.closest("[data-yt-later]") && player) {
+    const { card, v } = player;
+    (v.later ? del(`/api/me/later/${card.id}`) : post("/api/me/later", card)).then(() => {
+      v.later = !v.later;
+      $$("[data-yt-later]").forEach((b) => { b.outerHTML = laterTile(v); });
+      fitTiles();
+      toast(v.later ? "Saved to Watch later" : "Removed from Watch later");
+    }, (err) => toast(err.message));
   }
   const more = e.target.closest("[data-comments]");
   if (more && player) loadComments(player.v.id, more);
