@@ -338,6 +338,7 @@ function tvDockKey(key) {
 /** every key on a TV asks the screens here first (tv.js tvDo): true means the generic arrows stay out of it */
 function tvScreenKey(key) {
   if (tvAwake()) return true;
+  if (tvSlider && key === "back") return tvGrip(null), true;
   if (!document.dispatchEvent(new CustomEvent("parlor:key", { cancelable: true, detail: key }))) return true; // a page with keys of its own (the reader turns its pages) took it
   if (tvLayer()) return false; // what lies over the page has the keys: the arrows walk it, Back closes it
   return tvPlayerKey(key) || tvDockKey(key) || tvRailKey(key) || tvhKey(key);

@@ -16,7 +16,9 @@ let tvWritten = null; // the box a real keyboard wrote in
 /** at that end of what is written, an arrow leaves the box (one that doesn't say where its cursor is, a number's, always) */
 const tvEdge = (el, dir) => dir === "up" || dir === "down" || el.selectionStart == null || (el.selectionStart === el.selectionEnd && el.selectionStart === (dir === "left" ? 0 : el.value.length));
 const TV_FOCUSABLE = 'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
-const tvShown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden], [inert]");
+const tvShown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden], [inert]") && !tvFolded(el);
+/** inside a section that is folded: it has a place on the page, and takes no focus */
+const tvFolded = (el) => { const d = (el.tagName === "SUMMARY" ? el.parentElement.parentElement : el)?.closest("details:not([open])"); return !!d; };
 
 /** a card is one stop: its picture's link stands for its title and its buttons, which are in the sheet a held OK opens */
 const tvOne = (el) => { const card = el.closest(".vcard, .pcard, .tile, .gcard, .card"); return !card || el === card.querySelector("a[href], button"); };
@@ -57,6 +59,7 @@ function tvLand(all) {
 document.addEventListener("focusin", (e) => {
   if (!onTv() || e.target === document.body) return;
   if (e.target !== tvSlider) tvGrip(null);
+  if (e.target !== tvWritten) tvWritten = null;
   if (e.target.matches(TV_TEXT)) e.target.inputMode = "none"; // the TV's own keyboard would come up at a touch of the arrows: OK opens Parlor's (tvKeyboard)
   const r = e.target.getBoundingClientRect();
   tvSpot = { hash: location.hash, el: e.target, x: r.left, y: r.top + scrollY };
@@ -64,7 +67,7 @@ document.addEventListener("focusin", (e) => {
 
 let tvLeft = null; // what had the focus when Left went to the menu: Right goes back to it
 const TV_ROWS = ".jstrip, .pstrip, .strip, .vstrip, .people, .gshelf";
-const tvRowOf = (head) => (head?.nextElementSibling?.matches(TV_ROWS) ? head.nextElementSibling : null);
+const tvRowOf = (head) => { const row = head?.nextElementSibling; return row?.matches(TV_ROWS) && row.querySelector("a[href], button") ? row : null; }; // the row under a name, once there is something in it
 /** An arrow. Left and Right stay on the line: at its start is the menu, at the end of a row of cards its "See all". Up and Down
     go to the next line, to what is most in line with where you are; the song's bar comes after the page's last line */
 function tvMove(dir) {
@@ -224,7 +227,7 @@ if (TV_MODE) {
       mine();
       tvDo({ cmd: "key", key: "back" });
     } else if (name === "Enter") {
-      if (e.target.tagName === "TEXTAREA" || (field && field === tvWritten)) return; // a real keyboard wrote in it: its Enter is the form's
+      if (field && field === tvWritten) return; // a real keyboard wrote in it: its Enter is the form's
       mine();
       if (e.repeat) return;
       if (e.target.closest?.(".has-more")) tvHeldOk(e.target.closest(".has-more"));

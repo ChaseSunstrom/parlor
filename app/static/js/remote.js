@@ -366,9 +366,9 @@ async function remoteShow(id, season) {
   if (!box || !show) return show || toast("Couldn't open that show");
   box.innerHTML = `<li class="rshow"><b>${esc(show.name)}</b>${s ? `<div class="chips">${seasons.map((x) =>
       `<button type="button" data-season="${esc(x.id)}" data-of="${esc(id)}" aria-pressed="${x === s}">${esc(x.name)}</button>`).join("")}</div>` : ""}</li>
-    ${eps.map((e) => `<li><button type="button" data-found="jf:${esc(e.id)}">${e.image ? `<img src="${esc(e.image)}" alt="" loading="lazy">` : "<i></i>"}
+    ${eps.map((e) => `<li><button type="button" data-found="jf:${esc(e.id)}">${e.image ? `<img src="${esc(e.image)}" alt="" loading="lazy">` : `<i>${esc(e.index || "")}</i>`}
       <span><b>${esc(e.name)}</b><small class="dim">${esc([epCode(e), e.played ? "Watched" : ""].filter(Boolean).join(" · "))}</small></span>${ICON.play}</button></li>`).join("")}
-    <li><button type="button" data-found="item:${esc(id)}"><i></i><span><b>Open on the TV</b><small class="dim">The show's own page, to choose there</small></span>${chev(0)}</button></li>`;
+    <li><button type="button" data-found="item:${esc(id)}"><i>${ICON.screen}</i><span><b>Open on the TV</b><small class="dim">The show's own page, to choose there</small></span>${chev(0)}</button></li>`;
 }
 
 /** Who's watching, from a phone: the people a TV can act as. Someone with a PIN is asked for it (not for their own, on

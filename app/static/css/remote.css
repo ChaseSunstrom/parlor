@@ -45,8 +45,9 @@
 .remote [data-r], .remote .pad { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }  /* a press acts at the touch: it is never the start of a scroll */
 .remote:is(.off, .held) :is(.pad, .rkeys, .rplay, .rvol) { opacity: .45; }  /* off, or someone else has it: a press still says so */
 .remote.idle:not(.off, .held) .rplay { opacity: .5; }
-.rnow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 2px 14px; padding: 0 14px; border-radius: var(--r-l); background: var(--raise); }
+.rnow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 0 14px; padding: 4px 14px 0; border-radius: var(--r-l); background: var(--raise); }
 .rnow > * { grid-column: 1 / -1; }
+.rnow > .rline { margin-top: -2px; }
 .rnow > img { grid-column: 1; width: 56px; height: 56px; border-radius: var(--r-s); object-fit: cover; background: var(--sunk); }
 .rnow > img:not([hidden]) + .rtitle { grid-column: 2; }
 .rtitle { display: grid; min-width: 0; align-content: center; }
@@ -88,10 +89,10 @@
 .rfound[hidden] { display: none; }
 .rfound li.dim { padding: 10px var(--s4); }
 .rfound .rshow { padding: 8px var(--s2) 4px; } .rfound .rshow b { font-size: var(--t-m); }
-.rfound .rshow .chips { margin: 0; padding: 8px 0 4px; } .rfound .rshow .chips button { display: inline-flex; width: auto; padding: 0 16px; }
+.rfound .rshow .chips { margin: 0; padding: 8px 0 4px; } .rfound .rshow .chips button { display: inline-flex; width: auto; min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--tone); } .rfound .rshow .chips [aria-pressed="true"] { background: var(--text); color: var(--bg); }
 .rfound button { display: grid; grid-template-columns: 44px minmax(0, 1fr) 24px; gap: 12px; align-items: center; width: 100%; min-height: 60px; padding: 6px var(--s2); border: 0; border-radius: var(--r-m); background: none; color: var(--text); text-align: left; }
 .rfound button:hover, .rfound button:focus-visible { background: var(--tone); }
-.rfound img, .rfound button > i { display: grid; place-items: center; width: 44px; height: 60px; border-radius: 6px; object-fit: cover; background: var(--sunk); font-style: normal; font-weight: 700; color: var(--dim); } .rfound button > .i { color: var(--dim); }
+.rfound img, .rfound button > i { display: grid; place-items: center; width: 44px; height: 60px; border-radius: 6px; object-fit: cover; background: var(--sunk); font-style: normal; font-weight: 700; color: var(--dim); } .rfound button > i .i { width: 24px; height: 24px; } .rfound button > .i { color: var(--dim); }
 .rfound span { display: grid; min-width: 0; }
 .rfound b, .rfound small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* what else: in a sheet */
