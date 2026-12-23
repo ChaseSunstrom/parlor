@@ -190,22 +190,20 @@ public class MainActivity extends BridgeActivity {
 
     private boolean wantsBack;
 
-    private OnBackInvokedCallback leave; // Android 16 and later
+    private OnBackInvokedCallback leave; // Android 16 and later; asked for once and kept: Android gives null the second time
+    private boolean leaving; // it is registered
 
     /** With nothing to go back to in the page the app goes behind the home screen, the music on. Android's own Back would close
      *  the activity there, and the page with it (seen on Android 14, whatever its documentation says of launcher activities).
      *  Android 16 and later do it with their look at the home screen as the finger moves. */
     private void catchBack() {
         boolean page = wantsBack || film != null;
-        back.setEnabled(page || Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || page == (leave == null)) return;
-        if (page) {
-            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(leave);
-            leave = null;
-        } else {
-            leave = SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this);
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, leave);
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && leave == null) leave = SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this);
+        back.setEnabled(page || leave == null);
+        if (leave == null || leaving != page) return;
+        leaving = !page;
+        if (page) getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(leave);
+        else getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, leave);
     }
 
     void canGoBack(boolean on) {

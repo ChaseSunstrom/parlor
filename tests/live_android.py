@@ -158,7 +158,8 @@ class Tab:
             except RuntimeError:
                 pass  # the page is between loads
             time.sleep(0.4)
-        self.shot("timed-out")
+        if not self.js("document.hidden"):  # behind the home screen there is nothing to photograph, and asking hangs
+            self.shot("timed-out")
         state = self.js("[dock.audio.currentTime, dock.audio.paused, dock.audio.readyState, dock.audio.networkState, dock.audio.error?.message, dock.audio.src]")
         raise SystemExit(f"timed out waiting for {expr}; the player: {state}")
 
@@ -290,6 +291,8 @@ try:
 
     # what a headset or a car sends, with the app behind the home screen; and the cover, which only a signed-in app gets
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(1)
+    tab.js("dock.audio.currentTime = 1")  # far from the song's end, where the next one would start under the key
     adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")
     tab.wait("dock.audio.paused", 10)
     adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PLAY")

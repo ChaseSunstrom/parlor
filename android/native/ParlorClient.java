@@ -26,8 +26,11 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.CookieHandler;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -355,6 +358,7 @@ public class ParlorClient extends BridgeWebViewClient {
                     return json(200, new JSONObject().put("server", url).toString(), null);
                 } catch (ExecutionException e) {
                     why.add(e.getCause() instanceof Exception ? (Exception) e.getCause() : e);
+                    android.util.Log.w("Parlor", "no Parlor there: " + e.getCause());
                 }
             }
             int told = Address.mostTelling(why);
@@ -380,6 +384,11 @@ public class ParlorClient extends BridgeWebViewClient {
                 if (moved != null && hop < 2) { url = moved; continue; }
                 if (status != 200 || !read(c).contains("\"setup\"")) throw new Address.NotParlor(Address.answered(url, status));
                 return url;
+            } catch (ConnectException e) { // Android's HTTP doesn't say whether the port was shut or nobody was there: a plain connection does
+                try (Socket s = new Socket()) {
+                    s.connect(new InetSocketAddress(c.getURL().getHost(), c.getURL().getPort() < 0 ? c.getURL().getDefaultPort() : c.getURL().getPort()), timeout);
+                }
+                throw e;
             } finally {
                 c.disconnect();
             }
