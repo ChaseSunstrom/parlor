@@ -16,7 +16,7 @@ async function remoteBoot() {
 page("tvs", showTvs, "settings");
 
 async function showTvs(t, [id, all] = []) {
-  if (TV_MODE || onTv()) return location.replace("#/tvremote"); // a TV is worked, it doesn't work others: here a phone is added to it
+  if (onTv() && await tvSelf()) return location.replace("#/tvremote"); // a TV is worked, it doesn't work others: here a phone is added to it
   if (id && /^\d+$/.test(id)) return showRemote(t, +id, all === "all");
   const { tvs } = await api("/api/tv");
   if (t !== ticket) return;

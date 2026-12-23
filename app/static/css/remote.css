@@ -104,6 +104,7 @@
 .rhw .rset .act { flex-direction: row; height: 44px; font-size: var(--t-s); }
 .rhw .rnow { padding: 14px; gap: 10px; background: var(--tone); } .rhw .rnow[hidden] { display: none; } .rhw .rplay { justify-content: flex-start; gap: var(--s2); }
 .rnow .rline i { width: auto; height: 6px; border-radius: 3px; background: var(--tone-2); overflow: hidden; transition: none; } .rline b { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s linear; }
+.rnone { margin: 0; font-size: var(--t-s); }
 .rnow #hwLine { height: 14px; border-radius: 7px; cursor: pointer; }  /* pressed to jump: big enough for a thumb */
 /* a phone on its side: the pad at the right, the rest at the left; and a computer: under its name */
 @media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) {
