@@ -75,6 +75,7 @@ body.tv .lines .card > :is(a, button) { min-height: 84px; } body.tv .lines .s { 
 /* ---------- your music folder's line: how much, a field to find in it, the rest behind ⋯ */
 .picks .filter { flex: 0 1 280px; width: auto; min-width: 0; height: 44px; min-height: 0; border-radius: 22px; padding: 0 16px; border-color: transparent; background: var(--tone); font-size: var(--t-s); }
 .picks .n i { font-style: normal; } .picks .ghost.small { min-height: 44px; border-radius: 22px; }
+.picks .onward { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 var(--s2); color: var(--dim); font-weight: 600; font-size: var(--t-s); } .picks .onward .i { width: 14px; height: 14px; }
 #filterOpen { display: none; }
 @media (max-width: 899px) {
   .picks .wideonly { display: none; }

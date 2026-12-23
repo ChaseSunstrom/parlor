@@ -222,7 +222,8 @@ async function showLibrary(t, [artist, album] = []) {
   const songs = (librarySongs = await loadLibrary().finally(() => clearTimeout(slow)));
   if (one) return showLocalAlbum(t, songs, artist, album);
   const all = shelves(songs).flatMap((a) => a.albums), artists = new Set(songs.map((s) => s.album_artist)).size;
-  if (!songs.length) return paint(t, `${head}</section>${stateBox({ icon: ICON.disc, title: "Your music folder is empty", text: noDownloads() ? "What is put in it shows here." : "Find something you like and download it: it lands here.", action: findButton("Find music") })}`);
+  const lists = `<a class="onward" href="#/playlists">Playlists${ICON.chev}</a>`; // quiet: a page of its own, but none of the menu's
+  if (!songs.length) return paint(t, `${head}<div class="picks"><span class="n"></span>${lists}</div></section>${stateBox({ icon: ICON.disc, title: "Your music folder is empty", text: noDownloads() ? "What is put in it shows here." : "Find something you like and download it: it lands here.", action: findButton("Find music") })}`);
   const render = (q) => {
     const needle = q.trim().toLowerCase(), has = (text) => (text || "").toLowerCase().includes(needle);
     const hits = needle ? all.filter((a) => has(a.artist) || has(a.album) || a.songs.some((s) => has(s.name))) : all;
@@ -231,7 +232,7 @@ async function showLibrary(t, [artist, album] = []) {
   paint(t, `${head}
       <div class="picks mine"><span class="n">${plural(all.length, "album")}<i class="wideonly"> by ${plural(artists, "artist")}, ${plural(songs.length, "song")}</i></span>
         <input class="filter" id="filter" type="search" placeholder="Artist, album or song" aria-label="Filter your library" autocomplete="off">
-        <button class="ghost-round" id="filterOpen" aria-label="Filter your library" aria-expanded="false" aria-controls="filter">${ICON.find}</button>
+        <button class="ghost-round" id="filterOpen" aria-label="Filter your library" aria-expanded="false" aria-controls="filter">${ICON.find}</button>${lists}
         ${onTv() || noDownloads() ? "" : `<button class="ghost-round" id="libMore" aria-label="More for your library" aria-haspopup="dialog">${ICON.more}</button>`}</div></section>
     <div class="wrap" id="shelf">${render("")}</div>`);
   const box = $("#filter");
