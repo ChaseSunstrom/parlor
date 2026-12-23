@@ -1,4 +1,4 @@
-"""The database's side files (-wal and -shm) stay where they are while Parlor runs, and never go missing in silence.
+"""The database and its side files (-wal and -shm) stay where they are while Parlor runs, and never go missing in silence.
 
 What went wrong before (2026-12-12 and 2026-12-23): SQLite deletes the WAL when the last program closes the database, and
 knows that by a lock on the database file. Those are POSIX locks: closing ANY handle a process has on the file drops all
@@ -9,11 +9,15 @@ index, and from then on every query failed.
 
 Two things here:
 - hold(): a lock no close() can drop (an "open file description" lock), which refuses a second process the one lock it
-  needs to delete the WAL, and a connection that stays open, so Parlor always has the WAL in hand.
-- look(): for what no lock stops (rm, a cleanup script), a cheap look every few seconds and before each new connection.
-  While every thread still writes in one deleted WAL that file and the database are whole together: writing stops, the
-  two are checked as a copy, the WAL is put back, and Parlor restarts. When two WALs are in play neither is the truth and
-  no program can put them together: everything is kept beside the database, and Parlor stops using it and says so."""
+  needs to delete the WAL, and a connection that stays open. Parlor always has the database and its WAL in hand.
+- look(): for what no lock stops (rm, mv, a cleanup script), a cheap look every few seconds and before each new
+  connection: is the file at each place still the one Parlor has open? While every thread writes in one WAL, that file and
+  the database are whole together: writing stops, a copy of the two is checked, what is missing is put back, and Parlor
+  restarts. When another database or another WAL is in play, no program can tell what is right: everything is kept, and
+  Parlor stops using the database and says so.
+
+Copies are deleted only when the files in place are proven to be the ones that were checked. "Damaged" is only what SQLite
+calls damage: a full disk or too many open files is trouble that passes, and is tried again."""
 import json
 import logging
 import os
@@ -23,6 +27,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 try:
     import fcntl
@@ -32,17 +37,30 @@ except ImportError:  # Windows
 log = logging.getLogger("parlor.wal")
 OFD_SETLK = 37 if fcntl and sys.platform == "linux" else None  # F_OFD_SETLK, by its number: not every Python has the name
 SHARED_FIRST, SHARED_SIZE = 0x40000000 + 2, 510  # the bytes SQLite locks: shared by whoever has it open, whole by who closes it last
+LOOK = 5  # seconds between two looks: three stat calls
+SURE = 0.1  # a file missing for less than this was only being renamed
 AGAIN = 30  # seconds before another try after one that failed
-LOOK = 5  # seconds between two looks: a list of this process's open files, about a millisecond
+OFTEN, HOUR = 3, 3600  # so many restarts in an hour, then no more: something keeps deleting the files
+PASSES = {3, 5, 6, 8, 9, 10, 13, 14, 15, 22}  # SQLite's codes for trouble that isn't damage: PERM BUSY LOCKED READONLY INTERRUPT IOERR FULL CANTOPEN PROTOCOL NOLFS
 NOTICE = "db-notice.json"
-SEE = "docs/security.md, “If the database's WAL is deleted”"
-STOPPED = ("Parlor stopped using its database so nothing gets damaged: another program changed the database's files while Parlor ran. "
-           f"An admin finds what to do in {SEE}.")
-_held: dict = {}  # database path -> (its file's descriptor with the lock on it, the connection that stays open)
+SEE = "docs/security.md, “If the database's files are deleted or replaced”"
+STOPPED = {  # what people see on every page
+    "mixed": f"Parlor stopped using its database so nothing gets damaged: another program changed the database's files while Parlor ran. An admin finds what to do in {SEE}.",
+    "replaced": f"Parlor stopped using its database: another database was put in its place while Parlor ran. A restart carries on with that one; an admin finds more in {SEE}.",
+    "often": f"Parlor stopped using its database: something keeps deleting the database's files. Everything is saved; an admin finds what to do in {SEE}.",
+}
+TOLD = {  # what an admin reads afterwards; {when}, {where}: the folders with the copies
+    "saved": "On {when} another program deleted a file of Parlor's database; Parlor put it back and restarted itself, and nothing was lost.",
+    "mixed": "On {when} another program changed the files of Parlor's database, so what was changed around then may be missing (copies are in {where}; see {see}).",
+    "replaced": "On {when} another database was put in place of Parlor's while it ran; what Parlor had until then is in {where} (see {see}).",
+    "often": "On {when} something had deleted files of Parlor's database again and again, so Parlor stopped; everything was saved (copies are in {where}; see {see}).",
+}
+_held: dict = {}  # database path -> what hold() keeps open
 _tried = -1e9  # when saving last failed (a full disk, a writer that didn't finish)
+_unread = 0  # how often in a row the memory ran out over the copy: SQLCipher says that of a damaged page too
 stopped = ""  # why Parlor no longer touches the database, in the words people see
-saving = False  # a lost WAL is being saved: whoever starts something with the database waits (core.db)
-lock = threading.RLock()  # opening a connection, and saving a lost WAL: never both at once
+saving = False  # something lost is being saved: whoever starts something with the database waits (core.db)
+lock = threading.RLock()  # opening a connection, and saving: never both at once
 
 
 class Stopped(Exception):
@@ -53,25 +71,50 @@ def restart():
     os._exit(3)  # at once, with writing still held back; non-zero, so "on-failure" restart policies restart it too
 
 
+# --- what Parlor holds -------------------------------------------------------------------------
+
 def _ofd(fd: int, kind: int):
     fcntl.fcntl(fd, OFD_SETLK, struct.pack("hhqqi", kind, os.SEEK_SET, SHARED_FIRST, SHARED_SIZE, 0))
 
 
+def _lock(h):
+    """the lock that keeps other programs from deleting the WAL. h.locked: True, False (somebody was in the way: look() tries again) or None (never here)"""
+    try:
+        _ofd(h.fd, fcntl.F_RDLCK)
+        h.locked = True
+    except (BlockingIOError, PermissionError):  # EAGAIN, EACCES: another program has the database for itself at this moment
+        h.locked = False
+    except OSError as exc:  # a network folder: SQLite's own locks are all there is
+        h.locked = None
+        log.warning("this folder doesn't take the lock that keeps other programs from deleting the database's WAL (%s)", exc)
+
+
+def _of(st) -> tuple:
+    return st.st_dev, st.st_ino
+
+
 def hold(path: Path, connect):
-    """path is open in WAL mode: keep it so. connect() gives the connection that stays open. The descriptor opened here is
-    never closed while Parlor runs: closing it would drop the locks of every connection."""
-    if path in _held:
+    """path is open in WAL mode: keep it so. connect() gives the connection that stays open. The descriptor of the database opened
+    here is never closed while Parlor runs: closing it would drop the locks of every connection. (The WAL has none.)"""
+    if path in _held or OFD_SETLK is None:  # only Linux, as in Parlor's container; Windows deletes no open file
         return
     keeper = connect()
-    keeper.execute("SELECT count(*) FROM sqlite_master").fetchone()  # from here on it has the WAL open
-    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC)
-    _held[path] = (fd, keeper)
-    if OFD_SETLK is None:
-        return
     try:
-        _ofd(fd, fcntl.F_RDLCK)
-    except OSError as exc:  # a network folder: SQLite's own locks are all there is
-        log.warning("this folder doesn't take the lock that keeps other programs from deleting the database's WAL (%s)", exc)
+        keeper.execute("SELECT count(*) FROM sqlite_master").fetchone()  # from here on it has the WAL open
+        place = Path(os.path.realpath(path))  # SQLite puts the side files beside the real file
+        shm = _of(os.stat(f"{place}-shm"))  # never opened here: its locks are POSIX locks too
+        wal = os.open(f"{place}-wal", os.O_RDONLY)
+        fd = os.open(path, os.O_RDONLY)
+    except BaseException:
+        keeper.close()
+        raise
+    h = SimpleNamespace(path=path, keeper=keeper, fd=fd, wal=wal, locked=False, files={
+        path.name: (path, _of(os.fstat(fd))), path.name + "-wal": (Path(f"{place}-wal"), _of(os.fstat(wal))), path.name + "-shm": (Path(f"{place}-shm"), shm)},
+        place=place)
+    _held[path] = h
+    _lock(h)
+    for left in place.parent.glob("recover-*/check"):  # Parlor was killed while it looked through a copy
+        shutil.rmtree(left, ignore_errors=True)
 
 
 def holds(path: Path) -> bool:
@@ -80,52 +123,63 @@ def holds(path: Path) -> bool:
 
 def release():
     """As if Parlor had ended (tests)."""
-    global stopped, _tried, saving
+    global stopped, _tried, _unread, saving
     with lock:
-        for fd, keeper in _held.values():
-            if OFD_SETLK is not None:
-                _ofd(fd, fcntl.F_UNLCK)
-            keeper.close()
-            os.close(fd)
+        for h in _held.values():
+            if h.locked:
+                _ofd(h.fd, fcntl.F_UNLCK)
+            h.keeper.close()
+            os.close(h.wal)
+            os.close(h.fd)
         _held.clear()
-        stopped, _tried, saving = "", -1e9, False
+        stopped, _tried, _unread, saving = "", -1e9, 0, False
 
 
-def _open(path: Path) -> dict:
-    """the side files of this database that Parlor has open: name -> {inode: (descriptor, is it deleted)}"""
-    found: dict = {path.name + "-wal": {}, path.name + "-shm": {}}
-    where = {str(path) + "-wal": path.name + "-wal", str(path) + "-shm": path.name + "-shm"}
+# --- is it all still there? --------------------------------------------------------------------
+
+def _at(file: Path, it: tuple) -> str:
+    """what is at this place: "ours" (the file Parlor has open), "gone", "other", or "unknown" (the folder doesn't answer: no reason to act)"""
     try:
-        fds = os.listdir("/proc/self/fd")  # Linux, as in its container; elsewhere nothing is known
+        return "ours" if _of(os.stat(file)) == it else "other"
+    except FileNotFoundError:
+        return "gone"
     except OSError:
-        return found
-    for fd in fds:
+        return "unknown"
+
+
+def lost(path: Path) -> list:
+    """the files of the database that aren't where Parlor has them open: deleted, moved away, or another file in the place.
+    What it writes in such a file, nothing else can read, and a restart loses it"""
+    h = _held.get(path)
+    return [name for name, (file, it) in h.files.items() if _at(file, it) in ("gone", "other")] if h else []
+
+
+def _others(h) -> dict:
+    """WALs of this database that Parlor's threads hold besides the one of hold(), with something in them: {file: descriptor}"""
+    found, start, ours = {}, f"{h.place}-wal", h.files[h.path.name + "-wal"][1]
+    for fd in os.listdir("/proc/self/fd"):
         try:
             to = os.readlink(f"/proc/self/fd/{fd}")
-            name = where.get(to.removesuffix(" (deleted)"))
-            if name:
-                found[name][os.fstat(int(fd)).st_ino] = (int(fd), to.endswith(" (deleted)"))
+            st = os.fstat(int(fd))
+            if to.startswith(start) and _of(st) != ours and st.st_size and os.readlink(f"/proc/self/fd/{fd}") == to:  # the number may go to another file meanwhile
+                found[_of(st)] = int(fd)
         except OSError:  # closed meanwhile
             pass
     return found
 
 
-def lost(path: Path) -> list:
-    """the side files that were deleted while Parlor has them open: what it writes now is in a file only it can see. A
-    file another program made again in its place is still not the one Parlor writes"""
-    return [name for name, files in _open(path).items() if any(gone for _, gone in files.values())]
-
+# --- saving it ---------------------------------------------------------------------------------
 
 def _copy(fd: int, to: Path):
     """what an open file holds, by its own descriptor: opening and closing the database's file here would drop its locks"""
-    was, at = os.fstat(fd).st_ino, 0
+    was, at = _of(os.fstat(fd)), 0
     with os.fdopen(os.open(to, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as out:
         while part := os.pread(fd, 1 << 20, at):
             out.write(part)
             at += len(part)
         out.flush()
         os.fsync(out.fileno())
-    if os.fstat(fd).st_ino != was:  # its thread ended meanwhile, and the number went to another file
+    if _of(os.fstat(fd)) != was:  # its thread ended meanwhile, and the number went to another file
         raise OSError("a file of the database was closed while it was copied")
 
 
@@ -137,127 +191,216 @@ def _sync(folder: Path):
         os.close(fd)
 
 
+def _damage(exc: Exception) -> bool:
+    """Does this error say the database is damaged? Trouble that passes (a full disk, no free descriptors, busy) is raised: it is
+    tried again. SQLite's own code decides: SQLCipher says plain ERROR of a page that isn't right, and vault.WrongKey wraps any error."""
+    global _unread
+    real = exc
+    while real.__cause__ is not None:
+        real = real.__cause__
+    if isinstance(real, MemoryError):  # memory that ran out, or a page SQLCipher can't read
+        _unread += 1
+        if _unread < 3:
+            raise exc
+        return True
+    code = getattr(real, "sqlite_errorcode", None)
+    if isinstance(real, OSError) or code is None or code & 0xFF in PASSES:
+        raise exc
+    return True
+
+
 def _whole(copy: Path, connect) -> bool:
     """the copied database and its WAL open together, and every page of it is right"""
+    global _unread
     try:
         conn = connect(copy)
         try:
-            return conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            said = conn.execute("PRAGMA quick_check").fetchone()[0]
         finally:
             conn.close()
-    except Exception as exc:  # MemoryError too: what SQLCipher makes of a page that isn't right
-        log.error("the copy of the database can't be read (%s)", type(exc).__name__)
-        return False
+    except Exception as exc:
+        log.error("the copy of the database can't be read (%s: %s)", type(exc).__name__, exc.__cause__ or exc)
+        return not _damage(exc)
+    _unread = 0
+    return said == "ok"
 
 
-def look(path: Path, connect, write):
-    """Is every side file still in its place? If one was deleted: save it and restart (this doesn't return), or stop using
-    the database (Stopped). connect(path) opens a database, write(path, bytes) a file of Parlor's own (the notice)."""
-    global _tried, saving
+def _hold_writing(keeper) -> bool:
+    """Nobody writes from here until the process ends. False: the database is too damaged even for that."""
+    try:
+        if not keeper.in_transaction:
+            keeper.execute("BEGIN IMMEDIATE")
+        return True
+    except Exception as exc:
+        log.error("writing can't be held back (%s: %s)", type(exc).__name__, exc)
+        return not _damage(exc)
+
+
+def _put(copy: Path, to: Path) -> tuple:
+    """The copy to its place, whole or not at all, and never over a file that came there meanwhile. Which file it is now."""
+    new = to.with_name(to.name + ".back")
+    shutil.copyfile(copy, new)
+    try:
+        os.chmod(new, 0o600)
+        with open(new, "rb") as f:
+            os.fsync(f.fileno())
+            it = _of(os.fstat(f.fileno()))
+        try:
+            os.link(new, to)
+        except FileExistsError:
+            raise
+        except OSError:  # a folder that knows no hard links
+            if os.path.lexists(to):
+                raise
+            os.rename(new, to)
+        return it
+    finally:
+        new.unlink(missing_ok=True)
+
+
+def _empty(file: Path, it: tuple) -> bool:
+    """another file is in this place, with nothing in it: SQLite makes one when it opens a database whose files were just deleted"""
+    return _at(file, it) == "other" and file.stat().st_size == 0
+
+
+def _save(h, folder: Path, connect, held_back: bool) -> str:
+    """With writing held back (else the copies are only kept): "saved" when every file is in its place and whole, else why not. The
+    copies stay in the folder either way. Trouble that passes is raised, with everything as it was before."""
+    name = h.path.name
+    db, wal, shm = (h.files[n] for n in (name, name + "-wal", name + "-shm"))
+    more = _others(h)
+    _copy(h.fd, folder / name)
+    _copy(h.wal, folder / f"{name}-wal{'-1' if more else ''}")  # one: beside the copy, as SQLite looks for it
+    for n, fd in enumerate(more.values()):
+        _copy(fd, folder / f"{name}-wal-{n + 2}")
+    theirs = _at(*wal) == "other" and wal[0].stat().st_size > 0 and _of(wal[0].stat()) not in more
+    if theirs:
+        shutil.copyfile(wal[0], folder / f"{name}-wal-on-disk")
+    _sync(folder)
+    if _at(*db) == "other" and not _empty(*db):
+        for file, it in (wal, shm):  # Parlor's own WAL beside another database would damage it; what is in it is in the folder
+            if _at(file, it) == "ours":
+                file.unlink()
+        return "replaced"
+    if not held_back or more or theirs:  # two WALs, one index: neither is the truth
+        return "mixed"
+    test = folder / "check"  # opening a copy changes it, and the copies must stay as they were found
+    test.mkdir(mode=0o700)
+    try:
+        for n in (name, name + "-wal"):
+            shutil.copyfile(folder / n, test / n)
+        if not _whole(test / name, connect):
+            return "mixed"
+    finally:
+        shutil.rmtree(test, ignore_errors=True)
+    back = []
+    try:
+        for file, it in (db, wal):
+            if _empty(file, it):
+                file.unlink()
+        if _at(*db) == "gone":  # first: SQLite deletes a WAL that has no database
+            db = (h.place, _put(folder / name, h.place))
+            back.append(db)
+        if _at(*wal) != "ours":
+            wal = (wal[0], _put(folder / f"{name}-wal", wal[0]))
+            back.append(wal)
+        _sync(h.place.parent)
+        if (_at(*db), _at(*wal)) != ("ours", "ours"):
+            raise OSError("the database's files changed again while they were put back")
+    except BaseException:
+        for file, it in reversed(back):  # as it was: the next try starts from what Parlor has open
+            if _at(file, it) == "ours":
+                file.unlink()
+        raise
+    return "saved"
+
+
+def look(path: Path, connect, read, write):
+    """Is every file of the database still in its place? If not: save it and restart (this doesn't return), or stop using the
+    database (Stopped). connect(path) opens a database; read(path) and write(path, bytes) do a file of Parlor's own (the notice)."""
+    global _tried, saving, stopped
     if stopped:
         raise Stopped(stopped)
-    if path not in _held or not lost(path):
+    h = _held.get(path)
+    if not h:
+        return
+    if h.locked is False:
+        _lock(h)
+    if not lost(path):
         return
     with lock:
         if stopped:
             raise Stopped(stopped)
         if time.monotonic() - _tried < AGAIN:
             raise Stopped("Parlor is saving its database. Try again in a minute.")
-        names = " and ".join(lost(path))
-        log.error("%s was deleted while Parlor runs: saving what is in it", names)
-        fd, keeper = _held[path]
-        folder = path.parent / time.strftime("recover-%Y%m%d-%H%M%S")
+        time.sleep(SURE)
+        if not (names := " and ".join(lost(path))):
+            return
+        log.error("%s was deleted, moved or replaced while Parlor runs: saving what Parlor holds", names)
+        before, now = _note(path, read), time.time()
+        times = [t for t in before.get("times", []) if now - t < HOUR]
+        folder = h.place.parent / time.strftime("recover-%Y%m%d-%H%M%S")
+        kept = [*before.get("folders", []), folder.name]  # with those an admin hasn't read of yet
         saving = True  # SQLite gives the turn to write to whoever asks at the right moment: among busy writers this one might never get it
         try:
-            safe = _save(path, folder, fd, connect, _hold_writing(keeper))
+            held_back = _hold_writing(h.keeper)
+            _tell(path, write, {"at": now, "what": "mixed", "folders": kept, "times": times})  # said first: Parlor may be killed at any step from here
+            folder.mkdir(mode=0o700, parents=True)
+            what = _save(h, folder, connect, held_back)
         except Exception:
             _tried, saving = time.monotonic(), False
-            if keeper.in_transaction:
-                keeper.execute("ROLLBACK")
+            if h.keeper.in_transaction:
+                h.keeper.execute("ROLLBACK")
+            shutil.rmtree(folder, ignore_errors=True)  # nothing is lost by that: Parlor still has the files open
+            _tell(path, write, before)
             raise
-        note = {"at": time.time(), "saved": safe, "folder": "" if safe else folder.name}
-        try:
-            write(path.with_name(NOTICE), json.dumps(note).encode())
-        except Exception:  # the notice is a courtesy: the data is what counts
-            log.exception("couldn't write the notice for the admin")
-        if safe:
-            log.error("everything in the deleted file is saved. Restarting to carry on with it")
-            restart()
-        saving = False
-        _stop(f"what Parlor holds of {names} isn't one whole database. Copies are in {folder}")
-
-
-def _hold_writing(keeper) -> bool:
-    """Nobody writes from here until the process ends. False: the database is too damaged even for that. A writer that
-    doesn't finish in time is an error, and the next look tries again."""
-    try:
-        keeper.execute("BEGIN IMMEDIATE")
-        return True
-    except Exception as exc:
-        if "locked" in str(exc) or "busy" in str(exc):
-            raise
-        log.error("the database can't be read any more (%s)", type(exc).__name__)
-        return False
-
-
-def _stop(why: str):
-    global stopped
-    stopped = STOPPED
-    log.error("Parlor stopped using its database: %s. See %s", why, SEE)
-    raise Stopped(stopped)
-
-
-def _save(path: Path, folder: Path, fd: int, connect, held_back: bool) -> bool:
-    """With writing held back (else the copies are only kept): True when the WAL is back in its place and whole, else its copies stay in the folder."""
-    wal = path.with_name(path.name + "-wal")
-    held = _open(path)[wal.name]
-    folder.mkdir(mode=0o700)
-    kept = False
-    try:
-        _copy(fd, folder / path.name)
-        for n, (its, _) in enumerate(held.values()):  # one: beside the copy, as SQLite looks for it
-            _copy(its, folder / (wal.name + (f"-{n + 1}" if len(held) > 1 else "")))
-        others = wal.exists() and wal.stat().st_ino not in held and wal.stat().st_size > 0
-        if others:
-            shutil.copyfile(wal, folder / (wal.name + "-on-disk"))
-        _sync(folder)
-        if not held_back or len(held) != 1 or others:  # two WALs, one index: neither is the truth
-            kept = True
-            return False
-        test = folder / "check"  # opening a copy changes it, and the copies must stay as they were found
-        test.mkdir(mode=0o700)
-        for name in (path.name, wal.name):
-            shutil.copyfile(folder / name, test / name)
-        whole = _whole(test / path.name, connect)
-        shutil.rmtree(test)
-        if not whole:
-            kept = True
-            return False
-        if not wal.exists() or wal.stat().st_ino not in held:
-            os.replace(folder / wal.name, wal)
-            _sync(path.parent)
-        return True
-    finally:
-        if not kept:
+        if what == "saved":
+            times.append(now)
+            if len(times) > OFTEN:
+                what = "often"
+        if what == "saved":
+            again = before.get("folders")  # an older trouble nobody read of stays said
+            _tell(path, write, {"at": now, "what": before.get("what") if again else what, "folders": again or [], "times": times})
             shutil.rmtree(folder, ignore_errors=True)
+            log.error("everything is saved and in its place. Restarting to carry on with it")
+            restart()
+        _tell(path, write, {"at": now, "what": what, "folders": kept, "times": times})
+        stopped, saving = STOPPED[what], False
+        log.error("Parlor stopped using its database (%s). Copies of what it had are in %s. See %s", what, folder, SEE)
+        raise Stopped(stopped)
+
+
+# --- telling the admin -------------------------------------------------------------------------
+
+def _note(path: Path, read) -> dict:
+    """the notice file: {"at", "what", "folders", "times": the restarts of the last hour}, without "what" once it was read"""
+    file = path.with_name(NOTICE)
+    try:
+        return json.loads(read(file)) if file.exists() else {}
+    except Exception:
+        log.exception("the notice about the database can't be read")
+        return {}
+
+
+def _tell(path: Path, write, note: dict):
+    try:
+        if note.get("what") or note.get("times"):
+            write(path.with_name(NOTICE), json.dumps(note).encode())
+        else:
+            path.with_name(NOTICE).unlink(missing_ok=True)
+    except Exception:  # the notice is a courtesy: the data is what counts
+        log.exception("couldn't write the notice for the admin")
 
 
 def notice(path: Path, read) -> dict:
     """What an admin still has to be told ({} when nothing): {"text", "at"}."""
-    file = path.with_name(NOTICE)
-    if not file.exists():
+    note = _note(path, read)
+    if note.get("what") not in TOLD:
         return {}
-    try:
-        note = json.loads(read(file))
-        when = time.strftime("%Y-%m-%d at %H:%M", time.localtime(note["at"]))
-    except Exception:
-        log.exception("the notice about the database can't be read")
-        return {}
-    if note["saved"]:
-        return {"at": note["at"], "text": f"On {when} another program deleted a file of Parlor's database; Parlor put it back and restarted itself, and nothing was lost."}
-    return {"at": note["at"], "text": f"On {when} another program changed the files of Parlor's database, so what was changed around then may be missing "
-                                      f"(copies are in {note['folder']}; see {SEE})."}
+    when = time.strftime("%Y-%m-%d at %H:%M", time.localtime(note["at"]))
+    return {"at": note["at"], "text": TOLD[note["what"]].format(when=when, where=" and ".join(note.get("folders", [])), see=SEE)}
 
 
-def seen(path: Path):
-    path.with_name(NOTICE).unlink(missing_ok=True)
+def seen(path: Path, read, write):
+    """An admin read it. How often it happened in the last hour stays known."""
+    _tell(path, write, {"times": _note(path, read).get("times", [])})

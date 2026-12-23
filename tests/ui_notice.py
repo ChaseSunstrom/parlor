@@ -55,13 +55,13 @@ def fits(page):
 
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=str(SHELL) if SHELL else None)
-    for saved in (True, False):
-        vault.write(core.DATA / wal.NOTICE, json.dumps({"at": time.time(), "saved": saved, "folder": "recover-20260301-053300"}).encode())
+    for what in ("saved", "mixed", "replaced", "often"):
+        vault.write(core.DATA / wal.NOTICE, json.dumps({"at": time.time(), "what": what, "folders": ["recover-20260301-053300"], "times": []}).encode())
         for kind, size in (("phone", {"width": 390, "height": 844}), ("computer", {"width": 1280, "height": 800})):
             page = sign_in(b, "keeper", size)
-            checks[f"{kind}, saved={saved}: the sentence is there and fits"] = page.locator("#noticeBar").is_visible() and fits(page)
+            checks[f"{kind}, {what}: the sentence is there and fits"] = page.locator("#noticeBar").is_visible() and fits(page)
             if PICS:
-                page.screenshot(path=str(PICS / f"notice-{kind}-{'saved' if saved else 'stopped'}.png"))
+                page.screenshot(path=str(PICS / f"notice-{kind}-{what}.png"))
             page.close()
     page = sign_in(b, "guest", {"width": 1280, "height": 800})
     checks["a member isn't told"] = page.locator("#noticeBar").count() == 0
@@ -72,7 +72,7 @@ with sync_playwright() as pw:
     page.reload()
     page.wait_for_function("ME && ME.name")
     checks["read once, it is gone for good"] = page.locator("#noticeBar").count() == 0
-    wal.stopped = wal.STOPPED
+    wal.stopped = wal.STOPPED["mixed"]
     page.reload()
     page.wait_for_selector("#gate .again")
     checks["a stopped Parlor says why"] = "stopped using its database" in page.inner_text("#gate")

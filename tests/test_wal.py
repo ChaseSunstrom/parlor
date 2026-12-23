@@ -1,8 +1,10 @@
-"""The database's WAL stays Parlor's while it runs, and a lost one is never silent. On 2026-12-23 a second process only looked
+"""The database's files stay Parlor's while it runs, and a lost one is never silent. On 2026-12-23 a second process only looked
 at the database (`python -c "sqlite3.connect(...)"` in the container), and SQLite deleted the WAL under Parlor: every request
-failed for six hours while /api/health said healthy. Real processes, threads and files here."""
+failed for six hours while /api/health said healthy. Real processes, threads, files and limits here."""
+import datetime
 import json
 import os
+import resource
 import shutil
 import sqlite3
 import subprocess
@@ -79,16 +81,47 @@ class Place(unittest.TestCase):
         t.join()
         return got[0]
 
-    def lose(self):
-        for side in ("-wal", "-shm"):
+    def lose(self, *sides):
+        for side in sides or ("-wal", "-shm"):
             Path(f"{self.db}{side}").unlink()
 
-    def saved(self):
-        """look, with the restart caught"""
-        with mock.patch.object(wal, "restart", side_effect=SystemExit) as restart:
-            with self.assertRaises(SystemExit):
+    def look(self):
+        """what a look comes to: "" (nothing to do), "restart", or the exception"""
+        with mock.patch.object(wal, "restart", side_effect=SystemExit):
+            try:
                 core.wal_look()
-        restart.assert_called_once()
+                return ""
+            except SystemExit:
+                return "restart"
+            except Exception as exc:
+                return exc
+
+    def saved(self, **have):
+        """look: it restarts, and afterwards everything is there"""
+        self.assertEqual(self.look(), "restart")
+        self.end()
+        for k, v in have.items():
+            self.assertEqual(core.setting(k), v)
+        self.assertEqual(core.db().execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        self.assertEqual(list(self.data.glob("recover-*")), [], "no copies left behind: all is in its place")
+
+    def stops(self, what):
+        """look: Parlor stops using the database, and keeps what it had"""
+        self.assertIsInstance(self.look(), wal.Stopped)
+        self.assertEqual(wal.stopped, wal.STOPPED[what])
+        self.assertIsInstance(self.thread(lambda: core.setting("a")), wal.Stopped)
+        with self.assertRaises(wal.Stopped):
+            core.set_setting("a", "never")
+        folder, = self.data.glob("recover-*")
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        self.assertIn(folder.name, core.notice()["text"])
+        return folder
+
+    def child(self, code, *args):
+        """a real Parlor of its own, to be killed or to restart"""
+        head = "import os, sys, threading, time\nsys.path.insert(0, sys.argv[1])\nimport core, vault, wal\ndb = str(core.DATA / 'yeerr.db')\n"
+        return subprocess.run([sys.executable, "-c", head + code, APP, *args], capture_output=True, text=True, timeout=60,
+                              env={**os.environ, "DATA_DIR": str(self.data), "KEY_DIR": str(self.keys)})
 
 
 class Kept(Place):
@@ -116,36 +149,69 @@ class Kept(Place):
         self.assertTrue(Path(f"{self.db}-wal").exists())
         self.assertEqual(core.setting("a"), "1")
 
+    def test_a_lock_somebody_was_in_the_way_of_is_taken_later(self):
+        real, tries = wal._ofd, []
 
-class Lost(Place):
-    CHILD = """
-import os, sys, threading
-sys.path.insert(0, sys.argv[1])
-import core
+        def busy_once(fd, kind):
+            tries.append(kind)
+            if len(tries) == 1:
+                raise BlockingIOError("busy")
+            real(fd, kind)
+        with mock.patch.object(wal, "_ofd", busy_once):
+            core.set_setting("a", "1")
+            self.assertEqual(self.look(), "")
+        open(self.db, "rb").close()
+        subprocess.run([sys.executable, "-c", LOOKER, str(self.db)], check=True)
+        self.assertTrue(Path(f"{self.db}-wal").exists(), "the lock was never taken")
+
+    def test_a_system_without_such_locks_runs_without_them(self):
+        """Windows: no fcntl, no os.O_CLOEXEC, and it deletes no open file"""
+        gone = {"O_CLOEXEC": os.O_CLOEXEC}
+        del os.O_CLOEXEC
+        try:
+            with mock.patch.object(wal, "OFD_SETLK", None), mock.patch.object(wal, "fcntl", None):
+                core.set_setting("a", "1")
+                self.assertEqual((core.setting("a"), self.look()), ("1", ""))
+                self.end()
+        finally:
+            os.O_CLOEXEC = gone["O_CLOEXEC"]
+
+    def test_a_database_that_won_t_go_to_wal_mode_can_still_be_written(self):
+        """some network folders: then every commit needs the very lock hold() keeps from others"""
+        class Rollback(sqlite3.Connection):
+            def execute(self, sql, *a):
+                return super().execute("PRAGMA journal_mode=DELETE" if sql == "PRAGMA journal_mode=WAL" else sql, *a)
+        real = vault.connect
+        with mock.patch.dict(os.environ, {"ENCRYPT": "0"}), \
+                mock.patch.object(vault, "connect", lambda path, **kw: real(path, **{**kw, "timeout": 0.2}, factory=Rollback)):
+            core.set_setting("a", "1")
+            self.assertEqual(core.setting("a"), "1")
+            self.assertEqual(self.look(), "")
+            self.end()
+
+
+class Saved(Place):
+    """a file went that no lock protects: it is put back, and Parlor restarts"""
+
+    def test_nothing_is_missing_after_the_restart(self):
+        out = self.child("""
 core.set_setting("before", "1")
-db = str(core.DATA / "yeerr.db")
-os.unlink(db + "-wal"), os.unlink(db + "-shm")   # a cleanup script: no lock stops that
+os.unlink(db + "-wal"), os.unlink(db + "-shm")   # a cleanup script
 core.set_setting("after", "2")                   # an old connection goes on in the deleted file
 threading.Thread(target=lambda: core.setting("before")).start()  # a new one must not start another WAL
 threading.Event().wait(20)
 os._exit(9)
-"""
-
-    def test_a_deleted_wal_is_put_back_before_a_restart_and_nothing_is_missing(self):
-        out = subprocess.run([sys.executable, "-c", self.CHILD, APP], capture_output=True, text=True, timeout=60,
-                             env={**os.environ, "DATA_DIR": str(self.data), "KEY_DIR": str(self.keys)})
+""")
         self.assertEqual(out.returncode, 3, out.stderr[-2000:])
         self.assertEqual((core.setting("before"), core.setting("after")), ("1", "2"))
-        self.assertEqual(core.db().execute("PRAGMA integrity_check").fetchone()[0], "ok")
         self.assertIn("nothing was lost", core.notice()["text"])
-        self.assertEqual(list(self.data.glob("recover-*")), [], "no copies left behind: all is in its place")
+        self.assertEqual(list(self.data.glob("recover-*")), [])
         core.notice_seen()
         self.assertEqual(core.notice(), {})
 
-    BUSY = """
-import os, sys, threading, time
-sys.path.insert(0, sys.argv[1])
-import core
+    def test_every_write_that_was_answered_is_there_after_it_among_busy_writers(self):
+        said = Path(self.dir.name) / "said"
+        out = self.child("""
 core.db()
 said = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_APPEND)
 
@@ -157,47 +223,238 @@ def write(n):
 for n in range(8):
     threading.Thread(target=write, args=(n,), daemon=True).start()
 time.sleep(1)
-db = str(core.DATA / "yeerr.db")
 os.unlink(db + "-wal"), os.unlink(db + "-shm")
 time.sleep(0.5)
 core.wal_look()
 os._exit(9)
-"""
-
-    def test_every_write_that_was_answered_is_there_after_it_among_busy_writers(self):
-        said = Path(self.dir.name) / "said"
-        out = subprocess.run([sys.executable, "-c", self.BUSY, APP, str(said)], capture_output=True, text=True, timeout=60,
-                             env={**os.environ, "DATA_DIR": str(self.data), "KEY_DIR": str(self.keys)})
+""", str(said))
         self.assertEqual(out.returncode, 3, out.stderr[-2000:])
         want, have = set(said.read_text().split()), {r["key"] for r in core.rows("SELECT key FROM settings")}
         self.assertGreater(len(want), 50)
         self.assertEqual(want - have, set())
 
-    def test_only_the_index_deleted_is_a_restart_too(self):
-        core.set_setting("a", "1")
-        Path(f"{self.db}-shm").unlink()
-        self.saved()
-        self.end()
-        self.assertEqual(core.setting("a"), "1")
+    def test_whichever_files_went_all_of_it_is_there(self):
+        """the database too: only its WAL was put back once, and SQLite deletes a WAL without a database: everything was gone"""
+        for sides in (("", "-wal", "-shm"), ("",), ("-wal",), ("-shm",), ("", "-wal")):
+            for written in ("in the WAL", "in the database"):
+                with self.subTest(gone=sides, written=written):
+                    self.end()
+                    shutil.rmtree(self.data)
+                    core.set_setting("a", "1")
+                    if written == "in the database":
+                        core.db().execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                    self.lose(*sides)
+                    self.saved(a="1")
 
-    def test_an_empty_wal_another_program_made_gives_way(self):
+    def test_a_moved_wal_is_as_lost_as_a_deleted_one(self):
+        core.set_setting("a", "1")
+        os.rename(f"{self.db}-wal", f"{self.db}-wal.old")
+        self.saved(a="1")
+
+    def test_a_folder_or_a_database_behind_a_link_is_looked_after_too(self):
+        for link in ("folder", "database"):
+            with self.subTest(link):
+                self.end()
+                real = Path(self.dir.name) / f"real-{link}"
+                real.mkdir()
+                shutil.rmtree(self.data) if self.data.is_dir() and not self.data.is_symlink() else self.data.unlink()
+                if link == "folder":
+                    self.data.symlink_to(real)
+                else:
+                    self.data.mkdir()
+                    (real / "it.db").touch()
+                    self.db.symlink_to(real / "it.db")
+                core.set_setting("a", "1")
+                self.assertEqual(self.look(), "", "all is in its place")
+                for f in real.glob("*-*"):
+                    f.unlink()
+                self.saved(a="1")
+
+    def test_empty_files_sqlite_makes_in_that_moment_give_way(self):
+        core.set_setting("a", "1")
+        self.lose("", "-wal", "-shm")
+        for side in ("", "-wal"):
+            Path(f"{self.db}{side}").touch()
+        self.saved(a="1")
+
+    def test_a_folder_without_hard_links_and_a_file_that_comes_in_between(self):
+        core.set_setting("a", "1")
+        self.lose("", "-wal", "-shm")
+
+        def link(new, to):  # somebody's file is there first: never written over
+            Path(to).write_bytes(b"theirs")
+            raise PermissionError(1, "Operation not permitted")
+        with mock.patch.object(wal.os, "link", link):
+            self.assertIsInstance(self.look(), PermissionError)
+        self.assertEqual(self.db.read_bytes(), b"theirs")
+        self.db.unlink()
+        with mock.patch.object(wal.os, "link", side_effect=PermissionError(1, "Operation not permitted")), mock.patch.object(wal, "_tried", -1e9):
+            self.saved(a="1")
+
+    def test_files_that_go_between_the_look_and_the_connection(self):
+        """health opens its own connection: it neither fails on that moment nor leaves a second WAL behind"""
+        real = vault.connect
+        for sides in (("-wal", "-shm"), ("", "-wal", "-shm")):
+            for work in (core.readable, lambda: self.thread(lambda: core.setting("a"))):
+                with self.subTest(gone=sides):
+                    self.end()
+                    shutil.rmtree(self.data)
+                    core.set_setting("a", "1")
+                    once = [self.lose]
+
+                    def connect(*a, **kw):
+                        while once:
+                            once.pop()(*sides)
+                        return real(*a, **kw)
+                    with mock.patch.object(vault, "connect", connect), mock.patch.object(wal, "restart", side_effect=SystemExit):
+                        try:
+                            self.assertIsInstance(work(), SystemExit)
+                        except SystemExit:
+                            pass
+                    self.assertEqual(wal.stopped, "")
+                    self.end()
+                    self.assertEqual(core.setting("a"), "1")
+
+
+class Calm(Place):
+    """what is no loss is no reason to restart, or to stop for good"""
+
+    def test_the_same_file_in_its_place_again_is_nothing(self):
+        """/proc calls it "(deleted)" all the same; some folders (FUSE, network) look like that by themselves"""
+        core.set_setting("a", "1")
+        w = f"{self.db}-wal"
+        os.link(w, f"{self.db}-x")
+        os.unlink(w)
+        os.rename(f"{self.db}-x", w)
+        self.assertEqual((core.wal_lost(), self.look()), ([], ""))
+
+    def test_a_file_that_is_only_away_for_a_moment_is_nothing(self):
+        core.set_setting("a", "1")
+        w = f"{self.db}-wal"
+        os.rename(w, f"{self.db}-x")
+        with mock.patch.object(wal.time, "sleep", side_effect=lambda s: os.rename(f"{self.db}-x", w)):
+            self.assertEqual(self.look(), "")
+
+    def test_a_folder_that_doesn_t_answer_is_nothing(self):
+        core.set_setting("a", "1")
+        with mock.patch.object(wal.os, "stat", side_effect=OSError(5, "Input/output error")):
+            self.assertEqual((core.wal_lost(), self.look()), ([], ""))
+
+    def passes(self, trouble):
+        """a real limit while the copy is checked: tried again, never "damaged"; then it is saved"""
         core.set_setting("a", "1")
         self.lose()
-        Path(f"{self.db}-wal").write_bytes(b"")
-        self.saved()
-        self.end()
-        self.assertEqual(core.setting("a"), "1")
+        real = vault.connect_copy
 
-    def stops(self, why):
-        with self.assertRaises(wal.Stopped), self.assertLogs("parlor.wal", "ERROR"), \
-                mock.patch.object(wal, "restart", side_effect=AssertionError("restarted: " + why)):
-            core.wal_look()
-        self.assertIsInstance(self.thread(lambda: core.setting("a")), wal.Stopped, why)
-        with self.assertRaises(wal.Stopped):
-            core.set_setting("a", "never")
-        self.assertNotIn(str(self.data), wal.stopped, "people read this")
-        folder, = self.data.glob("recover-*")
-        return folder
+        def limited(path):
+            undo = trouble()
+            try:
+                return real(path)
+            finally:
+                undo()
+        with mock.patch.object(vault, "connect_copy", limited):
+            got = self.look()
+        self.assertIsInstance(got, Exception)
+        self.assertNotIsInstance(got, wal.Stopped)
+        self.assertEqual(wal.stopped, "")
+        self.assertEqual((list(self.data.glob("recover-*")), core.notice()), ([], {}))
+        core.set_setting("b", "2")  # writing goes on meanwhile
+        self.assertIsInstance(self.thread(lambda: core.setting("a")), wal.Stopped, "no new connection meanwhile")
+        with mock.patch.object(wal, "_tried", -1e9):
+            self.saved(a="1", b="2")
+
+    def test_no_free_descriptors_is_not_damage(self):
+        for left in (0, 1):
+            with self.subTest(left=left):
+                self.end()
+                shutil.rmtree(self.data)
+
+                def trouble():
+                    was, taken = resource.getrlimit(resource.RLIMIT_NOFILE), []
+                    resource.setrlimit(resource.RLIMIT_NOFILE, (len(os.listdir("/proc/self/fd")) + 40, was[1]))
+                    try:
+                        while True:
+                            taken.append(os.open("/dev/null", os.O_RDONLY))
+                    except OSError:
+                        pass
+                    for _ in range(left):
+                        os.close(taken.pop())
+
+                    def undo():
+                        for fd in taken:
+                            os.close(fd)
+                        resource.setrlimit(resource.RLIMIT_NOFILE, was)
+                    return undo
+                self.passes(trouble)
+
+    def test_a_disk_that_takes_no_more_is_not_damage(self):
+        def trouble():  # no file may grow: SQLite can't make the copy's index, as on a full disk
+            was = resource.getrlimit(resource.RLIMIT_FSIZE)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (4096, was[1]))
+            return lambda: resource.setrlimit(resource.RLIMIT_FSIZE, was)
+        self.passes(trouble)
+
+    def test_a_full_disk_while_copying_is_tried_again(self):
+        core.set_setting("a", "1")
+        self.lose()
+        with mock.patch.object(wal, "_copy", side_effect=OSError(28, "No space left on device")):
+            self.assertIsInstance(self.look(), OSError)
+        with mock.patch.object(wal, "_tried", -1e9):
+            self.saved(a="1")
+
+    def test_a_put_back_that_fails_half_way_leaves_all_as_it_was(self):
+        core.set_setting("a", "1")
+        self.lose("", "-wal", "-shm")
+        real = wal._put
+        with mock.patch.object(wal, "_put", side_effect=lambda c, to: real(c, to) if to.name == "yeerr.db" else (_ for _ in ()).throw(OSError(28, "full"))):
+            self.assertIsInstance(self.look(), OSError)
+        core.set_setting("b", "2")
+        with mock.patch.object(wal, "_tried", -1e9):
+            self.saved(a="1", b="2")
+
+    def test_memory_that_runs_out_is_tried_again_and_the_third_time_it_is_damage(self):
+        core.set_setting("a", "1")
+        self.lose()
+        with mock.patch.object(vault, "connect_copy", side_effect=MemoryError()):
+            for _ in range(2):
+                with mock.patch.object(wal, "_tried", -1e9):
+                    self.assertIsInstance(self.look(), MemoryError)
+            wal._tried = -1e9
+            self.stops("mixed")
+
+
+class Unsure(Place):
+    """another database or another WAL is in play, or a page is damaged: nothing is guessed, everything is kept"""
+
+    def rows_of(self, pair):
+        """what the kept copies hold"""
+        with tempfile.TemporaryDirectory() as d:
+            for side in ("", "-wal"):
+                if (pair / f"yeerr.db{side}").exists():
+                    shutil.copyfile(pair / f"yeerr.db{side}", f"{d}/yeerr.db{side}")
+            c = vault.connect_copy(Path(d) / "yeerr.db")
+            try:
+                return {k: v for k, v in c.execute("SELECT key, value FROM settings")}
+            finally:
+                c.close()
+
+    def test_a_backup_put_in_place_while_parlor_runs(self):
+        """Parlor's WAL never goes beside it (it couldn't be opened then), and what Parlor had is kept"""
+        for removed in (("-wal", "-shm"), ()):
+            with self.subTest(removed=removed):
+                self.end()
+                shutil.rmtree(self.data)
+                core.set_setting("a", "old")
+                backup = core.backup_db(datetime.date(2026, 3, 1))
+                core.set_setting("a", "new")
+                shutil.copyfile(backup, self.data / "yeerr.db.new")
+                os.replace(self.data / "yeerr.db.new", self.db)
+                self.lose(*removed) if removed else None
+                folder = self.stops("replaced")
+                self.assertEqual(self.rows_of(folder)["a"], "new")
+                self.assertFalse(Path(f"{self.db}-wal").exists())
+                self.end()
+                self.assertEqual(core.setting("a"), "old", "after a restart Parlor runs on the backup")
 
     def test_two_wals_held_are_both_kept_and_neither_is_trusted(self):
         """what the box had: old threads in the deleted WAL, new ones in another, both by one index"""
@@ -206,47 +463,102 @@ os._exit(9)
         self.lose()
         other = vault.connect(self.db, isolation_level=None)  # round core.db(), which would have looked first
         self.addCleanup(other.close)
-        self.assertEqual(len(wal._open(self.db)["yeerr.db-wal"]), 2)
-        folder = self.stops("two WALs")
+        other.execute("INSERT INTO settings(key, value) VALUES ('b', '2')")
+        folder = self.stops("mixed")
         self.assertEqual(sorted(p.name for p in folder.iterdir()), ["yeerr.db", "yeerr.db-wal-1", "yeerr.db-wal-2"])
-        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
-        self.assertIn(folder.name, core.notice()["text"])
 
     def test_a_wal_another_program_wrote_in_is_kept_not_replaced(self):
         core.set_setting("a", "1")
         self.lose()
         Path(f"{self.db}-wal").write_bytes(b"theirs")
-        folder = self.stops("another's WAL")
+        folder = self.stops("mixed")
         self.assertEqual((folder / "yeerr.db-wal-on-disk").read_bytes(), b"theirs")
         self.assertEqual(Path(f"{self.db}-wal").read_bytes(), b"theirs")
+        self.assertEqual(self.rows_of(folder)["a"], "1")
 
-    def test_a_copy_that_isn_t_whole_is_never_put_back(self):
-        core.set_setting("a", "1")
-        self.lose()
-        for what in ("_whole", "_hold_writing"):  # the copy is damaged; the database is too damaged to hold writing back
-            with self.subTest(what), mock.patch.object(wal, what, return_value=False):
-                folder = self.stops("damaged")
+    def test_a_damaged_page_stops_it_and_isn_t_tried_for_ever(self):
+        for where in (100, 4096 * 5 + 100):  # the first page, and one in the middle: SQLCipher says "SQL logic error" of that one
+            with self.subTest(where=where):
+                self.end()
+                shutil.rmtree(self.data)
+                for i in range(200):
+                    core.set_setting(f"k{i}", "v" * 300)
+                core.db().execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                fd = os.open(self.db, os.O_WRONLY)
+                os.pwrite(fd, b"x" * 500, where)
+                os.close(fd)
+                self.lose()
+                folder = self.stops("mixed")
                 self.assertEqual(sorted(p.name for p in folder.iterdir()), ["yeerr.db", "yeerr.db-wal"])
                 self.assertFalse(Path(f"{self.db}-wal").exists())
-                shutil.rmtree(folder)
-                wal._held[self.db][1].execute("ROLLBACK") if wal._held[self.db][1].in_transaction else None
-                wal.stopped = ""
 
-    def test_a_full_disk_is_tried_again_and_writing_goes_on_meanwhile(self):
+
+class Told(Place):
+    def test_killed_at_any_step_what_it_had_is_in_place_or_the_admin_is_told_where(self):
+        steps = {"folder": "Path.mkdir", "copy 1": "wal._copy", "copy 2": "wal._copy", "checked": "wal._whole", "back": "wal._put", "in place": "wal._sync"}
+        for gone in (("-wal", "-shm"), ("", "-wal", "-shm")):
+            for step, name in steps.items():
+                with self.subTest(step, gone=gone):
+                    self.end()
+                    shutil.rmtree(self.data)
+                    self.data.mkdir()
+                    at = 2 if step in ("folder", "copy 2", "in place") else 1  # (the notice makes sure of its folder first)
+                    out = self.child(f"""
+from pathlib import Path
+core.set_setting("a", "1")
+owner, _, name = {name!r}.rpartition(".")
+owner = Path if owner == "Path" else wal
+real, calls = getattr(owner, name), []
+
+def then_killed(*a, **kw):
+    got = real(*a, **kw)
+    calls.append(1)
+    if len(calls) == {at}:
+        os._exit(9)
+    return got
+for side in {gone!r}:
+    os.unlink(db + side)
+setattr(owner, name, then_killed)
+core.wal_look()
+""")
+                    self.assertEqual(out.returncode, 9, out.stderr[-1500:])
+                    if core.setting("a") != "1":
+                        folder, = self.data.glob("recover-*")
+                        self.assertIn(folder.name, core.notice().get("text", ""), "lost in silence")
+                        if step not in ("folder", "copy 1"):
+                            self.assertEqual(Unsure.rows_of(self, folder)["a"], "1")
+                    self.assertEqual(list(self.data.glob("recover-*/check")), [])
+
+    def test_something_that_keeps_deleting_them_ends_in_a_stop_not_in_a_loop(self):
         core.set_setting("a", "1")
+        for _ in range(wal.OFTEN):
+            self.lose()
+            self.saved(a="1")
+            core.notice_seen()  # that it was read doesn't start the count again
         self.lose()
-        with mock.patch.object(wal, "_copy", side_effect=OSError("No space left on device")), self.assertRaises(OSError):
-            core.wal_look()
-        core.set_setting("b", "2")
-        self.assertIsInstance(self.thread(lambda: core.setting("a")), wal.Stopped, "no new connection meanwhile")
-        self.assertEqual(wal.stopped, "")
-        with mock.patch.object(wal, "_tried", -1e9):
-            self.saved()
+        self.stops("often")
         self.end()
-        self.assertEqual(core.setting("b"), "2")
+        self.assertEqual(core.setting("a"), "1", "everything is in its place for the next start")
 
+    def test_an_older_trouble_nobody_read_of_stays_said(self):
+        core.set_setting("a", "1")
+        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "what": "mixed", "folders": ["recover-old"], "times": []}).encode())
+        self.lose()
+        self.assertEqual(self.look(), "restart")
+        self.assertIn("recover-old", core.notice()["text"])
 
-class Said(Place):
+    def test_a_recover_folder_doesn_t_open_the_data_folder_to_others(self):
+        core.db()
+        (self.data / "recover-20260301-053300").mkdir()
+        os.chmod(self.data, 0o755)
+        vault.lock_down(self.data)
+        self.assertEqual(self.data.stat().st_mode & 0o777, 0o700)
+
+    def test_what_people_read_names_no_folder_of_the_server(self):
+        for text in wal.STOPPED.values():
+            self.assertNotIn("/config", text)
+            self.assertIn(wal.SEE.split("“")[1].strip("”"), (Path(APP).parent / "docs" / "security.md").read_text())
+
     def test_health_fails_when_a_query_fails_and_recovers(self):
         c = env.client()
         self.assertEqual(c.get("/api/health").json(), {"ok": True})
@@ -271,11 +583,11 @@ class Said(Place):
 
     def test_a_stopped_parlor_says_so_in_one_sentence_everywhere(self):
         core.db()
-        with mock.patch.object(wal, "stopped", wal.STOPPED):
+        with mock.patch.object(wal, "stopped", wal.STOPPED["mixed"]):
             c = env.client()
             for path in ("/api/me", "/api/auth/state", "/music/api/playlists", "/api/health"):
                 r = c.get(path)
-                self.assertEqual((r.status_code, r.json()["detail"]), (503, wal.STOPPED), path)
+                self.assertEqual((r.status_code, r.json()["detail"]), (503, wal.STOPPED["mixed"]), path)
 
     def test_the_notice_is_for_admins_and_goes_when_read(self):
         core.db()
@@ -285,7 +597,7 @@ class Said(Place):
             auth.create_user(name, "correct horse", is_admin)
             self.assertEqual(who.post("/api/auth/login", json={"name": name, "password": "correct horse"}, headers=env.H).status_code, 200)
         self.assertNotIn("notice", c.get("/api/me").json())
-        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "saved": True, "folder": ""}).encode())
+        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "what": "saved", "folders": [], "times": []}).encode())
         self.assertIn("restarted itself", c.get("/api/me").json()["notice"])
         self.assertNotIn("notice", m.get("/api/me").json())
         self.assertEqual(m.delete("/api/settings/notice", headers=env.H).status_code, 403)

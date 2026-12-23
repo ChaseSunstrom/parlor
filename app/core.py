@@ -230,6 +230,22 @@ _local = threading.local()
 _ready: set = set()
 
 
+def _connect(path: Path, timeout: float):
+    """A new connection, with wal.lock held. Never to a second WAL: one opened after the WAL was deleted would make its own"""
+    for _ in range(3):
+        wal_look()
+        try:
+            conn = vault.connect(path, timeout=timeout, isolation_level=None, check_same_thread=False)
+        except Exception:
+            if not wal_lost():
+                raise
+            continue  # the files went in that very moment: the look deals with it
+        if not wal_lost():
+            return conn
+        conn.close()  # it has written nothing yet
+    raise wal.Stopped("Parlor is saving its database. Try again in a minute.")
+
+
 def db() -> sqlite3.Connection:
     """This thread's connection (sqlite connections can't be shared across threads)."""
     path = DATA / "yeerr.db"  # compat: the database keeps its first name
@@ -239,14 +255,10 @@ def db() -> sqlite3.Connection:
     if conn is None or getattr(_local, "path", None) != path:
         path.parent.mkdir(parents=True, exist_ok=True)
         with wal.lock:  # one thread converts an old plain database; the others wait for it
-            wal_look()  # a connection opened after the WAL was deleted would write in another one
-            conn = vault.connect(path, timeout=30, isolation_level=None, check_same_thread=False)
+            conn = _connect(path, 30)
+            mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
             conn.row_factory = vault.row_type(conn)
-            conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA foreign_keys=ON")
-            if wal.holds(path) and wal_lost():  # in that very moment: this one has written nothing yet
-                conn.close()
-                wal_look()
             if path not in _ready:
                 conn.executescript(SCHEMA)
                 for table, column, decl in COLUMNS:  # columns added after a table first shipped
@@ -256,7 +268,8 @@ def db() -> sqlite3.Connection:
                         except vault.OperationalError:  # another process added it first
                             pass
                 _ready.add(path)
-            wal.hold(path, lambda: vault.connect(path, timeout=10, isolation_level=None, check_same_thread=False))
+            if mode == "wal":  # in any other mode Parlor's own writes need the lock that hold() keeps others from
+                wal.hold(path, lambda: vault.connect(path, timeout=10, isolation_level=None, check_same_thread=False))
         _local.db, _local.path = conn, path
     if wal.saving and not conn.in_transaction:  # what is under way finishes; the rest waits until the WAL is saved
         with wal.lock:
@@ -297,17 +310,17 @@ def backup_due(now: datetime.datetime) -> bool:
 
 
 def wal_lost() -> list:
-    """the database's side files that were deleted while Parlor has them open (wal.py)"""
+    """the database's files that aren't where Parlor has them open (wal.py)"""
     return wal.lost(DATA / "yeerr.db")
 
 
 def wal_look():
     """Nothing when they are all in place. Else what was in them is saved and Parlor restarts, or wal.Stopped"""
-    wal.look(DATA / "yeerr.db", vault.connect_copy, vault.write)
+    wal.look(DATA / "yeerr.db", vault.connect_copy, vault.read, vault.write)
 
 
 def start_watch():
-    """Every few seconds: are the database's side files still in their place? (Called once at startup.)"""
+    """Every few seconds: are the database's files still in their place? (Called once at startup.)"""
     def loop():
         while not wal.stopped:
             try:
@@ -315,7 +328,7 @@ def start_watch():
             except wal.Stopped:  # it said why in the log
                 pass
             except Exception:
-                log.exception("the database's WAL is lost and couldn't be saved yet; Parlor tries again")
+                log.exception("a file of the database is lost and couldn't be saved yet; Parlor tries again in half a minute")
             time.sleep(wal.LOOK)
 
     threading.Thread(target=loop, daemon=True, name="db-watch").start()
@@ -328,8 +341,7 @@ def readable() -> bool:
     try:
         one(ask)
         with wal.lock:
-            wal_look()
-            fresh = vault.connect(DATA / "yeerr.db", timeout=5)
+            fresh = _connect(DATA / "yeerr.db", 5)
         try:
             fresh.execute(ask).fetchone()
         finally:
@@ -352,7 +364,7 @@ def notice() -> dict:
 
 
 def notice_seen():
-    wal.seen(DATA / "yeerr.db")
+    wal.seen(DATA / "yeerr.db", vault.read, vault.write)
 
 
 def start_backups():

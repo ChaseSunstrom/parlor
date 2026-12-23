@@ -318,7 +318,7 @@ def lock_down(folder: Path):
                 for c in p.iterdir():
                     if c.is_file() and not c.is_symlink():
                         os.chmod(c, 0o600)
-        if all(p.name in OWN or p.name.startswith("yeerr.db") for p in folder.iterdir()):
+        if all(p.name in OWN or p.name.startswith(("yeerr.db", "recover-")) for p in folder.iterdir()):
             os.chmod(folder, 0o700)
     except OSError as exc:
         log.warning("couldn't make %s private: %s", folder, exc)
