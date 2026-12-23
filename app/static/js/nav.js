@@ -66,17 +66,6 @@ function tabsHtml(at) {
   return shown.map((g) => `<a href="${groupHref(g)}" data-nav="${g.key}" aria-label="${esc(g.label)}"${lit(on(g))}>${ICON[g.icon]}<span>${esc(g.label)}</span></a>`).join("");
 }
 
-/** the You page: your pages as tiles, then every section's pages, so everything is two taps away on a phone */
-function youHtml() {
-  const you = NAV.find((g) => g.key === "you");
-  const tile = ([label, href, note, icon]) => `<a class="you-tile" href="${href}"><span class="ic">${ICON[icon || you.icon]}</span><span><b>${esc(label)}</b><small>${esc(note || "")}</small></span></a>`;
-  const pages = pagesOf(you);
-  return `<div class="you-grid">${pages.map(tile).join("")}
-      <button class="you-tile" data-logout><span class="ic">${ICON.door}</span><span><b>Sign out</b><small>On this device</small></span></button></div>
-    <div class="you-more">${NAV.filter((g) => g.pages && g !== you).map((g) => `<section data-g="${g.key}"><h3>${ICON[g.icon]}${esc(g.label)}</h3>
-      ${g.pages.map(([label, href]) => `<a href="${href}">${esc(label)}</a>`).join("")}</section>`).join("")}</div>`;
-}
-
 /** the current section's pages as a row (phones and tablets, under the header; the sidebar has them on wide screens) */
 function subnavHtml(at) {
   const g = NAV.find((x) => x.key === at.group);

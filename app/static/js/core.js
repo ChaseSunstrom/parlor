@@ -1,7 +1,7 @@
 /* Shared helpers, the API client, the router and the search box. */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-const main = $("#main"), stage = $("#view"), input = $("#q"), drawer = $("#queue");
+const main = $("#main"), stage = $("#view"), input = $("#q");
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ESC[c]);
 const tint = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#3a3550");
@@ -503,13 +503,12 @@ $("#account").addEventListener("click", (e) => {
     <a href="#/settings" role="menuitem">${ICON.gear}Settings</a>
     <a href="#/yt/history" role="menuitem">${ICON.clock}Watch history</a>
     <a href="#/requests" role="menuitem">${ICON.film}Your requests</a>
-    <button data-logout role="menuitem">${ICON.door}Sign out</button>`;
+    <button data-sign-out role="menuitem">${ICON.door}Sign out</button>`;
   menuEl.hidden = false;
   $("#account").setAttribute("aria-expanded", "true");
 });
 document.addEventListener("click", (e) => {
   if (!e.target.closest("#accountMenu, .popover, [data-pop]")) closeMenus();
-  if (e.target.closest("[data-logout]")) deviceForget().then(() => post("/api/auth/logout")).finally(() => location.reload());
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
 

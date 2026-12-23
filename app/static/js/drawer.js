@@ -2,7 +2,6 @@
    panel. On a phone it is a sheet: a tap beside it, a drag down, Back and Esc close it. From 900 px it stands at the right,
    beside a page that can still be used. Every list on it, and qBittorrent's (torrents.js), is made of the same rows. */
 
-$("#queue")?.remove(); // index.html held its place
 const queueBox = document.createElement("dialog");
 queueBox.id = "queue";
 queueBox.className = "queue";

@@ -121,7 +121,7 @@ with sync_playwright() as p:
             page.wait_for_selector(".pgrid .pcard")
             opened(page, "#/media", "main a[href='#/sets']")
             checks["desk: Films & shows links Collections, and lights Browse"] = page.locator("main a[href='#/sets']").count() >= 1 and page.get_attribute("#side a:not(.side-head)[href='#/request']", "aria-current") == "page"
-            opened(page, "#/lidarr", "#lidarrForm")
+            opened(page, "#/lidarr", "main .nothing")  # no Lidarr in this test: the page says so
             checks["desk: asking for music is under Request, with Back"] = ("Request music" in page.inner_text("main h1") and page.get_attribute("#side a:not(.side-head)[href='#/request']", "aria-current") == "page"
                                                                         and page.locator("#back").is_visible())
             page.click("#side a.side-head:has-text('Library')")
