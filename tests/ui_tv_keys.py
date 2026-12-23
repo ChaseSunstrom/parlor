@@ -236,24 +236,26 @@ with sync_playwright() as pw:
         press(*[U] * 4)
         press(D)
         at = focus()
-        n = js("document.activeElement.selectedIndex")
+        sort = ":is(select[aria-label=Sort], [data-pick][aria-label^=Sort])"  # a list, or a button that says what is in force
+        said = lambda: js("(s) => { const a = document.querySelector(s); return a.selectedOptions?.[0].text || a.textContent.trim(); }", sort)  # noqa: E731
+        n = said()
         checks["Down from the page links: Sort and Show, not past them"] = ("Sort" in at or "Show" in at) or print("  ", at)
-        js("document.querySelector('select[aria-label=Sort]').focus()")
+        js("(s) => document.querySelector(s).focus()", sort)
         press(OK)
         t.wait_for_timeout(400)
         t.screenshot(path=str(OUT / "sort.png"))
         opened = js("document.querySelectorAll('dialog[open] button').length") >= 3
         press(BACK)
-        same = js("document.activeElement.selectedIndex") == n and js("location.hash").startswith("#/jf/movies")
-        js("document.querySelector('select[aria-label=Sort]').focus()")
+        same = said() == n and "Sort" in focus() and js("location.hash").startswith("#/jf/movies")
+        js("(s) => document.querySelector(s).focus()", sort)
         press(OK)
         press(D, OK)
         t.wait_for_timeout(1200)
-        checks["OK on Sort shows every order; Back leaves it as it was; OK takes one, the focus stays on Sort"] = opened and same and js("document.querySelector('select[aria-label=Sort]').selectedIndex") != n and "Sort" in focus() or print("  ", opened, same, focus())
+        checks["OK on Sort shows every order; Back leaves it as it was; OK takes one, the focus stays on Sort"] = opened and same and said() != n and "Sort" in focus() or print("  ", opened, same, focus())
 
     @step
     def boxes():
-        open_("#/settings", ".panel")
+        open_("#/settings", "#view h1")
         js("""document.querySelector('#view').insertAdjacentHTML('afterbegin', '<div class="wrap" id="probe"><button id="p0">Before</button><form id="pf"><label class="field"><span>A name</span><input id="p1"></label></form><button id="p2">After</button><input type="range" id="p3" min="0" max="100" value="50"></div>');
           document.querySelector('#probe').style.cssText = 'display:flex;gap:40px'; window.said = []; document.querySelector('#p1').addEventListener('change', (e) => said.push(e.target.value)); document.querySelector('#p1').focus()""")
         press(OK)
@@ -289,6 +291,13 @@ with sync_playwright() as pw:
         press(OK)
         t.wait_for_timeout(1000)
         checks["what was pressed goes a moment later: the focus is on what was beside it"] = inside("#probe") or print("  ", focus())
+
+    @step
+    def late():  # the page's head is there at once, its films fail a moment later
+        t.route("**/api/jf/items?*", lambda r: (time.sleep(.7), r.fulfill(status=502, json={"detail": "Jellyfin didn't answer", "code": "jellyfin_down", "do": "Try again in a moment.", "retry": True}))[1])
+        open_("#/jf/shows", "[data-failed]", 700)
+        t.unroute("**/api/jf/items?*")
+        checks["a page that fails after its head was drawn: the focus moves to Try again"] = "Try again" in focus() or print("  ", focus())
 
     @step
     def row_end():

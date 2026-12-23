@@ -33,7 +33,7 @@ const tvLayer = () => $("#tvAsk") || $$("dialog[open]").pop() || $$("#queueMenu,
 /** on a TV the focus is never on nothing: when a page has just painted, or what held the focus is gone, it lands on what is
     nearest to where it was, or on what the page is for (the rail only when there is nothing else). Something open over the
     page takes it, and gives it back when it closes */
-let tvSpot = null, tvBehind = null, tvParked = null; // where it was last; what had it before a layer opened; the menu, while a page has nothing yet
+let tvParkedAt = 0, tvSpot = null, tvBehind = null, tvParked = null; // where it was last; what had it before a layer opened; where it landed by itself, until a key is pressed
 function tvLand(all) {
   const scope = tvScope(), held = document.activeElement;
   if (!all && (!onTv() || (held !== document.body && held !== tvParked && tvShown(held) && (!scope || scope.contains(held))))) return;
@@ -46,15 +46,17 @@ function tvLand(all) {
   }
   if (tvBehind) { const back = all.includes(tvBehind) && tvBehind; tvBehind = null; if (back) return back.focus({ preventScroll: true }); }
   if ($("#view > .note.wait")) return; // the page isn't here yet
-  if (tvSpot?.hash === location.hash && !tvSpot.el.isConnected) { // it was taken out or drawn again: the nearest thing to where it was
+  if (tvSpot && tvSpot.n === history.state?.n && !tvSpot.el.isConnected) { // it was taken out or drawn again: the nearest thing to where it was
     const far = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left - tvSpot.x, r.top + scrollY - tvSpot.y); };
-    const near = all.filter((el) => el.closest("#view, #pages")).sort((a, b) => far(a) - far(b))[0];
+    const near = all.filter((el) => el.closest(tvSpot.view ? "#view" : "#view, #pages")).sort((a, b) => far(a) - far(b))[0];
     if (near) { near.focus({ preventScroll: true }); return tvShow(near); }
+    if (tvWaits()) return; // still being drawn: it is on its way
   }
   const first = (sel) => all.find((el) => el.matches(sel)); // a page that failed: Try again; one title: what it is for; else the row of pages, or the first thing in the page
   const to = first("#view [data-failed] button") || first("#view .actbar .primary") || first("#pages [aria-current]") || all.find((el) => el.closest("#view")) || (tvWaits() ? null : tvHere() || all[0]);
   if (to !== held) to?.focus({ preventScroll: true });
-  tvParked = to?.closest("#side") ? to : null; // what comes later still gets the focus
+  if (tvParked !== to) tvParkedAt = Date.now();
+  tvParked = to && Date.now() - tvParkedAt < 15e3 ? to : null; // what the page is for may come later (its answer, or Try again): it still gets the focus
 }
 document.addEventListener("focusin", (e) => {
   if (!onTv() || e.target === document.body) return;
@@ -62,7 +64,7 @@ document.addEventListener("focusin", (e) => {
   if (e.target !== tvWritten) tvWritten = null;
   if (e.target.matches(TV_TEXT)) e.target.inputMode = "none"; // the TV's own keyboard would come up at a touch of the arrows: OK opens Parlor's (tvKeyboard)
   const r = e.target.getBoundingClientRect();
-  tvSpot = { hash: location.hash, el: e.target, x: r.left, y: r.top + scrollY };
+  tvSpot = { n: history.state?.n, el: e.target, view: !!e.target.closest("#view"), x: r.left, y: r.top + scrollY };
 });
 
 let tvLeft = null; // what had the focus when Left went to the menu: Right goes back to it
@@ -73,7 +75,6 @@ const tvRowOf = (head) => { const row = head?.nextElementSibling; return row?.ma
 function tvMove(dir) {
   const all = tvStops(), scope = tvScope(), held = document.activeElement;
   const cur = all.includes(held) ? held : null, side = dir === "left" || dir === "right";
-  tvParked = null;
   if (cur && cur === tvSlider && side) return tvGrip(cur, dir);
   if (!cur && dir === "left" && tvWaits()) return tvHere()?.focus(); // a page that takes long: the menu can be asked for
   if (!cur) return tvLand(all);
@@ -354,6 +355,7 @@ function tvOk(el) {
     typing, a cast */
 function tvDo(m) {
   const p = tvPlayer(), t0 = performance.now();
+  tvParked = null;
   switch (m.cmd) {
     case "key":
       if (m.key !== "home" && tvScreenKey(m.key)) break; // a screen with its own keys: Home's rows, the player (tvhome.js)
