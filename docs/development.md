@@ -27,6 +27,7 @@ python3 tests/smoke.py http://127.0.0.1:8800                     # live check ag
 | `app/static/` | The whole UI, with no build step. |
 | `app.css`, `css/` | The looks: `app.css` has the colours, sizes and steps; `css/shell.css` the frame (bar, tabs, sidebar, what floats), `css/parts.css` every shared part, then a file per area; `css/tv.css` comes last and has the TV's. The service worker keeps all that `index.html` links. |
 | `js/core.js`, `js/ui.js`, `js/nav.js` | The router, Back and the frame (`core.js`); the parts every page is drawn with: card, sheet, action row, empty and error state (`ui.js`); the menu (`nav.js`). |
+| `js/old.js` | Older engines (an LG set of 2022 to 2024, an iPhone before iOS 16.2): reads the stylesheets once at start and says them in words such an engine knows. A new one leaves at its first line. `tests/old_tv.py` shoots the TV in Chromium 87 and 108. |
 | `js/library.js`, `js/item.js`, `js/play.js`, `js/reader.js` | The library's lists; one title's page; a film playing; a book. `js/watch.js` and `js/ytplay.js` are the same for YouTube. |
 | `js/music.js` | music-fndr's page code (in `app/static/`). |
 | `tv.py`, `js/tv.js`, `js/remote.js` | TVs: pairing, the event stream and commands (`tv.py`); Parlor on the TV, where everything that changes it goes through `tvDo` (`tv.js`); the phone's side, where every command goes through `tvSend` (`remote.js`). `tvhw.py` and `cast.py` work the TV set itself. |
