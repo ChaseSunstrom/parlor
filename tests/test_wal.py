@@ -713,12 +713,13 @@ core.wal_look()
             "a damaged notice": notice(vault.SEALED + b"!!"), "half a notice": notice(b'{"what": "mix'), "a notice of another key": other_key,
             "JSON that is no object": notice(b"[]"), "folders that are no list": notice(b'{"folders": 3}'), "a folder in the notice's place": lambda: (self.data / wal.NOTICE).mkdir(),
             "a notice that names copies": notice(b'{"at": 1, "what": "mixed", "folders": ["recover-old"], "times": []}'),
+            "a notice with a count only": notice(b'{"times": [1]}'), "only a notice that was put aside": file("db-notice.json.unread-2"),
             "copies, and no notice": file("recover-20260301-053300/yeerr.db"), "only the WALs of two": file("recover-20260301-053300/yeerr.db-wal-1"),
             "a night's copy": file("backups/yeerr-2026-03-01.db"), "a WAL with something in it": file("yeerr.db-wal"), "the plain copy of the conversion": file("yeerr.db.plain-backup"),
         }
         first = {
             "nothing": lambda: None, "an empty folder": lambda: (self.data / "recover-20260301-053300").mkdir(), "an empty WAL": file("yeerr.db-wal", b""),
-            "a count without folders": notice(b'{"times": [1]}'), "an empty backups folder": lambda: (self.data / "backups").mkdir(), "a key made before": lambda: vault.key(),
+            "an empty backups folder": lambda: (self.data / "backups").mkdir(), "a key made before": lambda: vault.key(),
         }
         for empty in (False, True):  # a second process that only looks makes an empty yeerr.db
             for what, make in {**said, **first}.items():
@@ -739,6 +740,28 @@ core.wal_look()
                         self.assertEqual({p: p.read_bytes() for p in before}, before, "what says so is still there")
                         self.assertEqual(self.db.exists() and self.db.stat().st_size, 0 if empty else False)
                     (self.keys / "db.key").unlink(missing_ok=True)
+
+    def test_copies_of_a_database_behind_a_link_of_another_name_are_seen(self):
+        """they are named after the link, and lie beside the real file"""
+        real = Path(self.dir.name) / "elsewhere"
+        real.mkdir()
+        (real / "it.db").touch()
+        self.db.symlink_to(real / "it.db")
+        core.set_setting("a", "1")
+        for side in ("", "-wal", "-shm"):
+            Path(f"{real / 'it.db'}{side}").unlink()
+        with mock.patch.object(wal, "_whole", return_value=False):
+            self.assertIsInstance(self.look(), wal.Stopped)
+        self.end()
+        (self.data / wal.NOTICE).unlink()  # the copies alone say it
+        kept, = real.glob("recover-*")
+        for at in (kept, self.data / kept.name):  # beside the real file, and in the data folder
+            if at != kept:
+                shutil.move(kept, at)
+            with self.subTest(at.parent.name):
+                env.yeerr.start()
+                self.assertEqual((wal.stopped, (real / "it.db").exists()), (wal.STOPPED["missing"], False))
+            self.end()
 
     def test_a_start_without_database_and_key_makes_neither(self):
         """the key folder isn't there (not mounted, say) and nor is the database: a new key would only be in the way of the old one"""

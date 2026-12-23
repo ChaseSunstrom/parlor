@@ -414,10 +414,10 @@ def look(path: Path, connect, read, write):
         raise Stopped(stopped)
 
 
-def check_start(path: Path, read):
+def check_start(path: Path):
     """No database (or an empty file, as any program makes that only looks), but something on the disk says there was one: an empty one would
     hide what is kept, and offer the first visitor the admin's account. So nothing is made in its place (Stopped). What says so: copies in
-    recover-*, a night's copy, the plain copy of the conversion, a WAL with something in it, a notice that names copies or can't be read.
+    recover-*, a night's copy, the plain copy of the conversion, a WAL with something in it, any notice, put aside or not.
     Not the key: it is made before the database, so a first start that was cut off has one too."""
     global stopped
     for left in Path(os.path.realpath(path)).parent.glob("recover-*/check"):  # Parlor was killed while it looked through a copy
@@ -426,10 +426,10 @@ def check_start(path: Path, read):
         return
     place = Path(os.path.realpath(path))
     try:
-        signs = _kept(place) + [f"{b.parent.name}/{b.name}" for b in sorted(path.parent.glob(f"backups/{path.stem}-*.db"))[-1:]]
+        signs = sorted({*_kept(place), *_kept(path)}) + [f"{b.parent.name}/{b.name}" for b in sorted(path.parent.glob(f"backups/{path.stem}-*.db"))[-1:]]
+        signs += sorted(p.name for p in path.parent.glob(f"{NOTICE}*"))
         signs += [p.name for p in (place.with_name(place.name + "-wal"), path.with_name(path.name + ".plain-backup")) if p.exists() and p.stat().st_size]
-        signs = signs or _note(path, read).get("folders", [])  # only then: reading it with the key gone would make a new key
-    except (OSError, Unread) as exc:  # there is something that can't be read: enough to be careful
+    except OSError as exc:  # there is something that can't be read: enough to be careful
         signs = [f"something here can't be read ({exc})"]
     if signs:
         stopped = STOPPED["missing"]
@@ -474,8 +474,8 @@ def _silent(*_):
 
 
 def _kept(place: Path) -> list:
-    """the recover-* folders beside the database with something of it in them"""
-    return sorted(d.name for d in place.parent.glob("recover-*") if any(f.is_file() and f.stat().st_size for f in d.glob(place.name + "*")))
+    """the recover-* folders beside the database with something in them"""
+    return sorted(d.name for d in place.parent.glob("recover-*") if d.is_dir() and any(f.is_file() and f.stat().st_size for f in d.iterdir()))
 
 
 def _tell(path: Path, write, note: dict) -> bool:
