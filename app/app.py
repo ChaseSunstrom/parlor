@@ -49,6 +49,7 @@ import activity
 import stack
 import thin
 import vault
+import wal
 import yt
 
 log = logging.getLogger("parlor")
@@ -170,6 +171,8 @@ async def guard(request: Request, call_next):
     path = request.url.path
     if path.startswith(("/api/", "/music/api/", "/rest/", "/qbit/", "/games/", "/cast/")) and not security.is_open(path):
         return errors.answer(423, "Parlor is locked: enter the passphrase")
+    if wal.stopped and path.startswith(("/api/", "/music/", "/rest/", "/qbit/", "/games/", "/cast/", "/hooks/", "/lookup/")) and path != "/api/health":
+        return errors.answer(503, wal.stopped, "database_stopped", "")
     if path.startswith(("/api/", "/music/api/")) and (key := request.headers.get("x-api-key") or _bearer(request)):
         # another program, with an API key: no cookies are involved, so no cross-site header is needed either
         user, refused = await anyio.to_thread.run_sync(api.user_for_key, key, request.method, path)
@@ -217,6 +220,8 @@ def _bearer(request: Request) -> str:
 
 @app.exception_handler(Exception)
 def failed(_: Request, exc: Exception):
+    if isinstance(exc, wal.Stopped):
+        return errors.answer(503, str(exc), "database_stopped", "")
     log.exception("request failed")
     return errors.answer(500, "Something went wrong on the server; its log has the details.")
 
@@ -242,6 +247,9 @@ app.add_middleware(thin.Thin)  # outermost: what travels, and how long it took
 
 @app.get("/api/health")
 def health():
+    """Healthy means a plain query works (Docker's health check asks this). While Parlor waits for its passphrase there is nothing to ask."""
+    if not vault.locked() and not core.readable():
+        return errors.answer(503, wal.stopped or "Parlor can't read its database.", "database_down", "An admin finds the reason in Parlor's log.")
     return {"ok": True}
 
 
@@ -293,10 +301,14 @@ def start():
         log.warning("Parlor is locked: open it in a browser and enter the passphrase")
         security.on_unlock = lambda: threading.Thread(target=start, daemon=True, name="start").start()
         return
-    core.db()  # creates the tables (and encrypts an old plain database once)
+    try:
+        core.db()  # creates the tables (and encrypts an old plain database once)
+    except wal.Stopped:  # every page says why; ending here would only start it again and again
+        return
     auth.purge()  # sessions nobody came back to
     vault.lock_down(core.DATA)
     private.sweep()  # what a crash mid-change left behind
+    core.start_watch()  # the database's WAL is where it belongs, looked at every few seconds
     core.start_backups()  # a copy of the database each night, the last 7 kept
     music.others_busy = yt.busy  # music's yt-dlp update waits for video downloads too
     yt.heal_soon = music.heal_soon  # one yt-dlp healer for both

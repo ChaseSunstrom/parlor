@@ -16,17 +16,19 @@ import yeerr_test_env as env  # noqa: F401  (a throwaway data folder, then the a
 
 import core
 import tv
-import uvicorn
 from yeerr_test_env import H
+
+env.no_workers()
 
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     PORT = s.getsockname()[1]
 BASE = f"http://127.0.0.1:{PORT}"
-server = uvicorn.Server(uvicorn.Config(env.yeerr.app, host="127.0.0.1", port=PORT, log_level="warning"))
-threading.Thread(target=server.run, daemon=True).start()
-while not server.started:
-    time.sleep(0.05)
+
+
+def setUpModule():
+    server, _ = env.start_server(env.yeerr.app, PORT)
+    unittest.addModuleCleanup(env.stop_server, server)
 
 
 def session(name, admin=False):

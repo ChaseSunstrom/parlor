@@ -7,10 +7,17 @@ import yeerr_test_env as env
 from yeerr_test_env import H, client, signed_in
 
 import auth
+import bulk
+import cast
 import core
+import library
 import music
+import musicpages
+import musicreq
 import seerr
 import yt
+
+env.no_workers()
 
 
 class Accounts(unittest.TestCase):
@@ -151,11 +158,16 @@ class Assembly(unittest.TestCase):
 
     def test_startup_starts_one_music_worker(self):
         self.assertEqual(music.app.router.on_startup, [], "music-fndr's own hook would start a second worker")
-        with mock.patch.object(music, "start_worker") as music_start, mock.patch.object(yt, "start") as yt_start:
-            with client():
-                pass
-        music_start.assert_called_once()
-        yt_start.assert_called_once()
+        started = {}
+        for part, name in ((music, "start_worker"), (yt, "start"), (core, "start_watch"), (core, "start_backups"), (musicpages, "start"), (library, "start"),
+                           (bulk, "start"), (musicreq, "start"), (cast, "start")):
+            p = mock.patch.object(part, name)
+            started[f"{part.__name__}.{name}"] = p.start()
+            self.addCleanup(p.stop)
+        with client():
+            pass
+        for name, start in started.items():
+            self.assertEqual(start.call_count, 1, name)
         self.assertIs(music.others_busy, yt.busy)
 
 

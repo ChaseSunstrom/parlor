@@ -9,11 +9,13 @@ import threading
 import time
 import unittest
 import urllib.request
+from unittest import mock
 
 import yeerr_test_env as env  # noqa: F401  (a throwaway data folder, then the app)
 
 import app as parlor
-import uvicorn
+
+env.no_workers()
 
 
 class OpenFiles(unittest.TestCase):
@@ -31,15 +33,9 @@ class OpenFiles(unittest.TestCase):
         if hard != resource.RLIM_INFINITY and hard < 2048:
             self.skipTest("this machine's hard limit is too low to show it")
         resource.setrlimit(resource.RLIMIT_NOFILE, (1024, hard))  # what the box's container started with
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(env.yeerr.app, host="127.0.0.1", port=port, log_level="warning"))
-        threading.Thread(target=server.run, daemon=True).start()
+        server, port = env.start_server(env.yeerr.app)
         files = []
         try:
-            while not server.started:
-                time.sleep(0.05)
             for _ in range(1100):  # the leak: connections held open, past the old limit (each is two files here: both ends)
                 c = socket.create_connection(("127.0.0.1", port), timeout=5)
                 files.append(c)
@@ -50,7 +46,7 @@ class OpenFiles(unittest.TestCase):
         finally:
             for f in files:
                 f.close()
-            server.should_exit = True
+            env.stop_server(server)
             resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, resource.getrlimit(resource.RLIMIT_NOFILE)[0]), hard))
 
     def test_what_is_open_is_counted_by_kind_and_a_socket_by_its_peer(self):
@@ -96,6 +92,47 @@ class OpenFiles(unittest.TestCase):
 
 
 class StuckDownloads(unittest.TestCase):
+    def test_a_batch_that_ends_in_the_moment_it_is_given_up_is_closed_too(self):
+        """who closes its loop is settled once: the batch's thread when it was given up before it ended, else whoever gave it up"""
+        import asyncio
+        import music
+
+        class Stub:
+            def __init__(self, ends):
+                self.loop, self.settings, self.ends = asyncio.new_event_loop(), {}, ends
+
+            def download_multiple_songs(self, songs):
+                return self.loop.run_until_complete(asyncio.sleep(self.ends))
+        for moment in ("while it is told to stop", "just before"):
+            with self.subTest(moment):
+                stub = Stub(60 if moment == "while it is told to stop" else 0.3)
+                threads = []
+
+                class Thread(threading.Thread):
+                    def __init__(self, *a, **kw):
+                        super().__init__(*a, **kw)
+                        threads.append(self)
+
+                    def is_alive(self):  # it ends right after this answer
+                        alive = super().is_alive()
+                        if moment == "just before" and alive is False:
+                            return not getattr(self, "said", False) and not setattr(self, "said", True)
+                        return alive
+                tell = stub.loop.call_soon_threadsafe
+
+                def told(*a):
+                    tell(*a)
+                    threads[0].join(5)  # it is over before the one who told it gets a turn
+                stub.loop.call_soon_threadsafe = told
+                with mock.patch.object(music, "BATCH_LIMIT", 0.2 if moment == "while it is told to stop" else 1), mock.patch.object(music.threading, "Thread", Thread):
+                    w = music.Watched(iter([stub, Stub(0)]).__next__)
+                    with self.assertRaises(TimeoutError):
+                        w.download_multiple_songs([])
+                threads[0].join(5)
+                self.assertTrue(stub.loop.is_closed(), "its loop stayed open, with its files")
+                self.assertFalse(w.downloader.loop.is_closed())
+                w.downloader.loop.close()
+
     def test_a_hung_batch_s_downloader_is_closed_once_it_stops(self):
         import asyncio
         import music
@@ -115,7 +152,7 @@ class StuckDownloads(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 w.download_multiple_songs([])
             first = made[0]
-            for _ in range(50):
+            for _ in range(400):  # up to 20 seconds, on a machine busy with other work
                 if first.loop.is_closed():
                     break
                 time.sleep(0.05)

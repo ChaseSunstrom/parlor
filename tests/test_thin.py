@@ -80,7 +80,9 @@ class Travels(unittest.TestCase):
     def test_pieces_of_a_film_are_untouched(self):
         f = core.VIDEOS / "a.mp4"
         f.write_bytes(bytes(5000))
-        core.db().execute("INSERT OR REPLACE INTO videos(id, item, path, size, quality, user_id, added) VALUES ('aaaaaaaaaaa', '{}', 'a.mp4', 5000, '720', 1, 1)")
+        self.addCleanup(lambda: (core.db().execute("DELETE FROM videos WHERE id = 'aaaaaaaaaaa'"), f.unlink()))
+        core.db().execute("INSERT OR REPLACE INTO videos(id, item, path, size, quality, user_id, added) VALUES ('aaaaaaaaaaa', '{}', 'a.mp4', 5000, '720', ?, 1)",
+                          (self.c.get("/api/me").json()["id"],))  # not always 1: test_app.py begins with no accounts at all
         r, body = self.raw("/api/yt/file/aaaaaaaaaaa", range="bytes=10-1999")
         self.assertEqual((r.status_code, r.headers["content-range"], len(body), r.headers.get("content-encoding")), (206, "bytes 10-1999/5000", 1990, None))
         r, body = self.raw("/api/yt/file/aaaaaaaaaaa")

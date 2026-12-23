@@ -16,6 +16,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 
 import vault
+import wal
 
 log = logging.getLogger("parlor.core")
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
@@ -226,22 +227,40 @@ COLUMNS = [
 ]
 
 _local = threading.local()
-_schema_lock = threading.Lock()
 _ready: set = set()
+
+
+def _connect(path: Path, timeout: float):
+    """A new connection, with wal.lock held. Never to a second WAL: one opened after the WAL was deleted would make its own"""
+    for _ in range(3):
+        wal_look()
+        try:
+            conn = vault.connect(path, timeout=timeout, isolation_level=None, check_same_thread=False)
+        except Exception:
+            if not wal_lost():
+                raise
+            continue  # the files went in that very moment: the look deals with it
+        if not wal_lost():
+            return conn
+        conn.close()  # it has written nothing yet
+    raise wal.Stopped("Parlor is saving its database. Try again in a minute.")
 
 
 def db() -> sqlite3.Connection:
     """This thread's connection (sqlite connections can't be shared across threads)."""
     path = DATA / "yeerr.db"  # compat: the database keeps its first name
+    if wal.stopped:
+        raise wal.Stopped(wal.stopped)
     conn = getattr(_local, "db", None)
     if conn is None or getattr(_local, "path", None) != path:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with _schema_lock:  # one thread converts an old plain database; the others wait for it
-            conn = vault.connect(path, timeout=30, isolation_level=None, check_same_thread=False)
-        conn.row_factory = vault.row_type(conn)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA foreign_keys=ON")
-        with _schema_lock:
+        with wal.lock:  # one thread converts an old plain database; the others wait for it
+            if not wal.holds(path):
+                wal.check_start(path)
+            conn = _connect(path, 30)
+            mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+            conn.row_factory = vault.row_type(conn)
+            conn.execute("PRAGMA foreign_keys=ON")
             if path not in _ready:
                 conn.executescript(SCHEMA)
                 for table, column, decl in COLUMNS:  # columns added after a table first shipped
@@ -251,7 +270,14 @@ def db() -> sqlite3.Connection:
                         except vault.OperationalError:  # another process added it first
                             pass
                 _ready.add(path)
+            if mode == "wal":  # in any other mode Parlor's own writes need the lock that hold() keeps others from
+                wal.hold(path, lambda: vault.connect(path, timeout=10, isolation_level=None, check_same_thread=False))
         _local.db, _local.path = conn, path
+    if wal.saving and not conn.in_transaction:  # what is under way finishes; the rest waits until the WAL is saved
+        with wal.lock:
+            pass
+        if wal.stopped:
+            raise wal.Stopped(wal.stopped)
     return conn
 
 
@@ -286,28 +312,68 @@ def backup_due(now: datetime.datetime) -> bool:
 
 
 def wal_lost() -> list:
-    """the database's side files that are gone while Parlor has it open (it always holds them): something deleted them
-    under it, so what it writes now is in a file only it can see, and lost on its next restart. Read from the files this process
-    holds open: a -wal another program made again in its place (the box on 2026-12-12) is still not the one it writes"""
-    held = set()
-    for fd in Path("/proc/self/fd").glob("*"):  # Linux, as in its container; elsewhere nothing is said
+    """the database's files that aren't where Parlor has them open (wal.py)"""
+    return wal.lost(DATA / "yeerr.db")
+
+
+def wal_look():
+    """Nothing when they are all in place. Else what was in them is saved and Parlor restarts, or wal.Stopped"""
+    wal.look(DATA / "yeerr.db", vault.connect_copy, vault.read, vault.write)
+
+
+def start_watch():
+    """Every few seconds: are the database's files still in their place? (Called once at startup.)"""
+    def loop():
+        while not wal.stopped:
+            try:
+                wal_look()
+            except wal.Stopped:  # it said why in the log
+                pass
+            except Exception:
+                log.exception("a file of the database is lost and couldn't be saved yet; Parlor tries again in half a minute")
+            time.sleep(wal.LOOK)
+
+    threading.Thread(target=loop, daemon=True, name="db-watch").start()
+
+
+def readable() -> bool:
+    """a plain question to the database gets its answer: what every page needs, so what "healthy" means. Asked on this
+    thread's connection and on a fresh one, which reads the file: an open one may answer from memory while the file is broken"""
+    ask = "SELECT key FROM settings LIMIT 1"
+    try:
+        one(ask)
+        with wal.lock:
+            fresh = _connect(DATA / "yeerr.db", 5)
         try:
-            held.add(os.readlink(fd))
-        except OSError:  # closed meanwhile
-            pass
-    path = DATA / "yeerr.db"
-    return [name for name in (path.name + "-wal", path.name + "-shm") if f"{path.with_name(name)} (deleted)" in held]
+            fresh.execute(ask).fetchone()
+        finally:
+            fresh.close()
+        why = ""
+    except Exception as exc:  # MemoryError is what SQLCipher makes of a page it can't read
+        why = type(exc).__name__
+    if why != readable.last:
+        readable.last = why
+        log.error("Parlor can't read its database (%s): every page fails until it can", why) if why else log.warning("Parlor reads its database again")
+    return not why
+
+
+readable.last = ""
+
+
+def notice() -> dict:
+    """what an admin still has to be told about the database ({} when nothing)"""
+    return wal.notice(DATA / "yeerr.db", vault.read)
+
+
+def notice_seen():
+    wal.seen(DATA / "yeerr.db", vault.read, vault.write)
 
 
 def start_backups():
-    """A copy each night (called once at startup; the loop looks hourly, so a Parlor that was off at 3 catches up).
-    Each hour it also looks for the database's side files deleted under it, and says so."""
+    """A copy each night (called once at startup; the loop looks hourly, so a Parlor that was off at 3 catches up)."""
     def loop():
         while True:
             try:
-                if lost := wal_lost():
-                    log.error("%s was deleted while Parlor runs: what it writes now is lost if it simply restarts. Before restarting it, "
-                              "see docs/security.md, 'If the database's WAL is deleted'", " and ".join(lost))
                 if backup_due(now := datetime.datetime.now()):
                     log.info("copied the database to %s", backup_db(now.date()).name)
             except Exception:

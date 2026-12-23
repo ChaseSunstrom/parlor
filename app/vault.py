@@ -15,6 +15,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+import wal
+
 try:
     import sqlcipher3.dbapi2 as sqlcipher
 except ImportError:  # a dev setup without it: plain sqlite, said once in the log
@@ -60,6 +62,7 @@ def forget():
     global _key, _converted, _db
     _key, _converted, _db = b"", False, None
     _heads.clear()
+    wal.release()
 
 
 def row_type(conn):
@@ -210,6 +213,13 @@ def connect(path: Path, **kw):
     return conn
 
 
+def connect_copy(path: Path):
+    """A copy of Parlor's database, encrypted or plain as it is, to look whether it is whole."""
+    with open(path, "rb") as f:
+        plain = f.read(16) == PLAIN
+    return sqlite3.connect(path) if plain else _keyed(sqlcipher.connect(str(path)))
+
+
 def _tables(conn):
     names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
     return {n: conn.execute(f'SELECT count(*) FROM "{n}"').fetchone()[0] for n in names}
@@ -291,7 +301,7 @@ def read(path: Path) -> bytes:
         raise WrongKey(f"{path.name} can't be opened with this key") from exc
 
 
-OWN = ("yeerr.db", "yeerr.db-wal", "yeerr.db-shm", "yeerr.db.plain-backup", "yt-downloads.json", "cookies", "cache", "covers", "backups", "key")
+OWN = ("yeerr.db", "yeerr.db-wal", "yeerr.db-shm", "yeerr.db.plain-backup", "yt-downloads.json", "cookies", "cache", "covers", "backups", "key", wal.NOTICE)
 
 
 def lock_down(folder: Path):
@@ -308,7 +318,7 @@ def lock_down(folder: Path):
                 for c in p.iterdir():
                     if c.is_file() and not c.is_symlink():
                         os.chmod(c, 0o600)
-        if all(p.name in OWN or p.name.startswith("yeerr.db") for p in folder.iterdir()):
+        if all(p.name in OWN or p.name.startswith(("yeerr.db", "recover-")) for p in folder.iterdir()):
             os.chmod(folder, 0o700)
     except OSError as exc:
         log.warning("couldn't make %s private: %s", folder, exc)
