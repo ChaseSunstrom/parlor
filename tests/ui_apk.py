@@ -55,7 +55,7 @@ def device(ctx, name):
     page.fill("#gPw", PASSWORD)
     page.click("#gateForm .primary")
     page.wait_for_selector("#gateForm", state="detached", timeout=30000)
-    page.goto(BASE + "/#/settings")
+    page.goto(BASE + "/#/settings/device")
     page.wait_for_selector("#devicePanel #deviceText", timeout=30000)
     page.evaluate(OFFER)
     page.wait_for_selector("#installApp", timeout=10000)

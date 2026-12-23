@@ -29,7 +29,7 @@ A TV acts as one person, so each person's history, resume points, limits and Jel
 - **What a TV never does**: whoever it acts as, a TV's session can't change a password or a PIN, make or list API keys and app passwords, see or sign out that person's other devices, set their YouTube cookies or pair another screen. Those are done from the person's own phone or computer.
 - **PINs**: anyone can set a 4 to 8 digit PIN with their password (`PUT /api/me/pin`, `null` clears it; an admin can clear a forgotten one). Switching a TV to a person with a PIN asks for it, from a TV or someone else's phone, including going back to an owner who has one. Their own phone, and a TV already acting as them, aren't asked. Wrong PINs are throttled like wrong passwords: 8 in 15 minutes per person and per address, after which even the right PIN waits. A PIN is stored hashed.
 - **Where it is in Parlor**:
-  - *Settings → People* (an admin): **Into the household** / **Out of the household** on each person, **Clear PIN** for a forgotten one, and the age limit under **Access**.
+  - *Settings → People* (an admin): open a person: **In the household**, a PIN to clear when it's forgotten, and the age limit under what they can use.
   - *Settings* (a household member, on their own phone or computer): **TV PIN**, set or removed with the account's password.
   - *On the TV*: **Who's watching** when it starts and from the round picture in the menu. Settings on a TV shows none of the account panels (password, PIN, keys, devices, cookies).
   - *On the remote*: the round picture beside the TV's name.
@@ -44,7 +44,7 @@ Requests go to Seerr as the person's own Seerr user, so Seerr's quotas, permissi
 
 ## Who can use what
 
-Settings → People → **Access** sets, for each member, what they can use:
+Settings → People, then a member: what they can use:
 
 - **Sections**: **Watch** (YouTube), **Films & shows** (discovering and requesting), **Music** (finding and requesting music, and music apps over Subsonic), **Library** (playing what's in Jellyfin, and asking for books), **Games** (playing them, and asking for new ones) and **Downloads** (saving videos and songs to the server).
 - **When a section is off**: it leaves their menus, and the server refuses it too, from the page, the API or a music app.
@@ -60,7 +60,7 @@ Settings → People → **Access** sets, for each member, what they can use:
 
 ## Private items
 
-Anyone can make a video they downloaded private (the lock button on Downloaded).
+Anyone can make a video they downloaded private (You → Downloaded, ⋯ on the video, **Make it private**).
 
 - **What happens**: it leaves the shared video folder and is encrypted with a key of its own, which is sealed to the people it's for.
 - **Turning it on**: each person does this once in Settings → Private items, which makes them a key pair. The private half is sealed by their password, and by a **recovery code shown once**.

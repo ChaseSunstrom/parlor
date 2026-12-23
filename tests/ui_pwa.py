@@ -230,8 +230,8 @@ with sync_playwright() as pw:
     album(page, "Harbor")
     menu(page, ".jtracks [data-local-more='1']", "save")
     page.goto(BASE + "/#/yt/downloads")
-    page.wait_for_selector("[data-voffline]", timeout=30000)
-    page.click("[data-voffline]")
+    page.click(".card.video .card-more", timeout=30000)
+    page.click("dialog[open] button:has-text('Save on this device')")
     page.wait_for_function("offMine().length === 4 && offMine().every((e) => e.done)", timeout=60000)
     ranges = [r for name, r in jfs.RANGES if name == "song1.mp3"]
     print("song1 pieces asked for:", ranges[:4], "| broke off at", broke["have"], broke["error"])

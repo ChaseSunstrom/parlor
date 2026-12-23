@@ -31,7 +31,7 @@ You don't need links or an account to find something to watch. **Watch → For y
 
 - **Continue watching**, and **Because you watched …**: the videos YouTube suggests beside the ones you watched last. The **x** on a continue-watching video takes it out of the row (and out of History).
 - **New from your subscriptions**, and a row of **Recommended** (**See all** opens the whole page).
-- **Topics**: a shelf of this week's most-watched videos for each topic you pick (Music, Gaming, Science… to start; **Edit topics** to change them). YouTube retired its Trending page, so this stands in for it. Each account has its own topics.
+- **Topics**: a shelf of this week's most-watched videos for each topic you pick (Music, Gaming, Science… to start; **Choose your topics** to change them). YouTube retired its Trending page, so this stands in for it. Each account has its own topics.
 
 The player's **Up next** list is YouTube's own suggestions for that video, and autoplay follows it. Channels in search results have a Subscribe button.
 
@@ -66,7 +66,7 @@ Watch → **Live** shows who's live now: YouTube lives from your subscriptions (
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screens/live-desktop-dark.png">
-  <img alt="Watch → Live: the Twitch channels you follow that are live, each with its picture, title and viewers, and a box to follow more by name or link." src="assets/screens/live-desktop-light.png">
+  <img alt="Watch → Live: the Twitch channels you follow that are live, each with its picture, title and viewers, and under them all the ones you follow, with Add." src="assets/screens/live-desktop-light.png">
 </picture>
 
 - **YouTube lives** play in Parlor's player like any video, without ads. Go back over the last hour or so; the **LIVE** badge turns into **Go live** when you're behind, and takes you back. **Low latency** brings you closer to live, at the price of more pauses on a weak connection.

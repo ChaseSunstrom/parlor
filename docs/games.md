@@ -111,7 +111,7 @@ What to know:
 - **A game is a program.** Scan what you download before you run it, whoever picked it.
 - **Nothing found** is tried again every 6 hours; **Search again** on the request looks now (a member can press it once every 5 minutes; each search asks every indexer). **Cancel** takes it out of Questarr too.
 - **Where it lands**: in qBittorrent's `games` folder (`DOWNLOADS/games`). Questarr's moving of finished games into `GAMES` is off unless you turn it on in Questarr's Settings.
-- **Who can ask**: anyone with the **Games** section (Settings → People → Access). The list of releases and the pick are the admins'. Other people see that a game is asked for and where it's at, not by whom.
+- **Who can ask**: anyone with the **Games** section (Settings → People, then the person). The list of releases and the pick are the admins'. Other people see that a game is asked for and where it's at, not by whom.
 - **“Questarr isn't set up yet”** on the page: run **Settings → Services → Set up again**. A Questarr set up by an older Parlor has a login Parlor doesn't know; requests need the one Parlor makes.
 
 ### It needs no keys from you

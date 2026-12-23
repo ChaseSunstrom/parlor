@@ -59,7 +59,7 @@ def session(b, name, size):
 
 
 def turn_on(page, label, who):
-    page.goto(BASE + "/#/settings")
+    page.goto(BASE + "/#/settings/account")
     page.wait_for_selector("#privOn", timeout=30000)
     page.fill("#privPw", PASSWORD)
     page.click("#privOn button")
@@ -86,13 +86,14 @@ with sync_playwright() as p:
     fctx, friend = session(b, "friend", size)
     turn_on(friend, label, "friend")
     owner.goto(BASE + "/#/yt/downloads")
-    owner.wait_for_selector("[data-vprivate]", timeout=30000)
-    owner.click("[data-vprivate]")
-    owner.wait_for_selector("#privateShelf .vcard.private", timeout=30000)
+    owner.click("[data-queue] .card.video .card-more", timeout=30000)
+    owner.click("dialog[open] button:has-text('Make it private')")
+    owner.click("dialog[open] [data-yes]")
+    owner.wait_for_selector("#privateShelf .card.private", timeout=30000)
     checks["the video moved to Private, encrypted"] = not (core.VIDEOS / rel).exists() and b"testsrc" not in b"".join(
         f.read_bytes()[:4096] for f in (core.VIDEOS / ".parlor-private").glob("[0-9a-f]*"))
     owner.screenshot(path=str(OUT / f"downloaded-{label}.png"))
-    item = owner.get_attribute("#privateShelf .vcard.private a.t", "href").split("/")[-1]
+    item = owner.get_attribute("#privateShelf .card.private a", "href").split("/")[-1]
     checks["its owner plays it, seeking included"] = plays(owner, item)
     owner.fill("#shareName", "friend")
     owner.click("#shareForm button")
@@ -102,7 +103,7 @@ with sync_playwright() as p:
     for name in ("stranger", "uiadmin"):
         sctx, other = session(b, name, size)
         other.goto(BASE + f"/#/private/{item}")
-        other.wait_for_selector(".note, .private-unlock", timeout=30000)
+        other.wait_for_selector(".nothing, .private-unlock", timeout=30000)
         status = other.evaluate(f"fetch('/api/private/{item}/file').then((r) => r.status)")
         checks[f"{name} can't open it"] = status in (404, 409) and "A private one" not in other.inner_text("main")
         sctx.close()

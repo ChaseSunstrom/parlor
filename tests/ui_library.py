@@ -207,7 +207,7 @@ with sync_playwright() as p:
         actx, boss = session(b, "uiadmin", {"width": 1366, "height": 900})
         boss.goto(BASE + "/#/settings")
         boss.wait_for_selector("#jfKey", timeout=30000)
-        kept = boss.get_attribute("#jfKey", "type") == "password" and boss.input_value("#jfKey") == "" and "saved" in boss.get_attribute("#jfKey", "placeholder")
+        kept = boss.get_attribute("#jfKey", "type") == "password" and boss.input_value("#jfKey") == "" and "Saved" in boss.get_attribute("#jfKey", "placeholder")
         boss.fill("#jfUser", "alice")
         boss.click("#signinForm button")
         boss.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((s) => s.jellyfin_user === 'alice')", timeout=10000)
@@ -219,7 +219,9 @@ with sync_playwright() as p:
 
         # which Jellyfin user an account plays as: set, then cleared (setup links the first admin by name, wrong for another Jellyfin)
         link = lambda: core.one("SELECT jf_user FROM users WHERE id = ?", ids["viewer"])["jf_user"]  # noqa: E731
-        field = f"tr[data-user='{ids['viewer']}'] [data-jf]"
+        field = f"[data-user='{ids['viewer']}'] [data-jf]"
+        boss.goto(BASE + f"/#/settings/people/{ids['viewer']}")
+        boss.wait_for_selector(field, timeout=30000)
         boss.fill(field, "alice")
         boss.press(field, "Enter")
         for _ in range(100):  # not the notice: the last one said Saved too
@@ -227,8 +229,9 @@ with sync_playwright() as p:
                 break
             time.sleep(0.1)
         linked = link()
+        boss.wait_for_timeout(500)  # the page draws itself again with what was saved
         boss.fill(field, "")
-        boss.press(field, "Tab")
+        boss.press(field, "Enter")
         for _ in range(50):
             if link() is None:
                 break
