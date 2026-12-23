@@ -297,7 +297,7 @@ const paint = (t, html) => {
 /** what the bar says on a phone: the section where its row of pages shows, else the page's own name, which waits until a detail page's has gone under the bar */
 let barSpy = null;
 function barTitle(html = "") {
-  const h1 = $("h1:not(.tvh-hero h1)", stage), rows = !$("#pages").hidden, over = !rows && html.includes('class="hero detail');
+  const h1 = $$("h1", stage).find((h) => !h.closest(".tvh-hero")), rows = !$("#pages").hidden, over = !rows && html.includes('class="hero detail');
   document.body.classList.toggle("over", over);
   document.body.classList.toggle("past", false);
   $("#barTitle").textContent = rows ? NAV.find((g) => g.key === navAt(location.hash, current).group)?.label || "" : location.hash.length < 3 ? "Parlor" : h1?.textContent || SEARCHED();
