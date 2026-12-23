@@ -11,7 +11,6 @@ import yeerr_test_env as env  # noqa: F401  (a throwaway data folder, then the a
 
 import core
 import games
-import uvicorn
 from fastapi import FastAPI, Request, WebSocket
 from starlette.websockets import WebSocketDisconnect
 from yeerr_test_env import client, signed_in
@@ -44,10 +43,13 @@ async def echo_ws(path: str, ws: WebSocket):
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     PORT = s.getsockname()[1]
-server = uvicorn.Server(uvicorn.Config(bridge, host="127.0.0.1", port=PORT, log_level="warning"))
-threading.Thread(target=server.run, daemon=True).start()
-while not server.started:
-    time.sleep(0.05)
+
+
+def setUpModule():
+    server, _ = env.start_server(bridge, PORT)
+    unittest.addModuleCleanup(env.stop_server, server)
+
+
 SAME = {"Origin": "http://testserver"}
 
 

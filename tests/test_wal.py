@@ -50,12 +50,24 @@ if sqlite3.sqlite_version_info >= (3, 51) and os.path.exists(db + "-wal"):
 
 @unittest.skipUnless(LINUX, "needs Linux's locks and /proc, as in Parlor's container")
 class Place(unittest.TestCase):
-    WORKERS = {"db-watch", "db-backup", "library-index", "bulk-requests", "music-requests", "tv-films"}
+    WORKERS = {"db-watch", "db-backup", "library-index", "bulk-requests", "music-requests", "tv-films", "yt-retention", "yt-download-0", "downloader", "playlist-sync",
+               "music-library", "book-requests", "game-requests", "stack-recheck"}
 
     def setUp(self):
         # in here a restart is only played: the process goes on. A worker another test file left running would go on in this test's
         # folder too, with connections from before the "restart". What Parlor does with all its threads on: the tests with child()
         self.assertEqual(self.WORKERS & {t.name for t in threading.enumerate()}, set(), "another test left Parlor's workers running")
+        self.assertEqual(env.servers(), [], "another test left a server running: its open streams ask for their session again and again")
+        # and whoever else is still there gets no connection to this test's database, whatever its name
+        before, real = set(threading.enumerate()) - {threading.current_thread()}, core._connect
+
+        def connect(path, timeout):
+            if threading.current_thread() in before:
+                raise wal.Stopped(f"{threading.current_thread().name} is another test's, and asked for this one's database")
+            return real(path, timeout)
+        p = mock.patch.object(core, "_connect", connect)
+        p.start()
+        self.addCleanup(p.stop)
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.data, self.keys = Path(self.dir.name) / "config", Path(self.dir.name) / "key"
@@ -92,9 +104,15 @@ class Place(unittest.TestCase):
         for side in sides or ("-wal", "-shm"):
             Path(f"{self.db}{side}").unlink()
 
+    @staticmethod
+    def restarts():
+        """a restart as good as it can be played: nothing in this process gets at the database after it, until end()"""
+        wal.stopped = "restarted"
+        raise SystemExit
+
     def look(self):
         """what a look comes to: "" (nothing to do), "restart", or the exception"""
-        with mock.patch.object(wal, "restart", side_effect=SystemExit):
+        with mock.patch.object(wal, "restart", self.restarts):
             try:
                 core.wal_look()
                 return ""
@@ -163,7 +181,7 @@ class Kept(Place):
         for encrypt in ("1", "0"):
             with self.subTest(encrypt=encrypt), mock.patch.dict(os.environ, {"ENCRYPT": encrypt}):
                 self.end()
-                self.db.unlink(missing_ok=True)
+                shutil.rmtree(self.data)
                 core.set_setting("a", "1")
                 for n in range(3):  # threads that stay, as the server's pool does
                     self.assertIsNone(self.thread(lambda n=n: core.set_setting(f"t{n}", "x")))
@@ -340,12 +358,12 @@ os._exit(9)
                         while once:
                             once.pop()(*sides)
                         return real(*a, **kw)
-                    with mock.patch.object(vault, "connect", connect), mock.patch.object(wal, "restart", side_effect=SystemExit):
+                    with mock.patch.object(vault, "connect", connect), mock.patch.object(wal, "restart", self.restarts):
                         try:
                             self.assertIsInstance(work(), SystemExit)
                         except SystemExit:
                             pass
-                    self.assertEqual(wal.stopped, "")
+                    self.assertEqual(wal.stopped, "restarted")
                     self.end()
                     self.assertEqual(core.setting("a"), "1")
 
@@ -478,7 +496,6 @@ os._exit(9)
         (self.data / wal.NOTICE).mkdir()  # a folder in its place
         self.lose()
         self.saved(a="1")
-        (self.data / wal.NOTICE).rmdir()
         vault.write(self.data / wal.NOTICE, b"{}")
         core.db()
         self.lose()
@@ -677,6 +694,100 @@ core.wal_look()
         (self.data / wal.NOTICE).unlink()  # on purpose, as the docs say
         core.db()
         self.assertTrue(self.db.exists())
+
+    def test_no_database_is_a_first_start_only_when_nothing_says_there_was_one(self):
+        """else an empty one would hide what is kept, and offer the first visitor the admin's account"""
+        def notice(raw):
+            return lambda: (self.data / wal.NOTICE).write_bytes(raw)
+
+        def other_key():
+            vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "what": "mixed", "folders": ["recover-old"], "times": []}).encode())
+            (self.keys / "db.key").write_text("ab" * 32)
+
+        def file(name, raw=b"x"):
+            def make():
+                (self.data / name).parent.mkdir(exist_ok=True)
+                (self.data / name).write_bytes(raw)
+            return make
+        said = {
+            "a damaged notice": notice(vault.SEALED + b"!!"), "half a notice": notice(b'{"what": "mix'), "a notice of another key": other_key,
+            "JSON that is no object": notice(b"[]"), "folders that are no list": notice(b'{"folders": 3}'), "a folder in the notice's place": lambda: (self.data / wal.NOTICE).mkdir(),
+            "a notice that names copies": notice(b'{"at": 1, "what": "mixed", "folders": ["recover-old"], "times": []}'),
+            "copies, and no notice": file("recover-20260301-053300/yeerr.db"), "only the WALs of two": file("recover-20260301-053300/yeerr.db-wal-1"),
+            "a night's copy": file("backups/yeerr-2026-03-01.db"), "a WAL with something in it": file("yeerr.db-wal"), "the plain copy of the conversion": file("yeerr.db.plain-backup"),
+        }
+        first = {
+            "nothing": lambda: None, "an empty folder": lambda: (self.data / "recover-20260301-053300").mkdir(), "an empty WAL": file("yeerr.db-wal", b""),
+            "a count without folders": notice(b'{"times": [1]}'), "an empty backups folder": lambda: (self.data / "backups").mkdir(), "a key made before": lambda: vault.key(),
+        }
+        for empty in (False, True):  # a second process that only looks makes an empty yeerr.db
+            for what, make in {**said, **first}.items():
+                with self.subTest(what, empty=empty):
+                    self.end()
+                    shutil.rmtree(self.data)
+                    self.data.mkdir()
+                    make()
+                    self.end()
+                    before = {p: p.read_bytes() for p in self.data.rglob("*") if p.is_file()}
+                    if empty:
+                        self.db.touch()
+                    env.yeerr.start()
+                    if what in first:
+                        self.assertEqual((wal.stopped, core.setting("a", "none")), ("", "none"))
+                    else:
+                        self.assertEqual(wal.stopped, wal.STOPPED["missing"])
+                        self.assertEqual({p: p.read_bytes() for p in before}, before, "what says so is still there")
+                        self.assertEqual(self.db.exists() and self.db.stat().st_size, 0 if empty else False)
+                    (self.keys / "db.key").unlink(missing_ok=True)
+
+    def test_a_start_without_database_and_key_makes_neither(self):
+        """the key folder isn't there (not mounted, say) and nor is the database: a new key would only be in the way of the old one"""
+        core.set_setting("a", "1")
+        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "what": "mixed", "folders": ["recover-old"], "times": []}).encode())
+        (self.data / "recover-20260301-053300").mkdir()
+        os.replace(self.db, self.data / "recover-20260301-053300" / "yeerr.db")
+        self.end()
+        shutil.rmtree(self.keys)
+        env.yeerr.start()
+        self.assertEqual((wal.stopped, self.db.exists(), (self.keys / "db.key").exists()), (wal.STOPPED["missing"], False, False))
+
+    def test_an_old_folder_or_notice_is_no_reason_to_stop_while_the_database_is_there(self):
+        core.set_setting("a", "1")
+        (self.data / "recover-20260301-053300").mkdir()
+        (self.data / "recover-20260301-053300" / "yeerr.db").write_bytes(b"x")
+        for raw in (b"[]", vault.SEALED + b"!!"):
+            self.end()
+            (self.data / wal.NOTICE).write_bytes(raw)
+            env.yeerr.start()
+            self.assertEqual((wal.stopped, core.setting("a"), core.notice()), ("", "1", {}))
+
+    def test_an_unreadable_notice_is_put_aside_and_what_is_kept_is_said_again(self):
+        core.set_setting("a", "1")
+        old = self.data / "recover-20260301-053300"
+        old.mkdir()
+        (old / "yeerr.db").write_bytes(b"x")
+        for n, raw in enumerate((b"[]", vault.SEALED + b"!!")):
+            core.db()
+            (self.data / wal.NOTICE).write_bytes(raw)
+            self.lose()
+            self.assertEqual(self.look(), "restart")
+            self.end()
+            self.assertIn(old.name, core.notice()["text"])
+            self.assertEqual([(self.data / f"{wal.NOTICE}.unread{s}").read_bytes() for s in ("", "-2")[:n + 1]], [b"[]", vault.SEALED + b"!!"][:n + 1])
+        (self.data / wal.NOTICE).write_bytes(b"{}{}")
+        core.notice_seen()  # pressing OK doesn't write over it either
+        self.assertEqual((self.data / f"{wal.NOTICE}.unread-3").read_bytes(), b"{}{}")
+
+    def test_a_notice_that_can_t_be_put_aside_stops_nothing_and_stays(self):
+        core.set_setting("a", "1")
+        (self.data / wal.NOTICE).write_bytes(b"[]")
+        self.lose()
+        real = os.rename
+        with mock.patch.object(wal.os, "rename", side_effect=lambda a, b: (_ for _ in ()).throw(OSError(30, "Read-only file system")) if wal.NOTICE in str(a) else real(a, b)):
+            self.assertEqual(self.look(), "restart")
+        self.assertEqual((self.data / wal.NOTICE).read_bytes(), b"[]")
+        self.end()
+        self.assertEqual(core.setting("a"), "1")
 
     def test_a_running_parlor_restarts_three_times_and_then_stops(self):
         """all its threads on, and a real end of the process each time"""

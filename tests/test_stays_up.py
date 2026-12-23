@@ -13,7 +13,6 @@ import urllib.request
 import yeerr_test_env as env  # noqa: F401  (a throwaway data folder, then the app)
 
 import app as parlor
-import uvicorn
 
 env.no_workers()
 
@@ -33,15 +32,9 @@ class OpenFiles(unittest.TestCase):
         if hard != resource.RLIM_INFINITY and hard < 2048:
             self.skipTest("this machine's hard limit is too low to show it")
         resource.setrlimit(resource.RLIMIT_NOFILE, (1024, hard))  # what the box's container started with
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(env.yeerr.app, host="127.0.0.1", port=port, log_level="warning"))
-        threading.Thread(target=server.run, daemon=True).start()
+        server, port = env.start_server(env.yeerr.app)
         files = []
         try:
-            while not server.started:
-                time.sleep(0.05)
             for _ in range(1100):  # the leak: connections held open, past the old limit (each is two files here: both ends)
                 c = socket.create_connection(("127.0.0.1", port), timeout=5)
                 files.append(c)
@@ -52,7 +45,7 @@ class OpenFiles(unittest.TestCase):
         finally:
             for f in files:
                 f.close()
-            server.should_exit = True
+            env.stop_server(server)
             resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, resource.getrlimit(resource.RLIMIT_NOFILE)[0]), hard))
 
     def test_what_is_open_is_counted_by_kind_and_a_socket_by_its_peer(self):
@@ -117,7 +110,7 @@ class StuckDownloads(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 w.download_multiple_songs([])
             first = made[0]
-            for _ in range(50):
+            for _ in range(400):  # up to 20 seconds, on a machine busy with other work
                 if first.loop.is_closed():
                     break
                 time.sleep(0.05)

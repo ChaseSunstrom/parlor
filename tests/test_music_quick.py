@@ -116,7 +116,7 @@ class Quick(unittest.TestCase):
 
     def test_the_tags_are_read_before_anyone_opens_the_page(self):
         with mock.patch.object(musicpages, "library") as ready:
-            musicpages.start().join(5)
+            env.real["musicpages.start"]().join(5)
         ready.assert_called_once()
 
 

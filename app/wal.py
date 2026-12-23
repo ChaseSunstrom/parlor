@@ -48,7 +48,7 @@ SEE = "docs/security.md, “If the database's files are deleted or replaced”"
 STOPPED = {  # what people see on every page
     "mixed": f"Parlor stopped using its database so nothing gets damaged: another program changed the database's files while Parlor ran. An admin finds what to do in {SEE}.",
     "replaced": f"Parlor stopped using its database: another database was put in its place while Parlor ran. A restart carries on with that one; an admin finds more in {SEE}.",
-    "missing": f"Parlor doesn't start: its database is gone, and copies of it are kept. An admin finds what to do in {SEE}.",
+    "missing": f"Parlor doesn't start: its database is gone, and there was one here before. An admin finds what to do in {SEE}.",
     "often": f"Parlor stopped using its database: something keeps deleting the database's files. Everything is saved; an admin finds what to do in {SEE}.",
 }
 TOLD = {  # what an admin reads afterwards; {when}, {where}: the folders with the copies
@@ -63,6 +63,10 @@ _unread = 0  # how often in a row the memory ran out over the copy: SQLCipher sa
 stopped = ""  # why Parlor no longer touches the database, in the words people see
 saving = False  # something lost is being saved: whoever starts something with the database waits (core.db)
 lock = threading.RLock()  # opening a connection, and saving: never both at once
+
+
+class Unread(Exception):
+    """The notice is there, and isn't one (damaged, or of another key)."""
 
 
 class Stopped(Exception):
@@ -112,7 +116,8 @@ def hold(path: Path, connect):
         raise
     h = SimpleNamespace(path=path, keeper=keeper, fd=fd, wal=wal, locked=False, files={
         path.name: (path, _of(os.fstat(fd))), path.name + "-wal": (Path(f"{place}-wal"), _of(os.fstat(wal))), path.name + "-shm": (Path(f"{place}-shm"), shm)},
-        place=place, left=None, before=None, unread=0)  # of tries that failed: a folder that couldn't be removed, a notice that couldn't be put back, how often it couldn't be read
+        place=place, left=None, before=None, unread=0, mute=False)  # of tries that failed: a folder that couldn't be removed, a notice that couldn't be put back, how often
+        # it couldn't be read; mute: there is one that can't be read, and none is written over it
     _held[path] = h
     _lock(h)
 
@@ -329,14 +334,19 @@ def _earlier(h, read) -> dict:
     courtesy, and never decides whether the data is saved"""
     try:
         note = _note(h.path, read)
-        h.unread = 0
+        h.unread, h.mute = 0, False
         return note
-    except OSError as exc:
+    except (OSError, Unread) as exc:
         h.unread += 1
-        if exc.errno in (errno.EMFILE, errno.ENFILE, errno.ENOMEM) and h.unread < 3:
+        short = getattr(exc, "errno", 0) in (errno.EMFILE, errno.ENFILE, errno.ENOMEM)
+        if short and h.unread < 3:
             raise
-        log.error("the notice about the database can't be read (%s): saving goes on without it", exc)
-        return {}
+        h.mute = short or not _aside(h.path, exc)  # one that is only out of reach may be a good one: it stays
+    try:
+        kept = _kept(h.place)  # which of them an admin read of is in that notice: said again
+    except OSError:
+        kept = []
+    return {"at": time.time(), "what": "mixed", "folders": kept, "times": []} if kept else {}
 
 
 def look(path: Path, connect, read, write):
@@ -370,6 +380,8 @@ def look(path: Path, connect, read, write):
             times = [t for t in before.get("times", []) if now - t < HOUR]
             kept = [*before.get("folders", []), folder.name]  # with those an admin hasn't read of yet
             held_back = _hold_writing(h.keeper)
+            if h.mute:
+                write = _silent
             told = _tell(path, write, {"at": now, "what": "mixed", "folders": kept, "times": times})  # said first: Parlor may be killed at any step from here
             if ours:
                 shutil.rmtree(folder, ignore_errors=True)
@@ -403,35 +415,67 @@ def look(path: Path, connect, read, write):
 
 
 def check_start(path: Path, read):
-    """No database, but a notice nobody read says where copies of it are: an empty one would hide that, and offer the first visitor the
-    admin's account. So nothing is made in its place (Stopped)."""
+    """No database (or an empty file, as any program makes that only looks), but something on the disk says there was one: an empty one would
+    hide what is kept, and offer the first visitor the admin's account. So nothing is made in its place (Stopped). What says so: copies in
+    recover-*, a night's copy, the plain copy of the conversion, a WAL with something in it, a notice that names copies or can't be read.
+    Not the key: it is made before the database, so a first start that was cut off has one too."""
     global stopped
     for left in Path(os.path.realpath(path)).parent.glob("recover-*/check"):  # Parlor was killed while it looked through a copy
         shutil.rmtree(left, ignore_errors=True)
-    if path.exists():
+    if path.exists() and path.stat().st_size:
         return
+    place = Path(os.path.realpath(path))
     try:
-        folders = _note(path, read).get("folders")
-    except OSError as exc:  # there is one: enough to be careful
-        folders = [f"a folder its notice names, which can't be read ({exc})"]
-    if folders:
+        signs = _kept(place) + [f"{b.parent.name}/{b.name}" for b in sorted(path.parent.glob(f"backups/{path.stem}-*.db"))[-1:]]
+        signs += [p.name for p in (place.with_name(place.name + "-wal"), path.with_name(path.name + ".plain-backup")) if p.exists() and p.stat().st_size]
+        signs = signs or _note(path, read).get("folders", [])  # only then: reading it with the key gone would make a new key
+    except (OSError, Unread) as exc:  # there is something that can't be read: enough to be careful
+        signs = [f"something here can't be read ({exc})"]
+    if signs:
         stopped = STOPPED["missing"]
-        log.error("%s isn't there, and copies of it are in %s: Parlor makes no new one. See %s", path.name, " and ".join(folders), SEE)
+        log.error("%s isn't there, but there was one: %s. Parlor makes no new one. See %s", path.name, ", ".join(signs), SEE)
         raise Stopped(stopped)
 
 
 # --- telling the admin -------------------------------------------------------------------------
 
 def _note(path: Path, read) -> dict:
-    """the notice file: {"at", "what", "folders", "times": the restarts of the last hour}, without "what" once it was read"""
+    """the notice file: {"at", "what", "folders", "times": the restarts of the last hour}, without "what" once it was read. {}: there is none.
+    OSError: it can't be read right now. Unread: it is no notice"""
     file = path.with_name(NOTICE)
-    try:
-        return json.loads(read(file)) if file.exists() else {}
-    except OSError:  # it is there, and can't be read right now
-        raise
-    except Exception:
-        log.exception("the notice about the database can't be read")
+    if not file.exists():
         return {}
+    try:
+        note = json.loads(read(file))
+        if (all(isinstance(f, str) for f in list(note.get("folders", []))) and all(isinstance(t, (int, float)) for t in list(note.get("times", [])))
+                and ("what" not in note or note["what"] in TOLD and isinstance(note["at"], (int, float)))):
+            return note
+    except OSError:
+        raise
+    except Exception as exc:  # another key, half a file, no object
+        raise Unread(f"{file.name}: {type(exc).__name__}") from exc
+    raise Unread(f"{file.name} has something else in it")
+
+
+def _aside(path: Path, why: Exception) -> bool:
+    """An unreadable notice keeps its text, under a free name: it may name folders. Whatever goes wrong here stops nothing"""
+    try:
+        to = _free(path.with_name(NOTICE + ".unread"))
+        os.rename(path.with_name(NOTICE), to)
+        log.error("the notice about the database can't be read (%s): it is kept as %s", why, to.name)
+        return True
+    except OSError as exc:
+        log.error("the notice about the database can't be read (%s), nor put aside (%s): it stays, and no new one is written", why, exc)
+        return False
+
+
+def _silent(*_):
+    raise OSError("the one that is there can't be read now, and is kept")
+
+
+def _kept(place: Path) -> list:
+    """the recover-* folders beside the database with something of it in them"""
+    return sorted(d.name for d in place.parent.glob("recover-*") if any(f.is_file() and f.stat().st_size for f in d.glob(place.name + "*")))
 
 
 def _tell(path: Path, write, note: dict) -> bool:
@@ -450,7 +494,7 @@ def notice(path: Path, read) -> dict:
     """What an admin still has to be told ({} when nothing): {"text", "at"}."""
     try:
         note = _note(path, read)
-    except OSError:  # said when it can be read again: the page it is part of goes on
+    except (OSError, Unread):  # the page it is part of goes on
         return {}
     if note.get("what") not in TOLD:
         return {}
@@ -460,4 +504,10 @@ def notice(path: Path, read) -> dict:
 
 def seen(path: Path, read, write):
     """An admin read it. How often it happened in the last hour stays known."""
-    _tell(path, write, {"times": _note(path, read).get("times", [])})
+    try:
+        times = _note(path, read).get("times", [])
+    except Unread as exc:
+        if not _aside(path, exc):
+            return
+        times = []
+    _tell(path, write, {"times": times})
