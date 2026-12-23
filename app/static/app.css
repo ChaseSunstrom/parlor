@@ -43,7 +43,8 @@
 /* the section's accent. The two mixes are said again on body: a custom property is worked out where it is written */
 body { --accent-ink: var(--accent); }
 @media (prefers-color-scheme: light) { body:not(.tv) { --accent-ink: color-mix(in oklab, var(--accent) 55%, var(--text)); } }
-body { --glow: 0 0 0 2px var(--accent), 0 18px 44px -10px color-mix(in oklab, var(--accent) 55%, transparent); }
+body { --glow: 0 0 0 2px var(--accent), 0 18px 44px -10px color-mix(in oklab, var(--accent) 55%, transparent);
+  --tone: color-mix(in oklab, var(--text) 9%, transparent); --tone-2: color-mix(in oklab, var(--text) 15%, transparent); } /* a TV is dark whatever its system says: its own --text */
 body[data-section="watch"] { --accent: var(--coral); }
 body[data-section="media"], body[data-section="musicreq"], body[data-section="gamereq"], body[data-section="bookreq"] { --accent: var(--violet); }
 body[data-section="music"] { --accent: var(--amber); }
