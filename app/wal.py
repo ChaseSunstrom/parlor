@@ -111,7 +111,7 @@ def hold(path: Path, connect):
         raise
     h = SimpleNamespace(path=path, keeper=keeper, fd=fd, wal=wal, locked=False, files={
         path.name: (path, _of(os.fstat(fd))), path.name + "-wal": (Path(f"{place}-wal"), _of(os.fstat(wal))), path.name + "-shm": (Path(f"{place}-shm"), shm)},
-        place=place)
+        place=place, left=None, before=None)  # of a try that failed: a folder that couldn't be removed, a notice that couldn't be put back
     _held[path] = h
     _lock(h)
 
@@ -336,14 +336,17 @@ def look(path: Path, connect, read, write):
         if not (names := " and ".join(lost(path))):
             return
         log.error("%s was deleted, moved or replaced while Parlor runs: saving what Parlor holds", names)
-        before, now = _note(path, read), time.time()
-        times = [t for t in before.get("times", []) if now - t < HOUR]
-        folder = h.place.parent / time.strftime("recover-%Y%m%d-%H%M%S")
-        kept = [*before.get("folders", []), folder.name]  # with those an admin hasn't read of yet
+        before, now = h.before, time.time()
+        folder = h.left or h.place.parent / time.strftime("recover-%Y%m%d-%H%M%S")
         saving = True  # SQLite gives the turn to write to whoever asks at the right moment: among busy writers this one might never get it
         try:
+            if before is None:
+                before = _note(path, read)
+            times = [t for t in before.get("times", []) if now - t < HOUR]
+            kept = [*before.get("folders", []), folder.name]  # with those an admin hasn't read of yet
             held_back = _hold_writing(h.keeper)
             _tell(path, write, {"at": now, "what": "mixed", "folders": kept, "times": times})  # said first: Parlor may be killed at any step from here
+            shutil.rmtree(folder, ignore_errors=True)
             folder.mkdir(mode=0o700, parents=True)
             what = _save(h, folder, connect, held_back)
         except Exception:
@@ -351,7 +354,8 @@ def look(path: Path, connect, read, write):
             if h.keeper.in_transaction:
                 h.keeper.execute("ROLLBACK")
             shutil.rmtree(folder, ignore_errors=True)  # nothing is lost by that: Parlor still has the files open
-            _tell(path, write, before)
+            h.left = folder if folder.exists() else None  # with no descriptor free not even that works: the next try takes the same folder
+            h.before = None if before is None or _tell(path, write, before) else before
             raise
         if what == "saved":
             times.append(now)
@@ -388,24 +392,31 @@ def _note(path: Path, read) -> dict:
     file = path.with_name(NOTICE)
     try:
         return json.loads(read(file)) if file.exists() else {}
+    except OSError:  # it is there, and can't be read right now
+        raise
     except Exception:
         log.exception("the notice about the database can't be read")
         return {}
 
 
-def _tell(path: Path, write, note: dict):
+def _tell(path: Path, write, note: dict) -> bool:
     try:
         if note.get("what") or note.get("times"):
             write(path.with_name(NOTICE), json.dumps(note).encode())
         else:
             path.with_name(NOTICE).unlink(missing_ok=True)
-    except Exception:  # the notice is a courtesy: the data is what counts
-        log.exception("couldn't write the notice for the admin")
+        return True
+    except Exception as exc:  # the notice is a courtesy: the data is what counts
+        log.error("couldn't write the notice for the admin (%s)", exc)
+        return False
 
 
 def notice(path: Path, read) -> dict:
     """What an admin still has to be told ({} when nothing): {"text", "at"}."""
-    note = _note(path, read)
+    try:
+        note = _note(path, read)
+    except OSError:  # said when it can be read again: the page it is part of goes on
+        return {}
     if note.get("what") not in TOLD:
         return {}
     when = time.strftime("%Y-%m-%d at %H:%M", time.localtime(note["at"]))

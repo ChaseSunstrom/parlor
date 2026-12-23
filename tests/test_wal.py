@@ -21,6 +21,8 @@ import core
 import vault
 import wal
 
+env.no_workers()
+
 LINUX = Path("/proc/self/fd").exists() and wal.OFD_SETLK is not None
 APP = str(Path(core.__file__).parent)
 
@@ -48,7 +50,12 @@ if sqlite3.sqlite_version_info >= (3, 51) and os.path.exists(db + "-wal"):
 
 @unittest.skipUnless(LINUX, "needs Linux's locks and /proc, as in Parlor's container")
 class Place(unittest.TestCase):
+    WORKERS = {"db-watch", "db-backup", "library-index", "bulk-requests", "music-requests", "tv-films"}
+
     def setUp(self):
+        # in here a restart is only played: the process goes on. A worker another test file left running would go on in this test's
+        # folder too, with connections from before the "restart". What Parlor does with all its threads on: the tests with child()
+        self.assertEqual(self.WORKERS & {t.name for t in threading.enumerate()}, set(), "another test left Parlor's workers running")
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.data, self.keys = Path(self.dir.name) / "config", Path(self.dir.name) / "key"
@@ -122,6 +129,33 @@ class Place(unittest.TestCase):
         head = "import os, sys, threading, time\nsys.path.insert(0, sys.argv[1])\nimport core, vault, wal\ndb = str(core.DATA / 'yeerr.db')\n"
         return subprocess.run([sys.executable, "-c", head + code, APP, *args], capture_output=True, text=True, timeout=60,
                               env={**os.environ, "DATA_DIR": str(self.data), "KEY_DIR": str(self.keys)})
+
+
+# a Parlor as it runs: the watch, threads that keep a connection, threads that come and go
+ALIVE = """
+wal.LOOK, wal.AGAIN = 0.05, 0.2
+core.db()
+
+def writes(n):
+    for i in range(10**9):
+        try:
+            core.set_setting(f"busy{n}", str(i))
+        except Exception:
+            pass
+        time.sleep(0.002)
+
+def comes_and_goes():
+    while True:
+        t = threading.Thread(target=core.readable)
+        t.start()
+        t.join()
+
+core.start_watch()
+for n in range(4):
+    threading.Thread(target=writes, args=(n,), daemon=True).start()
+threading.Thread(target=comes_and_goes, daemon=True).start()
+time.sleep(0.3)
+"""
 
 
 class Kept(Place):
@@ -387,6 +421,58 @@ class Calm(Place):
                     return undo
                 self.passes(trouble)
 
+    def test_a_running_parlor_without_descriptors_waits_for_them(self):
+        """no file can be opened for a while, by any thread: no stop, nothing left behind by each try, and what was said before stays said"""
+        core.set_setting("a", "1")
+        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "what": "mixed", "folders": ["recover-old"], "times": [1, 2]}).encode())
+        self.end()
+        out = self.child(ALIVE + """
+import resource
+from pathlib import Path
+resource.setrlimit(resource.RLIMIT_NOFILE, (len(os.listdir("/proc/self/fd")) + 60, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))
+taken, tries, tell = [], [], wal._tell
+
+def take():
+    try:
+        while True:
+            taken.append(os.open("/dev/null", os.O_RDONLY))
+    except OSError:
+        pass
+
+def telling(path, write, note):  # the first try gets as far as its notice and its folder, and then there is no descriptor
+    done = tell(path, write, note)
+    tries.append(1)
+    take()
+    return done
+wal._tell = telling
+os.unlink(db + "-wal"), os.unlink(db + "-shm")
+time.sleep(2)
+fd = taken.pop()
+os.close(fd)
+print(repr(wal.stopped), len(list(Path(db).parent.glob("recover-*"))), len(tries) > 1, flush=True)
+wal._tell = tell
+for fd in taken:
+    os.close(fd)
+time.sleep(20)
+os._exit(9)
+""")
+        self.assertEqual(out.returncode, 3, (out.stdout, out.stderr[-1500:]))
+        self.assertIn(out.stdout.split()[:2], (["''", "0"], ["''", "1"]), out.stdout)
+        self.assertEqual(core.setting("a"), "1")
+        self.assertEqual(list(self.data.glob("recover-*")), [])
+        self.assertEqual(wal._note(self.db, vault.read)["folders"], ["recover-old"])
+
+    def test_a_notice_that_can_t_be_read_right_now_isn_t_forgotten(self):
+        """or the count of restarts would begin again, and the loop with it"""
+        core.set_setting("a", "1")
+        vault.write(self.data / wal.NOTICE, json.dumps({"times": [wal.time.time()] * wal.OFTEN}).encode())
+        self.lose()
+        with mock.patch.object(vault, "read", side_effect=OSError(24, "Too many open files")):
+            self.assertIsInstance(self.look(), OSError)
+            self.assertEqual(core.notice(), {})  # part of an admin's /api/me, which goes on without it
+        with mock.patch.object(wal, "_tried", -1e9):
+            self.stops("often")
+
     def test_a_disk_that_takes_no_more_is_not_damage(self):
         def trouble():  # no file may grow: SQLite can't make the copy's index, as on a full disk
             was = resource.getrlimit(resource.RLIMIT_FSIZE)
@@ -545,6 +631,23 @@ core.wal_look()
         core.db()
         self.assertTrue(self.db.exists())
 
+    def test_a_running_parlor_restarts_three_times_and_then_stops(self):
+        """all its threads on, and a real end of the process each time"""
+        for n in range(wal.OFTEN + 1):
+            out = self.child(ALIVE + f"""
+core.set_setting("round{n}", "x")
+os.unlink(db + "-wal"), os.unlink(db + "-shm")
+for _ in range(400):
+    time.sleep(0.05)
+    if wal.stopped:
+        print(wal.stopped, flush=True)
+        os._exit(9)
+""")
+            self.assertEqual(out.returncode, 9 if n == wal.OFTEN else 3, (n, out.stdout, out.stderr[-1500:]))
+        self.assertEqual(out.stdout.strip(), wal.STOPPED["often"])
+        self.assertEqual([core.setting(f"round{n}") for n in range(wal.OFTEN + 1)], ["x"] * (wal.OFTEN + 1))
+        self.assertEqual(len(list(self.data.glob("recover-*"))), 1)
+
     def test_something_that_keeps_deleting_them_ends_in_a_stop_not_in_a_loop(self):
         core.set_setting("a", "1")
         for _ in range(wal.OFTEN):
@@ -630,7 +733,7 @@ core.wal_look()
                 raise sqlite3.OperationalError("database is locked")
         with mock.patch.object(core, "wal_look", look), mock.patch.object(core.time, "sleep", side_effect=[None, SystemExit]), \
                 mock.patch.object(core.threading, "Thread") as thread, self.assertLogs("parlor.core", "ERROR"):
-            core.start_watch()
+            env.real["core.start_watch"]()
             with self.assertRaises(SystemExit):
                 thread.call_args.kwargs["target"]()
         self.assertEqual(len(looks), 2)
