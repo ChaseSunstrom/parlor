@@ -63,7 +63,14 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.pair(got["code"]).status_code, 200)
         self.assertEqual(self.pair(got["code"]).status_code, 404, "single use")
         tvc.post("/api/tv/claim", json={"claim": got["claim"]}, headers=H)
-        self.assertEqual(tvc.post("/api/tv/claim", json={"claim": got["claim"]}, headers=H).status_code, 404, "claimed once")
+        tvc.post("/api/tv/claim", json={"claim": got["claim"]}, headers=H)  # it is that TV already (test_stays_signed_in)
+        other = client()
+        other.post("/api/tv/claim", json={"claim": got["claim"]}, headers=H)
+        self.assertEqual(other.get("/api/me").status_code, 401, "claimed once: nobody else gets a session out of it")
+        self.assertEqual(core.one("SELECT COUNT(*) AS n FROM tvs")["n"], 1, "and there is one TV")
+        soon = time.time() + 11
+        with mock.patch.object(tv, "_now", lambda: soon):
+            self.assertEqual(other.post("/api/tv/claim", json={"claim": got["claim"]}, headers=H).status_code, 404)
         late, got = new_tv()
         later = time.time() + tv.CODE_LIFE + 1
         with mock.patch.object(tv, "_now", lambda: later):

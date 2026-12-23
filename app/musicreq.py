@@ -363,10 +363,10 @@ def tick(now: Optional[float] = None):
             except Exception as exc:  # noqa: BLE001  (one stuck row never stops the others)
                 tries = row["tries"] + 1
                 if tries >= MAX_ERRORS:
-                    set_(rid, state="failed", tries=tries, why=f"Gave up after {tries} errors in a row: {str(exc)[:160]}")
+                    set_(rid, state="failed", tries=tries, why=f"Gave up after {tries} errors in a row: {arr.shown(exc)[:160]}")
                     continue
                 wait = min(EVERY * 2 ** tries, 6 * 3600)
-                set_(rid, tries=tries, next_at=now + wait, why=f"Lidarr didn't answer ({str(exc)[:120]}); trying again in {wait // 60} min")
+                set_(rid, tries=tries, next_at=now + wait, why=f"Lidarr didn't answer ({arr.shown(exc)[:120]}); trying again in {wait // 60} min")
 
 
 def start():
@@ -414,7 +414,7 @@ def lidarr_hook(token: str):
 
 def view(r):
     return {"id": r["id"], "title": r["title"], "by": r["artist_name"], "image": r["image"], "state": r["state"], "label": LABEL.get(r["state"], r["state"]),
-            "why": r["why"], "via": r["via"], "created": r["created"], "updated": r["updated"],
+            "why": arr.unaddressed(r["why"]), "via": r["via"], "created": r["created"], "updated": r["updated"],
             "candidates": json.loads(r["candidates"]) if r["candidates"] else [], "mine": None}
 
 

@@ -1,13 +1,22 @@
 package org.parlor.app;
 
-import android.app.DownloadManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
-import android.os.Environment;
+import android.os.Build;
+import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.URLUtil;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -17,16 +26,28 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.CookieHandler;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -36,6 +57,7 @@ import org.json.JSONObject;
  * requests reach the server as if the server had served the page. Requests with a body go through Capacitor's native
  * HTTP instead (a WebView doesn't show a request's body here); both share Android's cookie store.
  * /_parlor/server reads the address; ?set=ADDRESS checks it's a Parlor and keeps it; ?set= forgets it and its cookies.
+ * /_parlor/find looks for a Parlor on the home network. /_parlor/start says once what to open first (MainActivity).
  */
 public class ParlorClient extends BridgeWebViewClient {
     private static final String[] PASS = {"/api/", "/music/", "/rest/"};
@@ -43,11 +65,13 @@ public class ParlorClient extends BridgeWebViewClient {
     private final SharedPreferences prefs;
 
     private final Bridge bridge;
+    private final MainActivity activity;
     private final DeviceToken token;
 
     public ParlorClient(Bridge bridge) {
         super(bridge);
         this.bridge = bridge;
+        activity = (MainActivity) bridge.getActivity();
         prefs = bridge.getContext().getSharedPreferences("parlor", 0);
         token = new DeviceToken(prefs);
     }
@@ -62,18 +86,46 @@ public class ParlorClient extends BridgeWebViewClient {
                 if (path.equals("/_parlor/server")) return server(u.getQueryParameter("set"));
                 if (path.equals("/_parlor/device")) return device(u.getQueryParameter("do"));
                 if (path.equals("/_parlor/app")) return app(u.getQueryParameter("do"));
+                if (path.equals("/_parlor/find")) return find();
+                if (path.equals("/_parlor/start")) return start();
             }
             for (String p : PASS) if (path.startsWith(p)) return pass(req, u);
         }
         return super.shouldInterceptRequest(view, req);
     }
 
-    /** the page's renderer crashed (low memory, or a WebView bug): open the app again instead of letting Android close it */
+    private WebResourceResponse start() {
+        try {
+            return json(200, new JSONObject(activity.start()).put("server", prefs.getString("server", "")).toString(), null);
+        } catch (JSONException e) {
+            return json(200, "{}", null);
+        }
+    }
+
+    /** a page of the server's own that isn't in the app (a gaming PC's stream): the browser opens it, at the server */
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+        Uri u = req.getUrl();
+        String path = u.getPath() == null ? "/" : u.getPath(), server = prefs.getString("server", "");
+        if (!"localhost".equals(u.getHost()) || path.equals("/") || path.equals("/index.html") || server.isEmpty()) return super.shouldOverrideUrlLoading(view, req);
+        for (String p : PASS) if (path.startsWith(p)) return false; // a download: the WebView hands it to download()
+        activity.openOutside(Uri.parse(server + u.getEncodedPath() + (u.getEncodedQuery() == null ? "" : "?" + u.getEncodedQuery())));
+        return true;
+    }
+
+    private static long goneAt;
+    private static int gone;
+
+    /** the page's renderer crashed (low memory, or a WebView bug): open the app again where it was, instead of letting
+     *  Android close it. A page that keeps crashing isn't opened again (Home is), and after four in a minute the app closes. */
     @Override
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
         super.onRenderProcessGone(view, detail);
+        long now = SystemClock.elapsedRealtime();
+        gone = now - goneAt < 60000 ? gone + 1 : 1;
+        goneAt = now;
         android.util.Log.w("Parlor", "the page's renderer went away (crashed: " + detail.didCrash() + "); starting again");
-        bridge.getActivity().recreate();
+        activity.afterCrash(gone);
         return true;
     }
 
@@ -83,18 +135,18 @@ public class ParlorClient extends BridgeWebViewClient {
         if (!"GET".equals(method) && !"HEAD".equals(method)) return json(405, "{\"detail\":\"The app sends this through native HTTP\"}", null);
         try {
             String query = u.getEncodedQuery();
-            HttpURLConnection c = (HttpURLConnection) new URL(server + u.getEncodedPath() + (query == null ? "" : "?" + query)).openConnection();
+            HttpURLConnection c = open(server, u.getEncodedPath() + (query == null ? "" : "?" + query));
             c.setRequestMethod(method);
-            c.setConnectTimeout(8000);
             c.setReadTimeout(60000);
             for (Map.Entry<String, String> h : req.getRequestHeaders().entrySet()) {
                 String k = h.getKey().toLowerCase(Locale.ROOT);
                 for (String ok : SEND) if (k.equals(ok)) c.setRequestProperty(h.getKey(), h.getValue());
             }
             if (!"parlor".equals(c.getRequestProperty("X-Requested-With"))) c.setRequestProperty("X-Requested-With", "parlor-app");
-            String cookie = CookieManager.getInstance().getCookie(server);
-            if (cookie != null && CookieHandler.getDefault() == null) c.setRequestProperty("Cookie", cookie); // Capacitor's cookie handler adds them otherwise
-            c.setRequestProperty("Accept-Encoding", "identity"); // so Content-Length and Range mean the bytes the page gets
+            // lists come packed (a tenth of the bytes): with nothing said here, Android asks for gzip and unpacks it itself. Not a part of
+            // a file, whose length and range must mean the bytes the page gets, nor a stream of events, which packing would hold up
+            if (header(req, "Range") != null || String.valueOf(header(req, "Accept")).contains("text/event-stream")) c.setRequestProperty("Accept-Encoding", "identity");
+            // If-None-Match isn't in SEND: a WebView can't be handed the 304 it asks for
             int status = c.getResponseCode(); // redirects are followed: a WebView answer can't be a 3xx
             Map<String, String> headers = new HashMap<>();
             for (Map.Entry<String, List<String>> h : c.getHeaderFields().entrySet()) {
@@ -181,8 +233,8 @@ public class ParlorClient extends BridgeWebViewClient {
 
     /**
      * /_parlor/app: this app's own version, for the update check (the page compares it with /api/app/android).
-     * ?do=update hands the newest build to Android's download manager, signed in with the app's cookie; the notification
-     * it leaves opens the installer.
+     * ?do=update fetches the newest build; MainActivity checks that it is this app, by the same maker and newer, and only
+     * then opens Android's installer.
      */
     private WebResourceResponse app(String what) {
         try {
@@ -190,13 +242,7 @@ public class ParlorClient extends BridgeWebViewClient {
             if ("update".equals(what)) {
                 String server = prefs.getString("server", "");
                 if (server.isEmpty()) return json(409, "{\"detail\":\"The app isn't connected to a Parlor\"}", null);
-                DownloadManager.Request r = new DownloadManager.Request(Uri.parse(server + "/api/app/android.apk"))
-                        .setTitle("Parlor update").setMimeType("application/vnd.android.package-archive")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, "parlor.apk");
-                String cookie = CookieManager.getInstance().getCookie(server);
-                if (cookie != null) r.addRequestHeader("Cookie", cookie);
-                ((DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+                activity.update(server);
                 return json(200, "{\"started\":true}", null);
             }
             PackageInfo p = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
@@ -206,16 +252,70 @@ public class ParlorClient extends BridgeWebViewClient {
         }
     }
 
-    private HttpURLConnection post(String server, String path, String body) throws IOException {
+    static final String APK = "application/vnd.android.package-archive";
+
+    /** a link the page downloads (an export): into the device's Downloads */
+    void download(String url, String disposition, String type) {
+        Uri u = Uri.parse(url);
+        String server = prefs.getString("server", "");
+        if (!"localhost".equals(u.getHost()) || server.isEmpty()) return; // blob: and data: ones come through Shell.keep
+        String path = u.getEncodedPath() + (u.getEncodedQuery() == null ? "" : "?" + u.getEncodedQuery()), name = URLUtil.guessFileName(url, disposition, type);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { activity.say("Android 9 and older can't save " + name + " from here: use Parlor in the browser"); return; }
+        activity.say("Saving " + name);
+        POOL.execute(() -> {
+            ContentResolver files = activity.getContentResolver();
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, type);
+            Uri at = null;
+            try {
+                at = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                fetch(server, path, files.openOutputStream(at));
+                activity.say(name + " is in Downloads");
+            } catch (Exception e) {
+                if (at != null) files.delete(at, null, null); // no half a file
+                activity.say(name + " couldn't be saved");
+            }
+        });
+    }
+
+    /** a whole answer of the server's, into `out` (closed at the end) */
+    static void fetch(String server, String path, OutputStream out) throws IOException {
+        try (OutputStream to = out) {
+            HttpURLConnection c = open(server, path);
+            c.setReadTimeout(30000);
+            try {
+                if (c.getResponseCode() != 200) throw new IOException("the server said " + c.getResponseCode());
+                try (InputStream in = c.getInputStream()) {
+                    byte[] some = new byte[65536];
+                    long all = 0;
+                    for (int n; (n = in.read(some)) > 0; ) {
+                        if ((all += n) > 300 << 20) throw new IOException("far too big"); // a wrong answer doesn't fill the device
+                        to.write(some, 0, n);
+                    }
+                }
+            } finally {
+                c.disconnect();
+            }
+        }
+    }
+
+    /** a connection to the server with the app's cookies */
+    static HttpURLConnection open(String server, String path) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(server + path).openConnection();
-        c.setRequestMethod("POST");
         c.setConnectTimeout(8000);
+        String cookie = CookieManager.getInstance().getCookie(server);
+        if (cookie != null && CookieHandler.getDefault() == null) c.setRequestProperty("Cookie", cookie); // Capacitor's cookie handler adds them otherwise
+        return c;
+    }
+
+    private HttpURLConnection post(String server, String path, String body) throws IOException {
+        HttpURLConnection c = open(server, path);
+        c.setRequestMethod("POST");
         c.setReadTimeout(15000);
         c.setDoOutput(true);
         c.setRequestProperty("X-Requested-With", "parlor"); // what the server wants on a change (core.HEADERS)
         c.setRequestProperty("Content-Type", "application/json");
-        String cookie = CookieManager.getInstance().getCookie(server);
-        if (cookie != null && CookieHandler.getDefault() == null) c.setRequestProperty("Cookie", cookie); // Capacitor's cookie handler adds them otherwise
         try (OutputStream out = c.getOutputStream()) {
             out.write(body.getBytes(StandardCharsets.UTF_8));
         }
@@ -240,26 +340,87 @@ public class ParlorClient extends BridgeWebViewClient {
                 CookieManager.getInstance().removeAllCookies(null);
                 return json(200, "{\"server\":\"\"}", null);
             }
-            String url = set.trim().replaceAll("/+$", "");
-            if (!url.matches("(?i)https?://.*")) url = "http://" + url;
-            if (!url.matches("(?i)https?://[A-Za-z0-9.\\-\\[\\]:]+")) return json(400, "{\"detail\":\"That isn't an address: use something like http://192.168.1.20:8800\"}", null);
-            HttpURLConnection c = (HttpURLConnection) new URL(url + "/api/auth/state").openConnection();
-            c.setConnectTimeout(6000);
-            c.setReadTimeout(6000);
-            int status = c.getResponseCode();
-            byte[] got = new byte[4096];
-            int n = status == 200 ? c.getInputStream().read(got) : -1;
-            if (n <= 0 || !new String(got, 0, n, StandardCharsets.UTF_8).contains("\"setup\"")) {
-                return json(400, "{\"detail\":\"Something answered there, but it isn't Parlor\"}", null);
+            List<String> urls = Address.candidates(set);
+            if (urls.isEmpty()) return json(400, "{\"detail\":\"That isn't an address. It looks like 192.168.1.20:8800, or parlor.example.com.\"}", null);
+            if (((ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetwork() == null)
+                return json(400, "{\"detail\":\"This device isn't connected to a network right now.\"}", null);
+            List<Future<String>> asked = new ArrayList<>(); // all at once: a wrong guess only costs its own wait
+            for (String url : urls) asked.add(POOL.submit(() -> parlorAt(url, 6000)));
+            List<Exception> why = new ArrayList<>();
+            for (Future<String> f : asked) {
+                try {
+                    String url = f.get();
+                    if (!url.equals(prefs.getString("server", ""))) {
+                        token.forget();
+                        CookieManager.getInstance().removeAllCookies(null);
+                    }
+                    prefs.edit().putString("server", url).apply();
+                    return json(200, new JSONObject().put("server", url).toString(), null);
+                } catch (ExecutionException e) {
+                    why.add(e.getCause() instanceof Exception ? (Exception) e.getCause() : e);
+                    android.util.Log.w("Parlor", "no Parlor there: " + e.getCause());
+                }
             }
-            if (!url.equals(prefs.getString("server", ""))) {
-                token.forget();
-                CookieManager.getInstance().removeAllCookies(null);
-            }
-            prefs.edit().putString("server", url).apply();
-            return json(200, new JSONObject().put("server", url).toString(), null);
+            int told = Address.mostTelling(why);
+            return json(400, new JSONObject().put("detail", Address.why(urls.get(told), why.get(told))).toString(), null);
         } catch (Exception e) {
-            return json(400, "{\"detail\":\"Nothing answered at that address. Is it right, and is this phone on the same network?\"}", null);
+            return json(400, "{\"detail\":\"The app couldn't check that address\"}", null);
+        }
+    }
+
+    private static final ExecutorService POOL = new ThreadPoolExecutor(64, 64, 5, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+    static { ((ThreadPoolExecutor) POOL).allowCoreThreadTimeOut(true); } // no threads kept once it's done
+
+    /** the address Parlor answers at (https when it sends http there), or why it doesn't */
+    private static String parlorAt(String url, int timeout) throws Exception {
+        for (int hop = 0; ; hop++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(url + "/api/auth/state").openConnection();
+            c.setConnectTimeout(timeout);
+            c.setReadTimeout(timeout);
+            c.setInstanceFollowRedirects(false); // a sign-in that isn't posted to where the app is sent is lost
+            try {
+                int status = c.getResponseCode();
+                String moved = status >= 300 && status < 400 ? Address.moved(url, c.getHeaderField("Location")) : null;
+                if (moved != null && hop < 2) { url = moved; continue; }
+                if (status != 200 || !read(c).contains("\"setup\"")) throw new Address.NotParlor(Address.answered(url, status));
+                return url;
+            } catch (ConnectException e) { // Android's HTTP doesn't say whether the port was shut or nobody was there: a plain connection does
+                try (Socket s = new Socket()) {
+                    s.connect(new InetSocketAddress(c.getURL().getHost(), c.getURL().getPort() < 0 ? c.getURL().getDefaultPort() : c.getURL().getPort()), timeout);
+                }
+                throw e;
+            } finally {
+                c.disconnect();
+            }
+        }
+    }
+
+    /** Parlors on the home network: every address beside this device's own is asked at Parlor's port (about three seconds) */
+    private WebResourceResponse find() {
+        JSONArray found = new JSONArray();
+        try {
+            ConnectivityManager cm = (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network net = cm.getActiveNetwork();
+            NetworkCapabilities can = net == null ? null : cm.getNetworkCapabilities(net);
+            LinkProperties link = net == null ? null : cm.getLinkProperties(net);
+            if (can != null && link != null && !can.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && (can.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || can.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) { // never a mobile network, nor whatever a VPN leads to
+                List<Future<String>> asked = new ArrayList<>();
+                for (LinkAddress a : link.getLinkAddresses()) {
+                    byte[] own = a.getAddress().getAddress();
+                    if (own.length != 4 || !a.getAddress().isSiteLocalAddress()) continue;
+                    for (int i = 1; i < 255; i++) {
+                        if (i == (own[3] & 255)) continue;
+                        String at = "http://" + (own[0] & 255) + "." + (own[1] & 255) + "." + (own[2] & 255) + "." + i + ":" + Address.PORT;
+                        asked.add(POOL.submit(() -> parlorAt(at, 700)));
+                    }
+                }
+                for (Future<String> f : asked) {
+                    try { found.put(f.get()); } catch (ExecutionException nobody) { /* most of them */ }
+                }
+            }
+            return json(200, new JSONObject().put("found", found).toString(), null);
+        } catch (Exception e) {
+            return json(200, "{\"found\":[]}", null);
         }
     }
 

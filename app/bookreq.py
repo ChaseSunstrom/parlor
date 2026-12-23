@@ -475,7 +475,7 @@ def tick(now: Optional[float] = None):
                     db().execute("UPDATE book_requests SET tries = 0, why = '' WHERE id = ?", (rid,))
                 (look if r["state"] == "searching" else follow)(r, now)
             except Exception as exc:  # noqa: BLE001  (one stuck request never stops the others)
-                tries, said = r["tries"] + 1, str(getattr(exc, "detail", None) or type(exc).__name__)[:120]
+                tries, said = r["tries"] + 1, arr.shown(exc)[:120]
                 if tries >= MAX_ERRORS:
                     moved(rid, OPEN, state="failed", tries=tries, why=f"Gave up after {tries} errors in a row: {said}")
                     continue

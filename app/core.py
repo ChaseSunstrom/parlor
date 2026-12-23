@@ -21,6 +21,7 @@ log = logging.getLogger("parlor.core")
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 VIDEOS = Path(os.environ.get("VIDEO_DIR", "/videos"))
 SESSION_DAYS = 30
+RENEW = 86400  # seconds between fresh cookies for a session in use
 COOKIE = "parlor_session"
 OLD_COOKIE = "yeerr_session"  # compat: the cookie from before the rename still signs you in
 HEADER = "parlor"  # X-Requested-With value every change must carry (other sites can't send it)
@@ -219,6 +220,8 @@ COLUMNS = [
     ("users", "household", "INTEGER NOT NULL DEFAULT 0"),  # 1: an admin made them part of the household: a TV can act as them (tv.py)
     ("users", "pin", "TEXT"),  # scrypt hash of the PIN that guards switching a TV to them; NULL: none
     ("tvs", "viewer_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),  # who the TV acts as; NULL: its owner
+    ("sessions", "renewed", "REAL"),  # when its cookie was last given: once a day while in use, so the browser's 30 days slide like the server's
+    ("tv_codes", "before", "TEXT"),  # the code this TV showed just before, good for its last minute (tv.py)
     ("sessions", "device", "TEXT"),  # sha256 of the Android app's device token (auth.py): it trades it for a new cookie once this one expires; ends with the row
 ]
 
@@ -380,8 +383,8 @@ def _digest(token: str) -> str:
 def new_session(user_id: int, agent: str = "") -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
-    db().execute("INSERT INTO sessions(token, user_id, created, seen, agent) VALUES (?, ?, ?, ?, ?)",
-                 (_digest(token), user_id, now, now, agent[:200]))
+    db().execute("INSERT INTO sessions(token, user_id, created, seen, renewed, agent) VALUES (?, ?, ?, ?, ?, ?)",
+                 (_digest(token), user_id, now, now, now, agent[:200]))
     return token
 
 
@@ -389,7 +392,7 @@ def session_user(token: str):
     if not token:
         return None
     # a TV acts as its viewer while that person is still in the household or added to this TV, else as its owner (the session's own account)
-    row = one("""SELECT u.id, u.name, u.admin, u.jellyfin_id, u.seerr_id, u.pw IS NOT NULL AS local, s.seen, t.id AS tv
+    row = one("""SELECT u.id, u.name, u.admin, u.jellyfin_id, u.seerr_id, u.pw IS NOT NULL AS local, s.seen, s.renewed, t.id AS tv
                  FROM sessions s LEFT JOIN tvs t ON t.session = s.token
                  JOIN users u ON u.id = COALESCE((SELECT v.id FROM users v WHERE v.id = t.viewer_id AND (v.household = 1 OR """ + LINKED + """)), s.user_id)
                  WHERE s.token = ?""", _digest(token))
@@ -403,8 +406,15 @@ def session_user(token: str):
     if now - row["seen"] > 3600:  # sliding expiry, written at most hourly
         db().execute("UPDATE sessions SET seen = ? WHERE token = ?", (now, _digest(token)))
     row.pop("seen")
+    row["renew"] = now - (row.pop("renewed") or 0) > RENEW  # the guard takes this off and gives the cookie again (renew)
     row["admin"], row["local"] = bool(row["admin"]) and not row["tv"], bool(row["local"])  # a TV in the living room is never an admin (tv: its id, kept for the guard)
     return row
+
+
+def renew(token: str) -> bool:
+    """This session's cookie is about to be given again: noted, once, and only while the session still stands."""
+    now = time.time()
+    return db().execute("UPDATE sessions SET renewed = ? WHERE token = ? AND (renewed IS NULL OR renewed < ?)", (now, _digest(token), now - RENEW)).rowcount == 1
 
 
 def unpick(user_id: int):

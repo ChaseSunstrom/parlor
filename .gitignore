@@ -24,6 +24,7 @@ __pycache__/
 /android/www/
 /android/node_modules/
 /android/android/
+/android/.debug-key/
 /dist/
 
 # the desktop app's build artifacts

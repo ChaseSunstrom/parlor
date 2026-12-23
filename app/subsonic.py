@@ -1009,13 +1009,15 @@ def cover_data(t):
 
 def resized(data, source, size):
     """JPEG of at most one of SIZES (the next one up from what's asked, so the cache stays small), kept under
-    DATA/covers so the next ask is a file read. Oldest files go when the folder passes COVER_CACHE."""
+    DATA/covers so the next ask is a file read. Oldest files go when the folder passes COVER_CACHE.
+    `data` may be a function that reads the picture: it is called only when there is no small one yet."""
     size = next((s for s in SIZES if s >= size), SIZES[-1])
     cache = core.DATA / "covers" / (hashlib.sha1(f"{source}|{os.path.getmtime(source)}|{size}".encode()).hexdigest() + ".jpg")
     try:
         return cache.read_bytes()
     except OSError:
         pass
+    data = data() if callable(data) else data
     try:
         from PIL import Image
 

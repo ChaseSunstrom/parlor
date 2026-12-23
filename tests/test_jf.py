@@ -25,7 +25,7 @@ def hid(n):
 ALICE, BOB, FAMILY = hid(0xA), hid(0xB), hid(0xF)
 USERS = [{"Id": ALICE, "Name": "alice"}, {"Id": BOB, "Name": "Bob"}, {"Id": FAMILY, "Name": "family"}]
 VIEWS, MOVIE, SERIES, SEASON, EP, EP2, ALBUM, TRACK = (hid(n) for n in (0x20, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16))
-MS, ARTIST, BOOK = hid(0x99), hid(0x17), hid(0x18)
+MS, ARTIST, BOOK, MIX, ONE = hid(0x99), hid(0x17), hid(0x18), hid(0x1A), hid(0x1B)
 MOVIE_JSON = {"Id": MOVIE, "Name": "Heat", "Type": "Movie", "ProductionYear": 1995, "Overview": "Cops and robbers.",
               "RunTimeTicks": 170 * 60 * T, "ImageTags": {"Primary": "tagP"}, "BackdropImageTags": ["tagB"],
               "Path": "/secret/media/heat.mkv", "Genres": ["Crime"], "CommunityRating": 8.3, "OfficialRating": "R",
@@ -43,6 +43,8 @@ ITEMS = {MOVIE: MOVIE_JSON, EP: EP_JSON, TRACK: TRACK_JSON,
          ALBUM: {"Id": ALBUM, "Name": "Record", "Type": "MusicAlbum", "AlbumArtist": "Band", "UserData": {}},
          EP2: {**EP_JSON, "Id": EP2},
          ARTIST: {"Id": ARTIST, "Name": "Band", "Type": "MusicArtist", "ImageTags": {"Primary": "ar"}, "UserData": {}},
+         MIX: {"Id": MIX, "Name": "A Mix", "Type": "Playlist", "MediaType": "Audio", "UserData": {}},
+         ONE: {**MOVIE_JSON, "Id": ONE, "MediaSources": [{"Id": MS}]},
          BOOK: {"Id": BOOK, "Name": "A Book", "Type": "Book", "MediaType": "Book", "ImageTags": {"Primary": "bk"}, "UserData": {}}}
 
 
@@ -112,6 +114,7 @@ class FakeJellyfin:
             ("GET", "/Items/\\w+/Similar", listing([TRACK_JSON])),
             ("GET", "/Shows/\\w+/Seasons", listing([ITEMS[SEASON]])),
             ("GET", "/Shows/\\w+/Episodes", listing([EP_JSON])),
+            ("GET", "/Playlists/\\w+/Items", listing([TRACK_JSON, {**TRACK_JSON, "Id": hid(0x19), "Name": "Another"}])),
             ("GET", "/MediaSegments/(?P<id>\\w+)", lambda m, q, b, h: {"Items": SEGMENTS} if m["id"] == MOVIE else Resp(404)),  # 10.10+; before it, no route
             ("POST", "/Items/(?P<id>\\w+)/PlaybackInfo", self.playback),
             ("POST", "/UserItems/(?P<id>\\w+)/UserData", user_data),
@@ -142,7 +145,7 @@ class FakeJellyfin:
                    {"Index": 1, "Type": "Audio", "Codec": "aac", "Language": "eng", "DisplayTitle": "English AAC", "Channels": 6, "IsDefault": True},
                    {"Index": 2, "Type": "Audio", "Codec": "ac3", "Language": "fre", "DisplayTitle": "French AC3", "Channels": 2}, sub, pgs]
         src = {"Id": MS, "Name": "1080p", "Container": "mp4", "ETag": "etag", "RunTimeTicks": 170 * 60 * T, "MediaStreams": streams,
-               "DefaultAudioStreamIndex": 1, "SupportsDirectPlay": m["id"] in (MOVIE, TRACK), "SupportsTranscoding": True}
+               "DefaultAudioStreamIndex": 1, "SupportsDirectPlay": m["id"] in (MOVIE, TRACK, ONE), "SupportsTranscoding": True}
         if m["id"] == EP:
             src["TranscodingUrl"] = (f"/videos/{getattr(self, 'dashed', None) or EP}/master.m3u8?DeviceId=d&MediaSourceId={MS}&PlaySessionId=ps2&api_key={KEY}"
                                      "&VideoCodec=h264&AudioCodec=aac")
@@ -166,6 +169,7 @@ class Base(unittest.TestCase):
             core.set_setting(k, v)
         jf._users.data.clear()
         jf._seen.data.clear()
+        jf._pics.data.clear()
         self.fake = FakeJellyfin(self.old)
         patch = mock.patch.object(jf.requests, "request", self.fake)
         patch.start()
@@ -256,13 +260,14 @@ class Browse(Base):
         movie = body["items"][0]
         self.assertEqual(movie, {**movie, "id": MOVIE, "type": "Movie", "name": "Heat", "year": 1995, "overview": "Cops and robbers.",
                                  "runtime": 170 * 60, "played": False, "position": 600, "favourite": True,
-                                 "image": f"/api/jf/stream/Items/{MOVIE}/Images/Primary?tag=tagP&maxWidth=600",
-                                 "backdrop": f"/api/jf/stream/Items/{MOVIE}/Images/Backdrop/0?tag=tagB&maxWidth=1920"})
+                                 "image": f"/api/jf/stream/Items/{MOVIE}/Images/Primary?tag=tagP&maxWidth=480&quality=85",
+                                 "backdrop": f"/api/jf/stream/Items/{MOVIE}/Images/Backdrop/0?tag=tagB&maxWidth=960&quality=85",
+                                 "still": f"/api/jf/stream/Items/{MOVIE}/Images/Backdrop/0?tag=tagB&maxWidth=640&quality=85"})
         self.assertNotIn("/secret", r.text, "Jellyfin's own fields don't leak")
         self.assertNotIn(KEY, r.text)
         ep = body["items"][1]
         self.assertEqual((ep["series"], ep["series_id"], ep["season_id"], ep["season"], ep["episode"], ep["played"]), ("Show", SERIES, SEASON, 1, 2, True))
-        self.assertEqual(ep["image"], f"/api/jf/stream/Items/{SERIES}/Images/Primary?tag=sp&maxWidth=600", "an episode without a picture shows its series'")
+        self.assertEqual(ep["image"], f"/api/jf/stream/Items/{SERIES}/Images/Primary?tag=sp&maxWidth=480&quality=85", "an episode without a picture shows its series'")
         self.get("/api/jf/items")
         q = self.fake.last("/Items")["q"]
         self.assertNotIn("recursive", q, "Recursive only when types (or a search) say what to look for")
@@ -298,7 +303,7 @@ class Browse(Base):
         self.assertEqual(self.fake.last("/Items")["q"]["parentid"], ALBUM)
         t = self.get(f"/api/jf/item/{TRACK}").json()
         self.assertEqual((t["album"], t["album_id"]), ("Record", ALBUM))
-        self.assertEqual(t["image"], f"/api/jf/stream/Items/{ALBUM}/Images/Primary?tag=ap&maxWidth=600")
+        self.assertEqual(t["image"], f"/api/jf/stream/Items/{ALBUM}/Images/Primary?tag=ap&maxWidth=600&quality=85")
         ar = self.get(f"/api/jf/item/{ARTIST}").json()
         self.assertEqual([x["name"] for x in ar["albums"]], ["Record"])
         q = self.fake.last("/Items")["q"]
@@ -306,7 +311,7 @@ class Browse(Base):
         self.assertEqual(s["next_up"]["name"], "Pilot", "a show says which episode is next")
         self.assertEqual(self.fake.last("/Shows/NextUp")["q"]["seriesid"], SERIES)
         b = self.get(f"/api/jf/item/{BOOK}").json()
-        self.assertEqual((b["type"], b["image"]), ("Book", f"/api/jf/stream/Items/{BOOK}/Images/Primary?tag=bk&maxWidth=600"))
+        self.assertEqual((b["type"], b["image"]), ("Book", f"/api/jf/stream/Items/{BOOK}/Images/Primary?tag=bk&maxWidth=600&quality=85"))
         self.assertEqual(self.get("/api/jf/items?types=Book,AudioBook").status_code, 200, "books and audiobooks can be listed")
         self.assertEqual(self.get("/api/jf/item/nothex").status_code, 422)
         self.assertEqual(self.get(f"/api/jf/item/{hid(0x777)}").status_code, 404)
@@ -392,6 +397,118 @@ class Playback(Base):
         p = self.play(TRACK).json()
         self.assertEqual((p["method"], urlsplit(p["url"]).path), ("direct", f"/api/jf/stream/Audio/{TRACK}/stream"))
         self.assertEqual(self.fake.last(f"/Items/{TRACK}/PlaybackInfo")["json"]["DeviceProfile"]["TranscodingProfiles"][-1]["Type"], "Audio")
+
+
+class Choices(Base):
+    """sound tracks, subtitles and what a phone's or a TV's browser can play as it is"""
+
+    def ask(self, item=MOVIE, **body):
+        r = self.admin.post(f"/api/jf/playback/{item}", json=body, headers=H)
+        return r.json(), self.fake.last(f"/Items/{item}/PlaybackInfo")["json"]
+
+    def test_another_sound_track_names_the_file_too(self):
+        """Jellyfin takes a track's number only together with the file it is in: without it, picking French played English again"""
+        _, sent = self.ask(ONE, audio_index=2)
+        self.assertEqual((sent["AudioStreamIndex"], sent["MediaSourceId"]), (2, MS))
+        _, sent = self.ask(MOVIE, audio_index=2)  # Jellyfin didn't say which files it has: a film's only file has the film's id
+        self.assertEqual(sent["MediaSourceId"], MOVIE)
+
+    def test_subtitles_nobody_picked_are_never_burned_in(self):
+        """a picture subtitle that is the default made Jellyfin draw it into the film: the whole film converted, and it can't be turned off"""
+        p, sent = self.ask(ONE)
+        self.assertEqual((sent["SubtitleStreamIndex"], sent["MediaSourceId"]), (-1, MS))
+        _, sent = self.ask(MOVIE)
+        self.assertNotIn("MediaSourceId", sent, "a film in several files: Jellyfin picks the one that plays best")
+        self.assertEqual([x["burn"] for x in p["subtitles"]], [False, True], "a picture one can be had by asking for it")
+        _, sent = self.ask(ONE, subtitle_index=4)
+        self.assertEqual(sent["SubtitleStreamIndex"], 4)
+
+    def test_what_plays_as_it_is(self):
+        prof = self.ask()[1]["DeviceProfile"]
+        h264 = next(c for c in prof["CodecProfiles"] if c["Codec"] == "h264")
+        said = {c["Property"]: c["Value"] for c in h264["Conditions"]}
+        self.assertNotIn("high 10", said["VideoProfile"], "10-bit H.264 plays in no browser: converted from the start, not after a black screen")
+        self.assertEqual(said["VideoRangeType"], "SDR")
+        self.assertNotIn("DOVI|", str(self.ask(hevc=True)[1]["DeviceProfile"]["CodecProfiles"]) + "|", "Dolby Vision alone is green and purple")
+        self.assertNotIn("ac3", str(prof))
+        prof = self.ask(ac3=True)[1]["DeviceProfile"]
+        self.assertIn("ac3", prof["DirectPlayProfiles"][0]["AudioCodec"], "a TV's browser that plays Dolby sound gets it as it is")
+        self.assertIn("ac3", prof["TranscodingProfiles"][0]["AudioCodec"])
+        prof = self.ask(hevc=True, hevc_hls=True)[1]["DeviceProfile"]
+        self.assertEqual((prof["TranscodingProfiles"][0]["Container"], prof["TranscodingProfiles"][0]["VideoCodec"]), ("mp4", "hevc,h264"), "an MKV repacked, not converted")
+        prof = self.ask(hevc=True, hevc_hls=True, transcode=True)[1]["DeviceProfile"]
+        self.assertNotIn("hevc", str(prof["TranscodingProfiles"]), "after that failed: the one everything plays")
+
+
+class Quick(Base):
+    """a page of posters costs a page's worth of calls, not one more for each picture"""
+
+    def test_a_picture_just_listed_isnt_looked_up_again(self):
+        items = self.get("/api/jf/items?types=Movie").json()["items"]
+        before = len(self.fake.calls)
+        for x in items:
+            self.assertEqual(self.get(x["image"]).status_code, 200)
+        self.assertEqual(len(self.fake.calls) - before, len(items), "the pictures and nothing else")
+        self.assertEqual(self.get(f"/api/jf/stream/Videos/{MOVIE}/stream").status_code, 200)
+        self.assertIn(f"/Items/{MOVIE}", self.fake.paths(), "a film itself is always looked up")
+
+    def test_another_persons_list_opens_nothing_to_you(self):
+        self.get("/api/jf/items?types=Movie")
+        other = signed_in("quickother")
+        core.db().execute("UPDATE users SET jf_user = 'Bob' WHERE name = 'quickother'")
+        before = len(self.fake.calls)
+        other.get(f"/api/jf/stream/Items/{MOVIE}/Images/Primary?tag=tagP")
+        self.assertIn(f"/Items/{MOVIE}", [c["path"] for c in self.fake.calls[before:]], "looked up as Bob")
+        import jfaccess
+        self.assertTrue(jf._pics.data)
+        with mock.patch.object(jfaccess, "_push"):
+            jfaccess.rate({"id": core.one("SELECT id FROM users WHERE name = 'quickother'")["id"]}, 13)
+        self.assertFalse(jf._pics.data, "a new limit counts at once, for pictures too")
+
+    def test_small_pictures_in_the_format_the_browser_takes(self):
+        self.get(f"/api/jf/stream/Items/{MOVIE}/Images/Primary?tag=tagP", headers={"Accept": "image/avif,image/webp,*/*;q=0.8"})
+        self.assertIn("image/webp", self.fake.calls[-1]["headers"]["Accept"])
+        r = self.get(f"/api/jf/stream/Items/{MOVIE}/Images/Primary?tag=tagP", headers={"Accept": "image/png"})
+        self.assertNotIn("webp", self.fake.calls[-1]["headers"].get("Accept", ""))
+        self.assertIn("Accept", r.headers["vary"])
+
+    def test_many_at_once_ask_for_the_users_once(self):
+        import threading
+        import time
+        slow = self.fake
+        def answer(method, url, **kw):
+            if url.endswith("/Users"):
+                time.sleep(0.15)
+            return slow(method, url, **kw)
+        with mock.patch.object(jf.requests, "request", answer):
+            ts = [threading.Thread(target=self.get, args=("/api/jf/resume",)) for _ in range(6)]
+            [t.start() for t in ts]
+            [t.join() for t in ts]
+        self.assertEqual(self.fake.paths().count("/Users"), 1)
+
+    def test_a_shows_page_asks_for_its_parts_at_the_same_time(self):
+        import time
+        slow = self.fake
+        def answer(*a, **kw):
+            time.sleep(0.1)
+            return slow(*a, **kw)
+        self.get("/api/jf/views")
+        with mock.patch.object(jf.requests, "request", answer):
+            t = time.monotonic()
+            d = self.get(f"/api/jf/item/{SERIES}").json()
+            self.assertLess(time.monotonic() - t, 0.35, "four calls of 0.1 s: the show, then its three parts together")
+        self.assertEqual((d["seasons"][0]["name"], d["next_up"]["name"], len(d["similar"])), ("Season 1", "Pilot", 1))
+
+    def test_a_playlist_has_its_songs(self):
+        d = self.get(f"/api/jf/item/{MIX}").json()
+        self.assertEqual([t["name"] for t in d["tracks"]], ["Song", "Another"], "its page said \"No songs in this album\"")
+
+    def test_parts_that_failed_are_named_not_shown_as_none(self):
+        def answer(method, url, **kw):
+            return Resp(500) if url.endswith("/Similar") else self.fake(method, url, **kw)
+        with mock.patch.object(jf.requests, "request", answer):
+            d = self.get(f"/api/jf/item/{MOVIE}").json()
+        self.assertEqual((d["similar"], d["failed"]), ([], ["similar"]))
 
 
 class Progress(Base):
@@ -483,7 +600,9 @@ class Proxy(Base):
 
     def test_images_are_cached_briefly_and_other_streams_are_not(self):
         img = self.stream(f"Items/{MOVIE}/Images/Primary?tag=tagP&maxWidth=300")
-        self.assertEqual(img.headers["cache-control"], "private, max-age=3600")
+        self.assertEqual(img.headers["cache-control"], "private, max-age=2592000, immutable", "its address changes with the picture")
+        self.assertEqual(self.stream(f"Items/{MOVIE}/Images/Primary").headers["cache-control"], "private, max-age=3600", "with no tag it may be another picture later")
+        img = self.stream(f"Items/{MOVIE}/Images/Primary?tag=tagP&maxWidth=300")
         self.assertEqual(dict(self.fake.calls[-1]["params"]), {"tag": "tagP", "maxWidth": "300"})
         self.assertEqual(self.stream(f"Videos/{MOVIE}/stream").headers["cache-control"], "no-store")
 

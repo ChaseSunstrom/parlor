@@ -21,6 +21,7 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+import arr
 import gamelookup
 import stack
 from core import admin, db, me, one, rows, set_setting, setting
@@ -418,7 +419,7 @@ def tick(now: Optional[float] = None):
                     db().execute("UPDATE game_requests SET tries = 0, why = '' WHERE id = ?", (rid,))
                 advance(r, now)
             except Exception as exc:  # noqa: BLE001  (one stuck request never stops the others)
-                tries, said_ = r["tries"] + 1, str(getattr(exc, "detail", exc))[:120]
+                tries, said_ = r["tries"] + 1, arr.shown(exc)[:120]
                 if tries >= MAX_ERRORS:
                     set_(rid, state="failed", tries=tries, why=f"Gave up after {tries} errors in a row: {said_}")
                     continue

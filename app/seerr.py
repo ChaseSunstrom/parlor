@@ -8,16 +8,18 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Union
 from urllib.parse import quote
 
-import requests
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+import wire as requests  # the same calls, over connections kept open
 from core import admin, db, me, one, setting
+from errors import Trouble
 from yt import Cache
 
 log = logging.getLogger("parlor.seerr")
 router = APIRouter(prefix="/api/seerr")
 IMG = "https://image.tmdb.org/t/p"
+DOWN = "seerr_down"  # its code when it is off, too busy, or something else answers in its place
 
 # Seerr's numbers for where a title is
 MEDIA = {1: "unknown", 2: "pending", 3: "processing", 4: "partial", 5: "available", 6: "blocked", 7: "deleted"}
@@ -27,23 +29,28 @@ REQUEST = {1: "pending", 2: "approved", 3: "declined", 4: "failed", 5: "complete
 def call(method, path, *, as_user=None, params=None, json=None, timeout=20):
     url, key = setting("seerr_url").rstrip("/"), setting("seerr_key")
     if not url or not key:
-        raise HTTPException(503, "Seerr isn't connected yet. An admin can add its address and API key in Settings.")
+        raise Trouble(503, "Seerr isn't connected yet. An admin can add its address and API key in Settings.", "not_set_up", retry=False)
     headers = {"X-Api-Key": key, "Accept": "application/json"}
     if as_user:
         headers["X-Api-User"] = str(as_user)  # Seerr acts as this user: their quotas, permissions and name
     try:
         r = requests.request(method, f"{url}/api/v1/{path}", headers=headers, params=params, json=json, timeout=timeout)
     except requests.RequestException as exc:
-        raise HTTPException(502, f"Couldn't reach Seerr at {url}: {type(exc).__name__}") from exc
+        raise Trouble(502, "Couldn't reach Seerr", DOWN) from exc
     if r.status_code == 401 or (r.status_code == 403 and not as_user):
-        raise HTTPException(502, "Seerr refused the API key. Check it in Settings.")
+        raise Trouble(502, "Seerr refused the API key. Check it in Settings.", "seerr_key", "An admin puts a new key in Settings.", False)
     if not r.ok:
         try:
             msg = r.json().get("message") or r.text
         except ValueError:
             msg = r.text
-        raise HTTPException(r.status_code if r.status_code in (403, 404, 409, 422) else 502, f"Seerr: {msg[:300]}")
-    return r.json() if r.content else None
+        if r.status_code not in (403, 404, 409, 422):
+            raise Trouble(502, f"Seerr: {msg[:300]}", DOWN)
+        raise Trouble(r.status_code, f"Seerr: {msg[:300]}", {403: "seerr_refused", 409: "already_requested"}.get(r.status_code))
+    try:
+        return r.json() if r.content else None
+    except ValueError as exc:  # a proxy's own page
+        raise Trouble(502, "Something else answered in Seerr's place", DOWN) from exc
 
 
 def img(path, size="w342"):
@@ -88,13 +95,13 @@ def cards(results):
 @router.get("/status")
 def status(_=Depends(me)):
     if not setting("seerr_url") or not setting("seerr_key"):
-        return {"connected": False, "reason": "not set up"}
+        return {"connected": False, "reason": "not set up", "code": "not_set_up"}
     try:
         s = call("GET", "status", timeout=8)
         call("GET", "settings/main", timeout=8)  # needs the key, so this checks it
         return {"connected": True, "version": s.get("version")}
     except HTTPException as exc:
-        return {"connected": False, "reason": exc.detail}
+        return {"connected": False, "reason": exc.detail, "code": getattr(exc, "code", DOWN)}
 
 
 _discover = Cache(1800, 50)
@@ -107,24 +114,37 @@ SHELVES = {
 }
 
 
+_last_shelves: dict = {}  # each row as Seerr last gave it: shown when it doesn't answer
+
+
 @router.get("/discover")
 def discover(_=Depends(me)):
-    hit = _discover.get("all")
-    if hit is None:
-        with ThreadPoolExecutor(len(SHELVES)) as pool:
-            got = dict(zip(SHELVES, pool.map(lambda p: _shelf(p), SHELVES.values())))
-        if not any(got.values()):
-            call("GET", "status")  # nothing came back: surface why
-        hit = _discover.put("all", got)
-    return hit
+    """The rows to start from. One Seerr didn't give is named in `failed` (with what it was last, if anything), and such an
+    answer isn't kept: a moment's trouble left a row empty for half an hour."""
+    got = _discover.once("all", _shelves)
+    if got["failed"]:
+        _discover.drop("all")
+    return got
 
 
-def _shelf(path, page=1):
-    try:
-        return cards(call("GET", path, params={"page": page}).get("results"))
-    except HTTPException as exc:
-        log.warning("Seerr %s failed: %s", path, exc.detail)
-        return []
+def _shelves():
+    def row(name):
+        try:
+            _last_shelves[name] = _rows(SHELVES[name])
+            return None
+        except HTTPException as exc:
+            log.warning("Seerr's %s failed: %s", name, getattr(exc, "code", exc.status_code))
+            return exc
+    with ThreadPoolExecutor(len(SHELVES)) as pool:
+        trouble = dict(zip(SHELVES, pool.map(row, SHELVES)))
+    failed = [name for name, exc in trouble.items() if exc]
+    if len(failed) == len(SHELVES) and not any(_last_shelves.values()):
+        raise trouble[failed[0]]
+    return {**{name: _last_shelves.get(name) or [] for name in SHELVES}, "failed": failed}
+
+
+def _rows(path, page=1):
+    return cards(call("GET", path, params={"page": page}).get("results"))
 
 
 @router.get("/discover/{shelf}")
@@ -184,7 +204,7 @@ def tv(tmdb_id: int, user=Depends(me)):
 
 def title(kind, tmdb_id, user):
     with ThreadPoolExecutor(2) as pool:
-        recs = pool.submit(lambda: _shelf(f"{kind}/{tmdb_id}/recommendations"))
+        recs, failed = pool.submit(lambda: _rows(f"{kind}/{tmdb_id}/recommendations")), []
         d = details(kind, tmdb_id, fresh=True)  # request status changes; always fresh here
         cast, crew = _people(d.get("credits"))
         info = d.get("mediaInfo") or {}
@@ -201,8 +221,13 @@ def title(kind, tmdb_id, user):
                         "status": have.get(s["seasonNumber"]) if have.get(s["seasonNumber"]) not in (None, "unknown")
                         else asked.get(s["seasonNumber"], "missing")}
                        for s in d.get("seasons") or [] if s.get("seasonNumber")]
+        try:
+            like_it = recs.result()[:20]
+        except HTTPException:
+            like_it, failed = [], ["recommended"]
         return {
             **card({**d, "mediaType": kind}),
+            "failed": failed,
             "tagline": d.get("tagline"),
             "runtime": d.get("runtime") or (d.get("episodeRunTime") or [None])[0],
             "genres": [g["name"] for g in d.get("genres") or []],
@@ -223,7 +248,7 @@ def title(kind, tmdb_id, user):
             "watch": [{"name": p.get("name"), "logo": img(p.get("logoPath"), "w92")}
                       for region in (d.get("watchProviders") or [])[:1] for p in (region.get("flatrate") or [])[:6]],
             "requests": [_request_brief(r) for r in info.get("requests") or []],
-            "recommended": recs.result()[:20],
+            "recommended": like_it,
             "can_request": can_request(user),
         }
 

@@ -20,6 +20,7 @@ from starlette.background import BackgroundTask
 
 import core
 import stack
+from errors import Trouble
 from core import admin
 
 router = APIRouter(prefix="/api/qbit")
@@ -70,7 +71,7 @@ def send(method, url, **kw):
         if r.status_code == 403 and _login():
             r = _send(method, url, **kw)
     except requests.RequestException as exc:
-        raise HTTPException(502, f"qBittorrent didn't answer at {base()} ({type(exc).__name__})") from exc
+        raise Trouble(502, f"qBittorrent didn't answer ({type(exc).__name__})", "qbittorrent_down") from exc
     if r.status_code == 403:
         r.close()
         raise HTTPException(502, LOGIN_HELP)

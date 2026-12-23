@@ -63,8 +63,14 @@ def limit(person, ids):
     library at all: a failure never leaves them seeing everything."""
     with _lock:
         _limit(person, ids)
-    with jf._seen.lock:  # items they could see a moment ago may be hidden now
-        jf._seen.data.clear()
+    _look_again()
+
+
+def _look_again():
+    """items they could see a moment ago may be hidden now, and their pictures with them"""
+    for kept in (jf._seen, jf._pics):
+        with kept.lock:
+            kept.data.clear()
 
 
 def _limit(person, ids):
@@ -112,5 +118,4 @@ def rate(person, rating):
             return  # nothing to lift, and no Jellyfin user to make for it (a limit is always sent again: Jellyfin may have lost it)
         _push(person, MaxParentalRating=rating, BlockUnratedItems=UNRATED if rating is not None else [])
         db().execute("UPDATE users SET max_rating = ? WHERE id = ?", (rating, person["id"]))
-    with jf._seen.lock:  # items they could see a moment ago may be hidden now
-        jf._seen.data.clear()
+    _look_again()

@@ -1,9 +1,10 @@
-"""Parlor's Android app on Android (an emulator in Docker, with KVM): installs dist/parlor.apk (run scripts/build-android.sh
-first) and drives the app's own WebView over its debugging port. The app opens on its address screen and takes this
+"""Parlor's Android app on Android (an emulator in Docker, with KVM): installs dist/parlor.apk, or with none the one
+scripts/build-android.sh --debug makes (or APK=/path/to.apk), and drives the app's own WebView over its debugging port. The app opens on its address screen and takes this
 computer's Parlor (plain http, as on a home network); sign-in goes through the app; an album from the music folder shows
 its covers and plays, its stream passed on by the app, seeking included; it keeps playing behind the home screen,
-with a media notification; a song saved for offline lands in the app's
-own storage; the app is closed and opened again with its cookie expired and comes straight back in (its Keystore-sealed
+with a media notification, its picture and a headset's keys; Back closes what's open, goes to the page before and leaves only
+from Home, the music going on; a film fills the turned screen, Back leaves that only, and leaving the app keeps it in the
+small window; words shared from another app open the search; a song saved for offline lands in the app's own storage; the app is closed and opened again with its cookie expired and comes straight back in (its Keystore-sealed
 device token), and asks for the password again once the device is removed; then, with Parlor stopped, the app opens on Saved for offline and the saved song plays from the phone.
 Screenshots of each step; the emulator is removed afterwards.
    python tests/live_android.py [OUT_DIR]   (needs Docker, /dev/kvm and ffmpeg; the emulator and its Android 14 system image
@@ -21,10 +22,14 @@ import time
 from pathlib import Path
 from urllib.request import urlopen
 
+TEMP = Path(__file__).resolve().parent.parent / ".tmp"  # git-ignored, and on the disk: /tmp may be memory
+TEMP.mkdir(exist_ok=True)
+tempfile.tempdir = str(TEMP)
 import yeerr_test_env as env  # noqa: F401  (a throwaway data folder, then the app)
 
 import auth
 import core
+import jf_standin as jfs
 import uvicorn
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
@@ -35,7 +40,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 PASSWORD = "Live-android-pass-42!"  # pragma: allowlist secret (made up)
 NAME = "parlor-live-android"
 CONSOLE = 5584  # the emulator's console port (and adb's 5585)
-APK = ROOT / "dist" / "parlor.apk"
+ADB = 5047  # adb's own server: another emulator on this computer has its own, and neither talks to the other's
+APK = Path(os.environ.get("APK") or next((f for f in (ROOT / "dist" / "parlor.apk", ROOT / "android/android/app/build/outputs/apk/debug/app-debug.apk") if f.exists()), "none"))
 if not APK.exists():
     raise SystemExit("run scripts/build-android.sh first")
 
@@ -57,7 +63,8 @@ for n, (title, hz) in enumerate([("Dawn", 330), ("Pier", 392), ("Gale", 440)], 1
                     "-metadata", f"track={n}", str(folder / f"{n:02d} - {title}.mp3")], check=True)
     assert (folder / f"{n:02d} - {title}.mp3").stat().st_size > 100_000, "a whole song, not a fragment"
 core.db()
-auth.create_user("phone", PASSWORD, False)
+auth.create_user("phone", PASSWORD, True)  # an admin sees the stand-in's films without being given them
+jfs.point(core)
 PORT, DEV = port(), port()
 server = uvicorn.Server(uvicorn.Config(env.yeerr.app, host="127.0.0.1", port=PORT, log_level="warning"))
 serving = threading.Thread(target=server.run, daemon=True)
@@ -66,6 +73,7 @@ while not server.started:
     time.sleep(0.1)
 
 # the emulator shares this computer's network, so the phone reaches this Parlor at 10.0.2.2 (the emulator's name for it)
+START = "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.parlor.app/.MainActivity"  # as the launcher does
 BOOT = f"""
 # the emulator and Android 14's system image live in a volume, fetched the first time (about 1.5 GB)
 if [ ! -x /sdk-emu/emulator/emulator ]; then
@@ -78,17 +86,18 @@ ln -sfn /sdk-emu/emulator /opt/android-sdk/emulator
 export ANDROID_HOME=/opt/android-sdk ANDROID_SDK_ROOT=/opt/android-sdk ANDROID_AVD_HOME=/tmp/avd HOME=/tmp
 mkdir -p /tmp/avd/p.avd
 printf 'avd.ini.encoding=UTF-8\\npath=/tmp/avd/p.avd\\ntarget=android-34\\n' > /tmp/avd/p.ini
-printf '%s\\n' image.sysdir.1=system-images/android-34/google_apis/x86_64/ abi.type=x86_64 hw.cpu.arch=x86_64 hw.cpu.ncore=4 \\
-  hw.ramSize=4096 hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=440 hw.keyboard=yes hw.gpu.enabled=yes \\
-  hw.gpu.mode=swiftshader_indirect disk.dataPartition.size=4G > /tmp/avd/p.avd/config.ini
-/opt/android-sdk/emulator/emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on \\
-  -ports {CONSOLE},{CONSOLE + 1} > /tmp/emu.log 2>&1 &
+printf '%s\\n' image.sysdir.1=system-images/android-34/google_apis/x86_64/ abi.type=x86_64 hw.cpu.arch=x86_64 hw.cpu.ncore=2 \\
+  hw.ramSize=2048 hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=440 hw.keyboard=yes hw.gpu.enabled=yes \\
+  hw.gpu.mode=swangle_indirect disk.dataPartition.size=4G > /tmp/avd/p.avd/config.ini
+# -HardwareDecoder: a film is decoded by Android itself; the emulator's own decoder now and then hangs the whole of it
+/opt/android-sdk/emulator/emulator -avd p -feature -HardwareDecoder -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -accel on \\
+  -memory 2048 -cores 2 -ports {CONSOLE},{CONSOLE + 1} > /tmp/emu.log 2>&1 &
 export ANDROID_SERIAL=emulator-{CONSOLE}
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = 1 ]; do sleep 2; done
 echo booted
-adb install -r /dist/parlor.apk
-adb shell am start -n org.parlor.app/.MainActivity
+adb install -r /dist/{APK.name}
+adb shell {START}
 pid=
 for i in $(seq 90); do pid=$(adb shell pidof org.parlor.app | tr -d '\\r' || true); [ -n "$pid" ] && break; sleep 1; done
 for i in $(seq 60); do adb shell cat /proc/net/unix 2>/dev/null | grep "webview_devtools_remote_$pid" >/dev/null && break; sleep 1; done
@@ -150,7 +159,8 @@ class Tab:
             except RuntimeError:
                 pass  # the page is between loads
             time.sleep(0.4)
-        self.shot("timed-out")
+        if not self.js("document.hidden"):  # behind the home screen there is nothing to photograph, and asking hangs
+            self.shot("timed-out")
         state = self.js("[dock.audio.currentTime, dock.audio.paused, dock.audio.readyState, dock.audio.networkState, dock.audio.error?.message, dock.audio.src]")
         raise SystemExit(f"timed out waiting for {expr}; the player: {state}")
 
@@ -172,13 +182,13 @@ class Tab:
 
 
 def adb(*args):
-    return subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", *args], capture_output=True, text=True).stdout
+    return subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", *args], capture_output=True, text=True, errors="replace").stdout
 
 
 try:
     subprocess.run(["docker", "rm", "-f", NAME], capture_output=True)
-    subprocess.run(["docker", "run", "-d", "--name", NAME, "--network", "host", "--device", "/dev/kvm", "--cpus", "4",
-                    "-v", "parlor-android-emu:/sdk-emu", "-v", f"{APK.parent}:/dist:ro", "parlor-android-emu:1", "bash", "-euo", "pipefail", "-c", BOOT],
+    subprocess.run(["docker", "run", "-d", "--name", NAME, "--network", "host", "--device", "/dev/kvm", "--cpus", "3", "-e", f"ANDROID_ADB_SERVER_PORT={ADB}",
+                    "-v", "parlor-android-emu:/sdk-emu", "-v", f"{APK.parent}:/dist:ro", "parlor-android-emu:1", "nice", "-n", "19", "bash", "-euo", "pipefail", "-c", BOOT],
                    check=True, capture_output=True)
     started = time.time()
     while "READY" not in (logs := subprocess.run(["docker", "logs", NAME], capture_output=True, text=True).stdout):
@@ -193,7 +203,7 @@ try:
     def relaunch():
         """close the app and open it again: a new process, so a new DevTools port to attach to"""
         adb("shell", "am", "force-stop", "org.parlor.app")
-        adb("shell", "am", "start", "-n", "org.parlor.app/.MainActivity")
+        adb("shell", START)
         pid = ""
         for _ in range(90):
             pid = adb("shell", "pidof", "org.parlor.app").strip()
@@ -228,7 +238,7 @@ try:
     tab.click("#gateForm .primary")
     tab.wait("!document.querySelector('#gateForm') && ME && ME.name === 'phone'")
     tab.shot("2-home")
-    checks["it takes this computer's Parlor (plain http) and signs in through the app"] = "Nothing answered" in refused and tab.js("SERVER") == f"http://10.0.2.2:{PORT}"
+    checks["it takes this computer's Parlor (plain http) and signs in through the app"] = "nothing answers at port 1" in refused and tab.js("SERVER") == f"http://10.0.2.2:{PORT}"
 
     # the second launch opens straight into the signed-in UI, no password. The cookie is made to expire first (it lasts 30
     # days): what keeps the app in is its device token, sealed by the Android Keystore, asked for once after the first sign-in
@@ -276,9 +286,82 @@ try:
     time.sleep(4)
     note = adb("shell", "dumpsys", "notification", "--noredact")
     moved = tab.js("[dock.audio.paused, dock.audio.currentTime]")
-    adb("shell", "am", "start", "-n", "org.parlor.app/.MainActivity")
+    adb("shell", START)
     print(f"in the background: paused={moved[0]}, {at:.1f} s -> {moved[1]:.1f} s; media notification: {'org.parlor.app' in note and 'Dawn' in note}")
     checks["Home: it keeps playing, with a media notification for the lock screen"] = not moved[0] and moved[1] > at + 2 and "org.parlor.app" in note and "Dawn" in note
+
+    # what a headset or a car sends, with the app behind the home screen; and the cover, which only a signed-in app gets
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(1)
+    tab.js("dock.audio.currentTime = 1")  # far from the song's end, where the next one would start under the key
+    adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")
+    tab.wait("dock.audio.paused", 10)
+    adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PLAY")
+    tab.wait("!dock.audio.paused", 10)
+    checks["a headset's keys pause and play it, and the notification has the cover"] = "android.largeIcon=Icon" in adb("shell", "dumpsys", "notification", "--noredact")
+
+    # Back: a menu, then the page before, then (from Home) the home screen, with the page and the music as they were
+    adb("shell", START)
+    time.sleep(1.5)
+    front = lambda: "org.parlor.app" in adb("shell", "dumpsys activity activities | grep topResumedActivity")  # noqa: E731
+    tab.js("window.stays = 1; dock.repeat = 'all'; location.hash = '#/'")
+    tab.wait("document.querySelector('#view h1, #view h2')")
+    tab.js("location.hash = '#/you'")
+    time.sleep(1)
+    tab.click("#account")
+    time.sleep(0.5)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1)
+    one = front() and tab.js("document.querySelector('#accountMenu').hidden && location.hash") == "#/you"
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(1.5)
+    two = front() and tab.js("location.hash") in ("", "#", "#/")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(2)
+    three = not front() and not tab.js("dock.audio.paused")
+    adb("shell", START)
+    time.sleep(1.5)
+    print("Back: the menu", one, "| the page before", two, "| the home screen, music on", three)
+    checks["Back closes a menu, goes to the page before, then leaves with the music on; the page is as it was after"] = one and two and three and tab.js("window.stays") == 1
+    tab.js("dockStop()")
+
+    # a film: full screen turns the phone and hides the bars; Back leaves only that; leaving the app keeps it small
+    tab.js(f"location.hash = '#/jf/play/{jfs.FILM}'")
+    tab.wait("(v => v && v.currentTime > 0.3 && !v.paused)(document.querySelector('#jfVideo'))", 40)
+    tab.js("document.querySelector('#jfVideo').loop = true")
+    tab.shot("3b-film")
+    tall = tab.js("[innerWidth, innerHeight]")
+    tab.tap(".player")
+    tab.call("Runtime.evaluate", expression="fullToggle(document.querySelector('.player'), document.querySelector('#jfVideo'))", userGesture=True)
+    time.sleep(4)
+    wide = tab.js("[screen.width, screen.height, !!document.fullscreenElement]")
+    for _ in range(10):  # a busy PC is slow to turn the screen
+        bars = adb("shell", "dumpsys window | grep -E 'InsetsSource.*type=statusBars.*visible=true' | head -1")
+        if not bars.strip():
+            break
+        time.sleep(1)
+    (OUT / "3c-full.png").write_bytes(subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(3)
+    after = tab.js("[innerWidth, innerHeight, !!document.fullscreenElement, location.hash.startsWith('#/jf/play/'), document.querySelector('#jfVideo').paused]")
+    print("full screen:", tall, "->", wide, "bars:", bars.strip() or "hidden", "->", after)
+    checks["a film fills the turned screen with no bars, and Back leaves only that"] = wide[0] > wide[1] and wide[2] and not bars.strip() and after == [*tall, False, True, False]
+    said = adb("shell", "dumpsys", "media_session")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(3)
+    small = tab.js("[innerWidth, document.querySelector('#jfVideo').paused, document.documentElement.classList.contains('android-pip')]")
+    (OUT / "3d-small.png").write_bytes(subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    adb("shell", START)
+    time.sleep(3)
+    print("small window:", small, "->", tab.js("innerWidth"))
+    checks["leaving the app keeps the film in a small window, and its name on the lock screen"] = small[0] < tall[0] and small[1:] == [False, True] and tab.js("innerWidth") == tall[0] and "Night Train" in said
+
+    # words shared from another app open the search with them
+    adb("shell", "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'harbor lights' -n org.parlor.app/.MainActivity")
+    tab.wait("location.hash === '#/search/harbor%20lights'", 15)
+    checks["words shared from another app open the search"] = tab.js("window.stays") == 1
+    tab.js("location.hash = '#/library/The%20Gulls/Harbor'")
+    tab.wait("document.querySelector('.jtracks [data-local-more]')")
 
     # save a song for offline: it lands in the app's own storage
     tab.js("queueShow(false)")
@@ -315,6 +398,6 @@ for k, v in checks.items():
     print(f"  {'✓' if v else '✗'} {k}")
 print("page errors:", errors or "none")
 print("screenshots:", ", ".join(sorted(x.name for x in OUT.glob("*.png"))))
-ok = len(checks) == 8 and all(checks.values()) and not errors
+ok = len(checks) == 13 and all(checks.values()) and not errors
 print("RESULT:", "ok" if ok else "FAIL")
 sys.exit(0 if ok else 1)

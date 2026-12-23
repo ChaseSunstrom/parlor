@@ -410,15 +410,29 @@ def yt_live(cid: str, name: str = "") -> Optional[dict]:
     return card
 
 
+NOW_WAIT = 8  # seconds the page waits for the channels; those that take longer are there next time
+_look_pool = concurrent.futures.ThreadPoolExecutor(8, thread_name_prefix="live-now")
+_looking: dict = {}  # channel id -> its live page being read just now
+
+
 @router.get("/now")
 def now(user=Depends(me)):
+    """What's live. `late`: how many channels were still being looked at when the wait was up (ask again in a while);
+    `errors`: who didn't answer at all, so an empty list isn't taken for nobody being live."""
     subs = rows("SELECT channel_id, name FROM subs WHERE user_id = ?", user["id"])
-    with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        cards = [c for c in pool.map(lambda s: yt_live(s["channel_id"], s["name"] or ""), subs) if c]
+    coming = []
+    for s in subs:
+        cid = s["channel_id"]
+        if cid not in _looking or _looking[cid].done():
+            _looking[cid] = _look_pool.submit(yt_live, cid, s["name"] or "")
+        coming.append(_looking[cid])
+    done = concurrent.futures.wait(coming, timeout=NOW_WAIT).done
+    cards = [c for f in coming if f in done and not f.exception() and (c := f.result())]
+    errors = []
     try:
         tws = follows(user)["channels"]
-    except HTTPException:
-        tws = []
-    return {"youtube": [v for v in cards if v["live"] == "is_live"],
+    except HTTPException as exc:
+        tws, errors = [], [str(exc.detail)]
+    return {"late": len(set(coming) - done), "errors": errors, "youtube": [v for v in cards if v["live"] == "is_live"],
             "upcoming": sorted((v for v in cards if v["live"] == "is_upcoming"), key=lambda v: v["published"] or 0),
             "twitch": [c for c in tws if c["live"]], "followed": len(tws)}

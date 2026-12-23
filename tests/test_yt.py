@@ -148,6 +148,9 @@ class Streaming(unittest.TestCase):
 
 
 class YourStuff(unittest.TestCase):
+    def setUp(self):
+        yt._feeds_miss.data.clear()  # a channel that failed in another test is left alone for minutes
+
     def test_subscriptions(self):
         c = signed_in("subber")
         self.assertEqual(c.post("/api/me/subs", json={"channel_id": "nope"}, headers=H).status_code, 422)
