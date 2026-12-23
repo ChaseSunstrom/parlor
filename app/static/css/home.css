@@ -92,10 +92,9 @@ body.tv .you-tile b { font-size: var(--t-m); } body.tv .you-tile small { font-si
 .offline-page .meter[hidden] { display: none; }
 .offnote { margin: var(--s6) 0 0; color: var(--dim); font-size: var(--t-s); }
 .offline-video { max-width: 1100px; }
-.offline-video video { display: block; width: 100%; max-height: 70vh; margin: var(--s4) 0; border-radius: var(--r-m); background: #000; }
-.offline-video h1 { margin: 0 0 var(--s1); font-size: var(--t-xl); line-height: 1.25; }
+.offline-video .player { margin: var(--s4) 0; } .offline-video h1 { font-size: var(--t-xl); line-height: 1.25; margin: 0 0 var(--s1); }
 .offline-video p { margin: 0; }
-@media (max-width: 899px) { .offline-video video { width: calc(100% + 2 * var(--edge)); margin: 0 calc(-1 * var(--edge)) var(--s4); border-radius: 0; } }
+@media (max-width: 899px) { .offline-video .player-wrap { margin: 0 calc(-1 * var(--edge)); } .offline-video .player { margin-top: 0; } }
 
 /* ---------- Home's hero: one title, its picture and what it is. The words' looks are the same everywhere; where they stand is said below, for a TV and for the rest */
 .tvh-hero, .tvh-row { --accent-ink: var(--accent); } /* the row's own colour, also as text */

@@ -143,7 +143,7 @@ async function showJfPlay(t, [id, from]) {
     box.insertAdjacentHTML("beforeend", `<div class="overlay ${cls}" id="jfOverlay">${html}</div>`);
     if (isTv()) ($(".primary", $("#jfOverlay")) || $("button, a[href]", $("#jfOverlay")))?.focus({ preventScroll: true });
   };
-  const ctl = filmControls(box, video, { title, tools, full: () => full(), len: () => (isFinite(video.duration) && video.duration > 0 ? video.duration : s.p?.runtime || 0) });
+  const ctl = filmControls(box, video, { title, tools, fails: null, full: () => full(), len: () => (isFinite(video.duration) && video.duration > 0 ? video.duration : s.p?.runtime || 0) });
   filmSession(video, { title, artist: ep ? x.name : x.year ? String(x.year) : "", image: x.image, next: next ? () => onward(`#/jf/play/${next.id}/start`) : null });
 
   s.fail = (why) => {
@@ -191,7 +191,7 @@ async function showJfPlay(t, [id, from]) {
       } catch (err) {
         if (s !== jfp) return;
         s.failedAt = start;
-        return overlay(`<strong>${err.offline ? "Can't reach Parlor" : "Jellyfin can't play this here"}</strong><p>${esc(err.offline ? "Check that this device is online." : [err.message, err.do].filter(Boolean).join(" "))}</p>
+        return overlay(`<strong>${err.offline ? "Can't reach Parlor" : "Jellyfin can't play this here"}</strong><p>${esc(err.offline ? "Check that this device is online." : errSays(err))}</p>
           <div class="actions">${err.retry === false ? "" : `<button class="primary" data-again>Try again</button>`}<button class="${err.retry === false ? "primary" : "ghost"}" data-done>Back</button></div>`);
       }
     }

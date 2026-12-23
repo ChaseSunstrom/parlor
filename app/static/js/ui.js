@@ -6,6 +6,8 @@
 const hueOf = (name) => [...String(name)].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 360, 7);
 const noArt = (name) => `<span class="noart" style="--h:${hueOf(name)}">${esc(name)}</span>`;
 
+/** the ⋯ of a card, or of a line that is one */
+const moreOf = (more, title) => `<button class="card-more" data-card-more="${esc(JSON.stringify(more))}" aria-label="More for ${esc(title)}" aria-haspopup="dialog">${ICON.more}</button>`;
 /** One card. shape: tall (2:3), wide (16:9), square, round. pct: how far in (0 to 1). played: a tick. more: what else it can
     do, [what, …] a sheet is opened for (CARD_MORE), never a button on the picture. len: a length, bottom right ("12:04").
     tag: one word on what it is to you, top left ("Saved", "Requested"); live: that word is LIVE, or says so in red.
@@ -16,14 +18,10 @@ function card({ href, shape = "tall", art, title, sub = "", pct = 0, played = fa
       pct > 0.004 ? `<span class="meter"><i style="width:${(100 * pct).toFixed(1)}%"></i></span>` : ""}${play ? `<span class="jgo">${ICON.play}</span>` : ""}${len ? `<span class="len">${esc(len)}</span>` : ""}${
       tag || live ? `<span class="tag${live ? " live" : ""}">${esc(tag || "LIVE")}</span>` : ""}</span>
     <span class="t">${esc(title)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ""}</a>${
-    more ? `<button class="card-more" data-card-more="${esc(JSON.stringify(more))}" aria-label="More for ${esc(title)}" aria-haspopup="dialog">${ICON.more}</button>` : ""}</article>`;
+    more ? moreOf(more, title) : ""}</article>`;
 }
 /** what a card's ⋯ offers, by kind: each area adds its own, (id, card) => [[icon, label, do, danger?], …] */
 const CARD_MORE = {};
-/* the older cards (a video's, a request's, an album's) carry their buttons themselves: under a finger those are not on the picture but behind the
-   same ⋯, and a line in its sheet presses the button */
-CARD_MORE.own = (_, box) => [...box.querySelectorAll(".vact button, .req, .cover .dl")].map((b) => [b.classList.contains("req") ? ICON.plus : b.innerHTML, b.title || (b.classList.contains("req") ? "Request" : "Download"), () => b.click(), /delete/i.test(b.title)]);
-const ownMore = (title) => `<button class="card-more own" data-card-more='["own",""]' aria-label="More for ${esc(title)}" aria-haspopup="dialog">${ICON.more}</button>`;
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-card-more]");
   if (!b) return;
@@ -94,7 +92,9 @@ const actBar = (main, more = []) => `<div class="actions actbar">${main}<div cla
 /** a page (or a part of one) with nothing to show, or an error: a mark, what it is, one line on why or what to do, one button */
 const stateBox = ({ icon = ICON.shelf, title, text = "", action = "", failed = false }) => `<div class="nothing"${failed ? " data-failed" : ""}><span class="ic" aria-hidden="true">${icon}</span><strong>${esc(title)}</strong>${text ? `<span>${text}</span>` : ""}${action}</div>`;
 /** what a page that failed says: never a code or a service's own words alone */
-const errorBox = (err) => stateBox({ icon: ICON.offline, title: err.offline ? "Can't reach Parlor" : "Couldn't load this", failed: true, text: esc(err.offline ? "Check that this device is online. It tries again by itself." : [err.message, err.do].filter(Boolean).join(" ")),
+/** an error's own words and what to do about it, each a sentence */
+const errSays = (err) => [err.message, err.do].filter(Boolean).map((s) => (/[.!?…]["”’)]?$/.test(s.trim()) ? s.trim() : `${s.trim()}.`)).join(" ");
+const errorBox = (err) => stateBox({ icon: ICON.offline, title: err.offline ? "Can't reach Parlor" : "Couldn't load this", failed: true, text: esc(err.offline ? "Check that this device is online. It tries again by itself." : errSays(err)),
   action: err.retry === false ? "" : `<button class="primary small" onclick="route()">Try again</button>` });
 
 /** people in a film or a show: a face, or their letters */

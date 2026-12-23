@@ -12,6 +12,8 @@ const until = (ts) => { const d = Math.ceil((ts * 1000 - Date.now()) / 864e5); r
 /** 18185 -> "5h 3m" */
 const spell = (sec) => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`; };
 /** a video's card. forget: it is in your history; remove: a file on this server you may delete */
+/** what a video's ⋯ is about (CARD_MORE.video) */
+const videoMore = (v, { forget = false, remove = false } = {}) => ["video", { ...videoOf(v), later: !!v.later, saved: !!v.downloaded, live: ["is_live", "is_upcoming"].includes(v.live), forget, remove, keep: !!v.keep, position: v.position || 0 }];
 function vcard(v, { forget = false, remove = false } = {}) {
   const live = v.live === "is_live", soon = v.live === "is_upcoming";
   const file = v.size ? [v.keep ? "Kept" : v.expires ? `Deletes ${until(v.expires)}` : v.channel, bytes(v.size)] : null;
@@ -19,7 +21,7 @@ function vcard(v, { forget = false, remove = false } = {}) {
   return card({
     href: `#/watch/${esc(v.id)}`, shape: "wide", cls: "video", art: v.thumb || ytThumb(v.id), title: v.title || "Untitled", sub: facts.filter(Boolean).join(" · "),
     pct: v.position && v.duration ? Math.min(1, v.position / v.duration) : 0,
-    more: ["video", { ...videoOf(v), later: !!v.later, saved: !!v.downloaded, live: live || soon, forget, remove, keep: !!v.keep, position: v.position || 0 }],
+    more: videoMore(v, { forget, remove }),
     live, tag: live ? "" : soon ? "Upcoming" : v.downloaded && !file ? "Downloaded" : "", len: live || soon ? "" : clock(v.duration || null),
   });
 }
@@ -99,15 +101,6 @@ async function queueVideo(v, quality, kind) {
   } catch (e) { toast(`Couldn't add it: ${e.message}`); }
 }
 /** a video page's own Watch later button (ytplay.js) */
-async function toggleLater(v, button) {
-  const on = button.classList.contains("on");
-  try {
-    on ? await del(`/api/me/later/${v.id}`) : await post("/api/me/later", v);
-    button.classList.toggle("on", !on);
-    button.innerHTML = `${on ? ICON.clock : ICON.ok}<span>${on ? "Watch later" : "Saved for later"}</span>`;
-    toast(on ? "Removed from Watch later" : "Saved to Watch later");
-  } catch (e) { toast(e.message); }
-}
 async function toggleSub(button) {
   const { id, name, avatar } = button.dataset;
   const on = button.classList.contains("on");
@@ -126,8 +119,6 @@ document.addEventListener("click", (e) => {
   const own = e.target.closest("[data-video]"), v = own && JSON.parse(own.dataset.video); // a video's own page
   const dl = e.target.closest("[data-vdl]");
   if (dl && v) { e.preventDefault(); askDownload(dl, v); }
-  const later = e.target.closest("[data-later]");
-  if (later && v) { e.preventDefault(); toggleLater(v, later); }
   const sub = e.target.closest("[data-sub]");
   if (sub) toggleSub(sub);
   const list = e.target.closest(".card.video .card-a")?.closest("[data-queue]");
@@ -195,7 +186,7 @@ async function ytHome(t) {
   Promise.allSettled(rows).then((got) => {
     if (t !== ticket) return;
     if (got.every((r) => r.status === "rejected")) stage.querySelector(".foryou").innerHTML = errorBox(got[0].reason); // all of it: one page that says so, not five rows
-    else if (!$(".foryou :is(.card, .again, .topic)")) byId("wContinue").innerHTML = stateBox({ icon: ICON.tv, title: "Nothing here yet", text: "Watch a video or follow a channel, and this page fills up." });
+    else if (!$(".foryou .card, .foryou .again, .foryou .topic")) byId("wContinue").innerHTML = stateBox({ icon: ICON.tv, title: "Nothing here yet", text: "Watch a video or follow a channel, and this page fills up." });
     if (onTv() && $(".foryou .nothing .primary")) $(".foryou .nothing .primary").focus(); else tvLand();
   });
 }
@@ -365,7 +356,7 @@ async function showPrivate(t, [id]) {
         <div class="actions"><button class="ghost" id="unprivate">Back to the shared library</button></div></section>` : ""}
     </div>`);
   if (t !== ticket) return;
-  if (globalThis.filmControls) filmControls($("#player"), $("#player video"), { title: x.title });
+  filmControls($("#player"), $("#player video"), { title: x.title });
   $("#shareForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     post(`/api/private/${x.id}/share`, { name: $("#shareName").value }).then(() => { toast("Shared"); route(); }, (err) => toast(err.message));

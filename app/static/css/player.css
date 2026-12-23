@@ -155,6 +155,7 @@ html.android-pip .fctl { display: none; }
 .upnext { display: grid; gap: var(--s1); }
 .upcard .card-a { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--s3); align-items: start; padding: 6px 0; }
 .upcard .jart { aspect-ratio: 16 / 9; }
+.upcard > .card-more { top: 0; right: -10px; } body:not(.tv) .upcard .uptxt { padding-right: 30px; }
 .upcard .jart .len { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 5px; background: rgb(12 10 18 / .82); color: #fff; font-size: var(--t-xs); line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; } .upcard .jart .len.live { background: #c8231f; }
 .uptxt { display: block; min-width: 0; }
 .uptxt .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 2px 0 3px; font-weight: 600; font-size: .9375rem; line-height: 1.3; overflow-wrap: anywhere; }

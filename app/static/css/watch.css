@@ -1,6 +1,6 @@
 /* Watch: videos, channels, topics, live, private videos. (At the end: Music's folder, until css/library.css takes it) */
 
-.card.video .jart img, .card.live .jart img { position: relative; } /* over the name that stands in for a missing one */
+.card.video .jart img, .card.live .jart img { position: absolute; inset: 0; } /* over the name that stands in for a missing one */
 .card.private .noart { padding-top: 34px; }
 /* on a phone three round faces and a piece of the next */
 .strip.faces { --peek: 3.4; grid-auto-columns: clamp(92px, calc((100vw - var(--rail-l) - 40px) / var(--peek)), 132px); }
@@ -38,6 +38,7 @@ dialog.sheet .actions { justify-content: flex-end; margin-top: var(--s5); }
 #twResults { margin: var(--s2) 0 0; }
 
 /* a private video */
+@media (max-width: 899px) { body:not(.tv) .private-page .player-wrap { margin: 0 calc(-1 * var(--edge)); } }
 .private-page h1 { font-size: var(--t-xl); line-height: 1.25; margin: var(--s4) 0 4px; overflow-wrap: anywhere; }
 .private-unlock { margin: var(--s2) 0 var(--s5); padding: var(--s4); border-radius: var(--r-l); background: var(--raise); }
 .private-unlock p { display: flex; align-items: center; gap: var(--s2); margin: 0; font-weight: 600; }

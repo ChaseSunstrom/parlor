@@ -203,8 +203,9 @@ async function showOfflineVideo(t, file) {
   const src = e?.done && e.who === offWho() ? await offBlob(e) : null;
   if (t !== ticket) return;
   if (!src) return paint(t, `<section class="home"><h1>Saved for offline</h1></section>` + stateBox({ icon: ICON.offline, title: "Not on this device", text: "It was removed, or saved somewhere else.", action: `<a class="primary small" href="#/offline">What's saved here</a>` }));
-  paint(t, `<div class="wrap offline-video"><video id="offVideo" controls autoplay playsinline src="${esc(src)}"></video>
-    <h1>${esc(e.title)}</h1><p class="dim">${esc(offUnder(e))}</p></div>`);
+  paint(t, `<div class="wrap offline-video"><div class="player-wrap"><div class="player" id="player"><video id="offVideo" autoplay playsinline src="${esc(src)}"></video></div></div>
+    <div class="vinfo"><h1>${esc(e.title)}</h1></div><p class="dim">${esc(offUnder(e))}</p></div>`);
+  filmControls($("#player"), $("#offVideo"), { title: e.title });
 }
 
 /* songs from the Offline page play in the dock, the album's saved songs in order */
@@ -245,13 +246,4 @@ document.addEventListener("click", (ev) => {
     const mine = offMine();
     sure("Remove everything saved here?", `${plural(mine.length, "item")}, ${bytes(mine.reduce((n, e) => n + (e.have || 0), 0)) || "0 MB"}. They stay on the server.`, "Remove all", () => offGone(mine.map((e) => e.file)));
   }
-});
-
-/* a downloaded video's save button (Watch → Downloaded) */
-document.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-voffline]"), card = b?.closest("[data-video]");
-  if (!card) return;
-  ev.preventDefault();
-  const v = JSON.parse(card.dataset.video);
-  offSave([{ yt: v.id, src: `/api/yt/file/${v.id}`, title: v.title, by: v.channel, image: `/api/yt/file/${v.id}/thumb`, runtime: v.duration }], "video");
 });

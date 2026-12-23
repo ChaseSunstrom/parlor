@@ -309,8 +309,21 @@ async function gateDone() {
   await boot();
 }
 
-async function showGate(mode, here = false) {
+/** signed out, a TV unpaired, or Parlor locked: nothing goes on playing behind the screen that says so, and nothing lies over it */
+function hush() {
+  dockKeep(); // the queue waits for whoever it belongs to
   ME = null;
+  for (const p of [jfp, player]) if (p) p.save = () => {}; // refused by now
+  dock.playing = null;
+  miniOff(); stopJf(); stopPlayer(); liveStop(); dockStop(); closeBook();
+  $$("video, audio").forEach((el) => el.pause());
+  $$("dialog[open]").forEach((d) => d.close());
+}
+let gateComing = null;
+/** a request was refused: the sign-in screen, once, however many are refused together */
+const gateUp = () => { if (!$("#gateForm, #tvCode")) gateComing ||= showGate().finally(() => { gateComing = null; }); };
+async function showGate(mode, here = false) {
+  hush();
   forgetMe();
   const state = await fetch("/api/auth/state").then((r) => r.json()).catch(() => ({}));
   if (TV_MODE && !here && !state.setup) return showTvPair(); // a TV pairs by a code instead (tv.js)
@@ -354,8 +367,8 @@ function applyAccess() {
 /* ---------- locked: the encryption key waits for the owner's passphrase ---------- */
 
 function showUnlock() {
-  ME = null;
   if ($("#unlockForm")) return;
+  hush();
   $("#gate").innerHTML = gateCard(`<div class="gate-say"><h1>Parlor is locked</h1><p>Everything here is encrypted. It opens with the passphrase its owner set.</p></div>
       ${gatePassword("Passphrase", `<input id="uPass" type="password" autocomplete="off" required autofocus>`)}
       <p class="err" id="uErr" role="alert"></p>
@@ -393,7 +406,7 @@ async function boot() {
   } catch (err) {
     if (err.offline) bootOffline(); // no network, or no server: what this device has (pwa.js)
     else if (!/^(Sign in first|Parlor is locked)$/.test(err.message)) { // api() is putting those two screens up itself; anything else is Parlor's own trouble (it may still be starting)
-      $("#gate").innerHTML = gateCard(`<div class="gate-say again"><h1>Parlor isn't ready</h1><p>${esc([err.message, err.do].filter(Boolean).join(" "))} It tries again by itself.</p></div><button class="primary" onclick="gateDone()">Try again</button>`);
+      $("#gate").innerHTML = gateCard(`<div class="gate-say again"><h1>Parlor isn't ready</h1><p>${esc(errSays(err))} It tries again by itself.</p></div><button class="primary" onclick="gateDone()">Try again</button>`);
       bootAgain = setTimeout(() => $("#gate .again") && gateDone(), 10000);
     }
     return;

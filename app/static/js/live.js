@@ -42,7 +42,10 @@ function livePlayer(box, video, src, live = true) {
       });
       s.hls.loadSource(src);
       s.hls.attachMedia(video);
-    } else video.src = src; // Safari plays HLS itself
+    } else { // Safari plays HLS itself
+      video.onerror = () => failed("The stream stopped, or it isn't live right now", false);
+      video.src = src;
+    }
     video.play().catch(() => {});
   }
   box.querySelector(".livefull").addEventListener("click", full);
@@ -189,7 +192,7 @@ async function showTwitch(t, login, sub, id) {
   if (!showing) return;
   const video = $("#video"), box = $("#player");
   liveNow = {};
-  if (globalThis.filmControls) filmControls(box, video, { title: showing.title || c.name, live: !what }); // Parlor's own controls (player.js), as on every other player
+  filmControls(box, video, { title: showing.title || c.name, live: !what, ...(sub === "clip" ? {} : { fails: null }) }); // Parlor's own controls (player.js), as on every other player
   if (sub === "clip") {
     const clip = await api(`/api/live/tw/clip/${encodeURIComponent(id)}`).catch((err) => ({ error: err.message }));
     if (t !== ticket) return;

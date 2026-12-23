@@ -68,7 +68,6 @@ body.tv main :is(a, button, input, select, summary, textarea) { scroll-margin: 1
 body.tv :is(.jcard, .pcard, .vcard) .t, body.tv .tile .name { font-size: var(--t-s); } body.tv :is(.jcard, .pcard) .s, body.tv .tile .sub, body.tv .vmeta :is(.c, .s) { font-size: var(--t-xs); }
 body.tv .noart { font-size: var(--t-m); padding: 12px; }
 body.tv .jart .seen[title] { width: 28px; height: 28px; }
-body.tv :is(.vact, .poster .req, .cover .dl) { display: none; } /* a remote opens the title: what else it can do is on its page */
 /* rows of songs and episodes: the whole row is what the focus is on */
 body.tv .row { min-height: 64px; margin: 0 -16px; padding: 6px 16px; }
 body.tv .row:focus-within { background: var(--raise); outline: 4px solid var(--accent); outline-offset: -1px; }

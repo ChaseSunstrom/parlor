@@ -74,7 +74,7 @@ h3 { font-size: var(--t-m); line-height: 1.4; }
 :is(.jart, .vthumb) .tag { position: absolute; z-index: 1; left: 6px; top: 6px; display: flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 5px; background: rgb(12 10 18 / .78); color: #fff; font-size: var(--t-xs); line-height: 20px; font-weight: 700; }
 .vthumb .tag svg { width: 14px; height: 14px; color: #8bd5a6; }
 .vmeta { display: block; }
-.jcard.view .jart::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(180deg, transparent 30%, rgb(0 0 0 / .75)); }
+.jcard.view .jart::after { background: linear-gradient(180deg, transparent 30%, rgb(0 0 0 / .75)); }
 .jcard.view .vname { position: absolute; z-index: 2; left: 14px; bottom: 10px; color: #fff; font-size: var(--t-l); font-weight: 700; }
 /* ⋯ : what else a card can do, beside its name; 44 px to press, 24 to see */
 :is(.card, .vcard, .pcard, .tile).has-more :is(.t, .s, .c, .name, .sub) { padding-right: 32px; }
@@ -169,8 +169,6 @@ body:not(.tv) :is(.pcard:focus-within:has(:focus-visible) .poster, .vcard:focus-
 .ghost-round { background: var(--tone); color: var(--text); }
 @media (hover: hover) { .icon-btn:hover { background: var(--tone); color: var(--text); } .ghost-round:hover, .ghost-round[aria-expanded="true"] { background: var(--tone-2); } .dl:hover { background: var(--accent); color: var(--on-accent); } }
 .dl.added { color: var(--ok); background: transparent; }
-.cover .dl { position: absolute; z-index: 1; right: 6px; bottom: 6px; width: 40px; height: 40px; background: rgb(12 10 18 / .78); color: #fff; }
-.cover .dl.added { background: rgb(12 10 18 / .78); color: #8bd5a6; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s4); }
 .actions small { color: var(--dim); }
 /* a detail page's one row: the thing to do, then up to five more, the same width each (ui.js actBar) */
@@ -363,21 +361,13 @@ dialog.sheet p { margin: 6px 0 0; } dialog.sheet .dim { font-size: var(--t-s); }
 
 .no-downloads :is([data-vdl], [data-dl], [data-dl-all], .dl) { display: none !important; }
 
-/* ---------- the older cards' own buttons, until their area's cards are card() (AREAS.md): over the picture only for a pointer that rests on it */
-.poster .kindtag { display: none; } /* the line under the name says it */
-.vact { position: absolute; z-index: 1; right: 6px; top: 6px; display: flex; flex-direction: column; gap: 6px; opacity: 0; transition: opacity .15s ease; }
-.vact button { width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgb(12 10 18 / .78); color: #fff; }
-.vact button:hover { background: var(--accent); color: var(--on-accent); }
-.vact button.on { color: #8bd5a6; }
-.poster .req { position: absolute; z-index: 1; left: 8px; right: 8px; bottom: 8px; height: 40px; border: 0; border-radius: 20px; background: var(--accent); color: var(--on-accent); font-weight: 700; opacity: 0; transition: opacity .15s ease; }
-.vcard:hover .vact, .vact:focus-within, .pcard:hover .req, .poster .req:focus-visible { opacity: 1; }
-@media (hover: none) { .vact, .poster .req, .cover .dl { display: none; } }
+/* ---------- a card's ⋯ where there is little room */
 @container (max-width: 130px) { /* three across: a name needs the whole width, so the button stands by the line under it */
   :is(.card, .pcard).has-more :is(.t, .name) { padding-right: 0; }
   :is(.card, .pcard).has-more > .card-more { top: auto; bottom: -13px; }
 }
 :is(.jgrid, .pgrid, .grid, .vgrid, .jstrip, .pstrip, .strip, .vstrip) > .has-more { align-self: start; }
-@media (hover: hover) { .card-more.own { display: none; } :is(.vcard, .pcard, .tile).has-more :is(.t, .s, .c, .name, .sub) { padding-right: 0; } .cover .dl { opacity: 0; transition: opacity .15s ease; } .cover:hover .dl, .cover .dl:focus-visible, .cover .dl.added { opacity: 1; } }
+@media (hover: hover) { :is(.vcard, .pcard, .tile).has-more :is(.t, .s, .c, .name, .sub) { padding-right: 0; } }
 .vmeta :is(.kept, .expires) { display: flex; align-items: center; gap: 4px; }
 .vmeta .kept .i { width: 14px; height: 14px; }
 .lib-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s4); }

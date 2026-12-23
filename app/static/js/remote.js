@@ -73,6 +73,7 @@ function tvAdd(code = "", fresh = false) {
       <li><b>One that shows Parlor:</b> there, <b>You</b>, then <b>Add a remote</b>.</li></ol>
     <label class="field"><span>The code on its screen</span><input id="tvAddCode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" required value="${esc(code.toUpperCase().slice(0, 9))}"></label>
     <label class="field" id="tvAddNew"${fresh ? "" : " hidden"}><span>A new TV. What is it called?</span><input id="tvAddName" maxlength="60" placeholder="Living room"></label>
+    <p class="tvadd-care"><b>Only add a TV you see in front of you${code ? ", with this very code on its screen" : ""}.</b> It signs in as you: your history, your libraries.</p>
     <p class="err" id="tvAddSaid" role="alert"></p>
     <div class="actions"><button type="button" class="ghost" data-no>Cancel</button><button class="primary small">Add</button></div></form>` });
   const said = (text) => { $("#tvAddSaid").textContent = text; };

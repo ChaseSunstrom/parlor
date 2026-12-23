@@ -26,6 +26,7 @@ button.who:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px
 .tvrow :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tvrow .tm { display: grid; place-items: center; width: 44px; height: 44px; color: var(--dim); }
 .tvadd-ways { margin: var(--s2) 0 0; padding-left: 1.3em; display: grid; gap: var(--s2); color: var(--dim); font-size: .9375rem; }
+.tvadd-care { margin: var(--s4) 0 0; color: var(--dim); font-size: .9375rem; line-height: 1.45; } .tvadd-care b { color: var(--text); }
 .tvadd-ways b { color: var(--text); } .tvadd-ways .addr { overflow-wrap: anywhere; }
 #tvAddCode { font: 700 22px/1.2 ui-monospace, "SF Mono", monospace; letter-spacing: .1em; text-transform: uppercase; } #tvAddCode::placeholder { font-weight: 500; opacity: .55; }
 .hwaddr { margin-top: var(--s5); } .hwaddr .ghost { margin-top: var(--s3); }

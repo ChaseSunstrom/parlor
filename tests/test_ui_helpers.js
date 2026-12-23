@@ -113,7 +113,7 @@ console.log("only Parlor's own files ok");
 // a game's file name is anyone's: whatever is in it stays inside its attribute ($' and $& too, which String.replace reads as instructions)
 {
   const file = `a$'b"<x>.nes`;
-  const html = require("vm").runInNewContext(`(() => { ${grab(js("ui.js"), "const hueOf =", ";\n")} ${grab(js("ui.js"), "const noArt =", ";\n")} ${grab(js("ui.js"), "function card(", "\n}\n")} ${grab(js("games.js"), "const retroCard =", ";\n")} return retroCard; })()`,
+  const html = require("vm").runInNewContext(`(() => { ${grab(js("ui.js"), "const hueOf =", ";\n")} ${grab(js("ui.js"), "const noArt =", ";\n")} ${grab(js("ui.js"), "const moreOf =", ";\n")} ${grab(js("ui.js"), "function card(", "\n}\n")} ${grab(js("games.js"), "const retroCard =", ";\n")} return retroCard; })()`,
     { esc, artUrl: (x) => x, ICON: { play: "" } })({ id: "nes" }, { file, name: file, play: "/p", art: null });
   const kept = esc(file);
   assert.ok(html.includes(` data-system="nes" data-file="${kept}">`), html);
@@ -126,7 +126,7 @@ console.log("only Parlor's own files ok");
 // Continue watching: one title goes without leaving the library. A film or episode in Jellyfin goes back to the start, a video loses its history row
 {
   const lib = js("library.js");
-  const jcard = require("vm").runInNewContext(`(() => { ${grab(js("ui.js"), "const hueOf =", ";\n")} ${grab(js("ui.js"), "const noArt =", ";\n")} ${grab(js("ui.js"), "function card(", "\n}\n")} ${grab(lib, "function jcard(", "\n}\n")} return jcard; })()`,
+  const jcard = require("vm").runInNewContext(`(() => { ${grab(js("ui.js"), "const hueOf =", ";\n")} ${grab(js("ui.js"), "const noArt =", ";\n")} ${grab(js("ui.js"), "const moreOf =", ";\n")} ${grab(js("ui.js"), "function card(", "\n}\n")} ${grab(lib, "function jcard(", "\n}\n")} return jcard; })()`,
     { esc, ICON: { ok: "", play: "", x: "x" }, SQUARE: new Set(), VIDEO: new Set(["Movie"]), jhref: () => "#/x", jsub: () => "" });
   const film = { id: "ab12", type: "Movie", name: "Heat", position: 60, runtime: 600 };
   assert.ok(jcard(film, { wide: true, drop: true }).includes('data-card-more="[&quot;jfresume&quot;,&quot;ab12&quot;,60]"'), "a Continue watching card has its ⋯: from the start, watched, remove");
@@ -229,3 +229,21 @@ assert.strictEqual(prefKeyAs({ id: 1 }, { id: 7 })("tvQuality"), "parlor:tvQuali
 assert.strictEqual(prefKeyAs(null, { id: 7 })("speed"), "parlor:speed");
 assert.strictEqual(prefKeyAs({ id: 1 }, null)("speed"), "parlor:speed");
 console.log("a TV's preferences per person ok");
+
+// an LG set of 2022 is Chromium 87: js/old.js rewrites the stylesheets for it, but a script's own selectors it can't. And its height of a box
+// with an aspect-ratio is that box's ::before: no rule may take it for a shade
+{
+  const dir = path.join(__dirname, "..", "app", "static"), files = fs.readdirSync(path.join(dir, "js")).filter((f) => f.endsWith(".js"));
+  const src = files.map((f) => [f, js(f)]), all = src.map(([, s]) => s).join("\n") + fs.readFileSync(path.join(dir, "index.html"), "utf8");
+  const NEW = /(?:\$\$?|querySelector(?:All)?|matches|closest)\(\s*(["'`])((?:(?!\1).)*?(?::is\(|:has\(|:where\(|:modal|:not\([^()]*,)(?:(?!\1).)*)\1/g;
+  for (const [f, s] of src) if (f !== "old.js") assert.deepStrictEqual([...s.matchAll(NEW)].map((m) => m[2]), [], `${f}: a selector an LG of 2022 throws at`);
+  const css = ["app.css", ...fs.readdirSync(path.join(dir, "css")).map((f) => `css/${f}`)].map((f) => fs.readFileSync(path.join(dir, f), "utf8").replace(/\/\*[^]*?\*\//g, "")).join("\n");
+  const boxes = /\.(jart|poster|vthumb|cover|gart|ethumb|logotile|qart|player|skel)\)?::before/;
+  assert.deepStrictEqual([...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1].trim()).filter((s) => boxes.test(s)), [], "a ::before on a box with an aspect-ratio: use ::after");
+  // what a script waits for is made somewhere
+  const made = (n) => { const camel = n.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    return new RegExp(`(?<!\\[)data-${n}(?![\\w-])`).test(all) || new RegExp(`dataset\\.${camel}\\s*(\\|\\|)?=`).test(all); };
+  const asked = new Set([...all.matchAll(/\[data-([a-z0-9-]+)/g)].map((m) => m[1]));
+  assert.deepStrictEqual([...asked].filter((n) => !made(n)), [], "a press is waited for on what nothing makes any more");
+  console.log("old engines, and nothing waited for in vain ok");
+}

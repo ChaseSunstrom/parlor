@@ -76,20 +76,20 @@ async function showJfRead(t, [id]) {
     const d = { ArrowLeft: -1, PageUp: -1, ArrowRight: 1, PageDown: 1, " ": 1 }[e.key];
     if (!d || (e.key === " " && document.activeElement?.matches("button"))) return;
     e.preventDefault();
-    e.stopImmediatePropagation?.(); // a TV's arrows turn the page, and don't walk the buttons as well
     turn(d);
   };
-  const tvKey = (e) => { // the same from a phone's remote (tvscreens.js asks a page for its own keys first)
-    if (document.querySelector("dialog[open]") || !["left", "right"].includes(e.detail)) return;
+  const tvKey = (e) => { // a TV's keys, its own remote's and a phone's, come through tv.js: it keeps the screen awake first, and asks a page for its own keys (tvScreenKey)
+    const d = { left: -1, pageup: -1, right: 1, pagedown: 1 }[e.detail];
+    if (!d || document.querySelector("dialog[open]")) return;
     e.preventDefault();
-    turn(e.detail === "left" ? -1 : 1);
+    turn(d);
   };
-  addEventListener("keydown", keys, true);
+  if (!isTv()) addEventListener("keydown", keys, true);
   document.addEventListener("parlor:key", tvKey);
   const light = matchMedia("(prefers-color-scheme: light)"), dress = () => t === ticket && route(); // day turns to night while you read: the page follows, at the same line
   light.addEventListener("change", dress);
   jfBookKeys = () => { light.removeEventListener("change", dress); removeEventListener("keydown", keys, true); document.removeEventListener("parlor:key", tvKey); };
-  rendition.on("keydown", keys);
+  rendition.on("keydown", isTv() ? (e) => { e.preventDefault(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: tvKeyName(e), bubbles: true, cancelable: true })); } : keys); // pressed inside the book's own page
   // a finger: a swipe turns, and so does a tap in the outer thirds; in the middle it does nothing (a link or a chosen word is never a turn)
   let x0 = null, y0 = 0, swiped = 0;
   rendition.on("touchstart", (e) => { x0 = e.changedTouches[0].screenX; y0 = e.changedTouches[0].screenY; });

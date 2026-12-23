@@ -662,11 +662,29 @@ function dockKeys() {
 
 /* ---------- a film's own controls, over its picture (a TV has a strip of its own, tvscreens.js) ---------- */
 
+/** a video that can't be played, or stopped coming: said over it, with a way on; never a black picture with no word */
+function filmFails(box, video, [what, why] = video.error?.code === 2 ? ["It stopped coming", "The connection dropped, or the server is busy."] : ["This won't play here", "This device can't play the file as it is, or the file didn't come."], more = "") {
+  const at = video.currentTime || 0;
+  box.querySelector(".overlay")?.remove();
+  box.classList.add("asks");
+  box.insertAdjacentHTML("beforeend", `<div class="overlay"><strong>${esc(what)}</strong><p>${esc(why)}</p><div class="actions"><button class="primary" data-film-again>Try again</button>${more}</div></div>`);
+  const b = box.querySelector("[data-film-again]");
+  b.addEventListener("click", () => {
+    b.closest(".overlay").remove();
+    box.classList.remove("asks");
+    video.load();
+    if (at) video.addEventListener("loadedmetadata", () => { video.currentTime = at; }, { once: true });
+    video.play().catch(() => {});
+    if (isTv()) tvBox()?.focus({ preventScroll: true });
+  });
+  if (isTv()) b.focus({ preventScroll: true });
+}
 /** Parlor's controls on a .player box, the same for a film, a video and a saved one. A tap shows them, they go by themselves while it plays.
     o: { title for full screen, tools: the box of its lists (Options), full(), len(), live, mapped: its line is
-    the seek map under the picture }. Returns { wake(), marks([[seconds, name]]), say(words): a flash in the middle } */
-function filmControls(box, video, { title = "", tools = null, full = () => fullToggle(box, video), len = () => (isFinite(video.duration) ? video.duration : 0), live = false, mapped = false } = {}) {
+    the seek map under the picture, fails: what a video that can't play says (null: its page says it itself) }. Returns { wake(), marks([[seconds, name]]), say(words): a flash in the middle } */
+function filmControls(box, video, { title = "", tools = null, full = () => fullToggle(box, video), len = () => (isFinite(video.duration) ? video.duration : 0), live = false, mapped = false, fails = () => filmFails(box, video) } = {}) {
   video.controls = false;
+  if (fails) video.addEventListener("error", () => { if (video.error && video.getAttribute("src")) fails(); });
   if (isTv()) return { wake() {}, marks() {}, say() {} };
   box.querySelector(".fctl")?.remove();
   box.classList.toggle("mapped", mapped);
@@ -828,7 +846,7 @@ document.addEventListener("click", (e) => {
   const more = e.target.closest("[data-tiles-more]");
   if (!more) return;
   const row = more.parentElement;
-  sheet({ title: $("#view h1")?.textContent || "More", items: $$(".behind", row).filter((x) => !x.hidden).map((x) => [$(".i", x)?.outerHTML || FICON.none, x.title && !x.matches("[data-later]") ? x.title.replace(/ \([A-Z]\)$/, "") : x.textContent.trim(), () => x.click()]) });
+  sheet({ title: $("#view h1")?.textContent || "More", items: $$(".behind", row).filter((x) => !x.hidden).map((x) => [$(".i", x)?.outerHTML || FICON.none, x.title ? x.title.replace(/ \([A-Z]\)$/, "") : x.textContent.trim(), () => x.click()]) });
 });
 
 /** on a phone the bar's name waits until the page's own has gone under it: a page is named once */

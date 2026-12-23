@@ -130,7 +130,7 @@ async function api(path, options = {}, retried = false) {
   }
   if (res.status === 401 && !path.startsWith("/api/auth/")) {
     if (!retried && (await deviceSignIn())) return api(path, options, true); // the Android app signs itself in again (pwa.js)
-    showGate();
+    gateUp();
     throw new Error("Sign in first");
   }
   if (!res.ok) { // {detail, code, do, retry, fields}: one shape for every route. code is what a page decides by, never the words

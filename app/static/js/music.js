@@ -347,15 +347,15 @@ async function showPlaylists(t) {
     const status = jellyfin ? p.jellyfin : "", bad = status?.startsWith("Couldn't");
     return `<li class="card has-more"><a href="#/playlist/${esc(p.id)}">${img(p.image)}<span class="what"><span class="t">${esc(p.name || "Playlist")}</span>
       <span class="s${bad ? " bad" : ""}">${esc(bad ? status : [p.owner && `By ${p.owner}`, p.songs ? plural(p.songs, "song") : "", ago(p.synced)].filter(Boolean).join(" · "))}</span></span></a>
-      ${noDownloads() ? "" : `<button class="card-more" data-card-more="${esc(JSON.stringify(["synced", { id: p.id, name: p.name || "This playlist" }]))}" aria-label="More for ${esc(p.name || "this playlist")}" aria-haspopup="dialog">${ICON.more}</button>`}</li>`;
+      ${noDownloads() ? "" : `<button class="card-more" data-card-more="${esc(JSON.stringify(["synced", { id: p.id, name: p.name || "This playlist", file: jellyfin || !p.file ? "" : p.file.split("/").slice(-2).join("/") }]))}" aria-label="More for ${esc(p.name || "this playlist")}" aria-haspopup="dialog">${ICON.more}</button>`}</li>`;
   };
   paint(t, `${head}<div class="picks"><span class="n">${playlists.length ? plural(playlists.length, "playlist") : ""}</span>${links}</div></section>
     ${playlists.length ? `<div class="wrap"><ul class="lists lines">${playlists.map(row).join("")}</ul></div>`
       : stateBox({ icon: ICON.queue, title: "No playlists yet", text: `Open one from Spotify and press Download playlist. ${sync_hours > 0 ? `Every ${plural(sync_hours, "hour")} its new songs come by themselves.` : "Its new songs come when you sync it."}`, action: findButton("Find a playlist") })}`);
   showPlaylists.any = playlists.length > 0;
 }
-CARD_MORE.synced = ({ id, name }) => [
-  [ICON.repeat, "Sync now", () => post(`/music/api/playlists/${id}/sync`).then(() => { toast("Syncing. Only new songs download.", true); poll(); }, (err) => toast(err.message))],
+CARD_MORE.synced = ({ id, name, file }) => [
+  [ICON.repeat, "Sync now", () => post(`/music/api/playlists/${id}/sync`).then(() => { toast("Syncing. Only new songs download.", true); poll(); }, (err) => toast(err.message)), false, file && `into ${file}`],
   [ICON.queue, "Open the playlist", () => go(`#/playlist/${id}`)],
   [ICON.x, "Stop syncing: its songs stay", () => del(`/music/api/playlists/${id}`).then(() => {
     keepScroll = true;
@@ -423,22 +423,8 @@ document.addEventListener("click", (e) => {
   const dl = e.target.closest("[data-dl]");
   if (dl) queueDownload(JSON.parse(dl.dataset.dl), dl);
   if (e.target.closest("[data-import-open]")) importSheet();
-  const again = e.target.closest("[data-retry]");
-  if (again) {
-    again.disabled = true;
-    api(`/music/api/downloads/${again.dataset.retry}/retry`, { method: "POST" }).then(
-      () => { toast("Queued again. Songs already saved are skipped."); poll(); },
-      (err) => { again.disabled = false; toast(err.message); });
-  }
   const tidy = e.target.closest("[data-tidy]");
   if (tidy) organize(tidy.dataset.tidy === "apply", tidy);
-  const rm = e.target.closest("[data-remove]");
-  if (rm) {
-    rm.disabled = true;
-    api(`/music/api/downloads/${rm.dataset.remove}`, { method: "DELETE" }).then(
-      (r) => { if (r.stopping) toast("Stopping after the songs in progress"); poll(); },
-      (err) => { rm.disabled = false; toast(err.message); });
-  }
 });
 
 /* ---------- Parlor: the Music section's routes ---------- */

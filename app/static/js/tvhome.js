@@ -118,7 +118,7 @@ function tvhNothing(err) {
   stack.innerHTML = "";
   $("#tvh").classList.add("none");
   hero.innerHTML = err ? `<h1>${err.offline ? "Can't reach Parlor" : "Couldn't load this"}</h1>
-      <p class="tvh-over">${esc(err.offline ? "It tries again by itself." : [err.message, err.do].filter(Boolean).join(" "))}</p><p class="tvh-go" data-failed><button class="primary" onclick="route()">Try again</button></p>`
+      <p class="tvh-over">${esc(err.offline ? "It tries again by itself." : errSays(err))}</p><p class="tvh-go" data-failed><button class="primary" onclick="route()">Try again</button></p>`
     : `<h1>${esc(greeting())}, ${esc(ME?.name || "")}</h1><p class="tvh-over">What you're partway through and what's new will stand here.</p><p class="tvh-go"><a class="primary" href="${to}">${open}</a></p>`;
   if (!$("#side").contains(document.activeElement)) $("a, button", hero).focus({ preventScroll: true });
 }

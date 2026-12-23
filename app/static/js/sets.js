@@ -46,12 +46,12 @@ function findSet() {
 }
 
 /* what a set is narrowed to: a decade, a rating, what's out. Chosen, never typed, so a remote can do it */
-const SET_YEARS = () => { const now = Math.floor(new Date().getFullYear() / 10) * 10; return [["", "Any year"], ...Array.from({ length: (now - 1970) / 10 + 1 }, (_, i) => [String(now - 10 * i), `${now - 10 * i}s`]), ["old", "Before 1970"]]; };
-const setSpan = (y) => (!y ? {} : y === "old" ? { year_to: 1969 } : { year_from: +y, year_to: +y + 9 });
+const SET_YEARS = () => { const now = Math.floor(new Date().getFullYear() / 10) * 10; return [["", "Any year"], ...Array.from({ length: (now - 1970) / 10 + 1 }, (_, i) => [String(now - 10 * i), `${now - 10 * i}s`]), ["old", "Before 1970"], ["own", "From … to …"]]; };
+const setSpan = ({ years: y, from, to }) => (!y ? {} : y === "own" ? { ...(from ? { year_from: +from } : {}), ...(to ? { year_to: +to } : {}) } : y === "old" ? { year_to: 1969 } : { year_from: +y, year_to: +y + 9 });
 
 async function showSet(t, [kind, id]) {
-  const f = (setFilters[`${kind}/${id}`] ??= { media: "movie", years: "", rating: "0", released: true });
-  const body = () => ({ media: f.media, rating: +f.rating, released: f.released, ...setSpan(f.years) });
+  const f = (setFilters[`${kind}/${id}`] ??= { media: "movie", years: "", from: "", to: "", rating: "0", released: true });
+  const body = () => ({ media: f.media, rating: +f.rating, released: f.released, ...setSpan(f) });
   const load = (page) => api(`/api/seerr/sets/${encodeURIComponent(kind)}/${encodeURIComponent(id)}?${new URLSearchParams({ ...body(), page })}`);
   let [d] = await Promise.all([load(1), askAllowed()]), pageNo = 1, stop = () => {};
   const action = actBar(d.can_request ? `<button class="primary" id="askAll">${ICON.plus}Request all that's missing</button>` : ASK_WHOM);
@@ -75,13 +75,16 @@ async function showSet(t, [kind, id]) {
   draw();
   $("#setFilter").addEventListener("click", () => {
     const field = (name, label, options) => `<label class="field"><span>${label}</span><select class="input" name="${name}">${options.map(([v, l]) => `<option value="${v}"${String(f[name]) === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+    const year = (name, label) => `<label class="field"><span>${label}</span><input class="input" name="${name}" type="number" inputmode="numeric" min="1870" max="2200" placeholder="year" value="${esc(f[name])}"></label>`;
     const box = sheet({ label: "Filter", html: `<form id="setBar"><h2>Filter</h2>${kind === "keyword" ? field("media", "Show", [["movie", "Films"], ["tv", "Shows"]]) : ""}
-      ${field("years", "Years", SET_YEARS())}${field("rating", "Rated", [["0", "Any"], ["6", "6 and up"], ["7", "7 and up"], ["8", "8 and up"]])}
-      <label class="check"><input type="checkbox" name="released"${f.released ? " checked" : ""}><span>Only what's out</span></label>
+      ${field("years", "Years", SET_YEARS())}<div class="setspan" id="setSpan"${f.years === "own" ? "" : " hidden"}>${year("from", "From")}${year("to", "To")}</div>${field("rating", "Rated", [["0", "Any"], ["6", "6 and up"], ["7", "7 and up"], ["8", "8 and up"]])}
+      <label class="check"><span>Only what's out</span><input type="checkbox" name="released"${f.released ? " checked" : ""}></label>
       <div class="actions"><button class="primary" id="setShow">Show ${titlesOf(d.total, d.media)}</button></div></form>` });
     let turn = 0;
     $("form", box).addEventListener("change", async (e) => {
       f[e.target.name] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+      $("#setSpan", box).hidden = f.years !== "own";
+      if (!e.target.checkValidity()) return e.target.reportValidity();
       const mine = ++turn;
       try { const got = await load(1); if (t === ticket && mine === turn) { d = got; pageNo = 1; draw(); } } catch (err) { toast(err.message); }
     });

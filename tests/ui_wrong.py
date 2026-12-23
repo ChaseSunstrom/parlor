@@ -1,0 +1,219 @@
+"""When it goes wrong, on look.py's made-up household: a file this device can't play says so and offers a way on (a downloaded video, a private one,
+a saved one, a Twitch clip; phone and TV), a TV unpaired or a phone signed out stops what plays, an error's words are sentences, a link that adds a TV
+warns first, a book keeps a TV awake and a sleeping screen's key only wakes it. And what a video under Up next can do, a playlist's file, a set's years.
+   cd app && nice ../.venv/bin/python ../tests/ui_wrong.py [OUT_DIR]   (needs Playwright, its Chromium and ffmpeg)"""
+import json
+import re
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if len(sys.argv) < 2:
+    sys.argv.append(tempfile.mkdtemp(prefix="ui-wrong-"))  # look.py writes where its first argument says
+OUT = Path(sys.argv[1]).resolve()
+sys.path.insert(0, str(HERE))
+import look  # noqa: E402
+import look_data as data  # noqa: E402
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+checks, errors = {}, []
+base, shell, stop = look.start()
+OVER = ".player .overlay"
+NOISE = b"not a film at all" * 400
+
+
+def check(name, fn):
+    try:
+        got = fn()
+    except Exception as err:  # noqa: BLE001  (a step that never comes is a no, not the end of the run)
+        got = re.sub(r"\s+", " ", str(err))[:200]
+    checks[name] = got
+    print(f"  {'✓' if got is True else '✗'} {name}" + ("" if got in (True, False) else f"  {got}"), flush=True)
+
+
+def broken(p):
+    """files that come and can't be played"""
+    noise = lambda r: r.fulfill(content_type="video/mp4", body=NOISE)  # noqa: E731
+    info = {**data.VIDEO, "downloaded": {"quality": "1080", "size": 9}}
+    p.route(re.compile(r"/api/yt/video/"), lambda r: r.fulfill(json=info))
+    p.route(re.compile(r"/api/yt/file/[^/]+$|/api/private/[^/]+/file|/clip\.mp4"), noise)
+    p.route(re.compile(r"/api/private$"), lambda r: r.fulfill(json={"items": [{"id": "abcdefghijk", "title": "A private one", "channel": "Somebody", "size": 9000, "mine": True, "shared_with": []}]}))
+    p.route(re.compile(r"/api/live/tw/clip/"), lambda r: r.fulfill(json={"src": base + "/clip.mp4"}))
+
+
+def broken_files(p, where):
+    def said(address, button):
+        p.evaluate("(h) => { location.hash = h; }", address)
+        p.wait_for_selector(".player video", state="attached", timeout=15000)
+        p.wait_for_timeout(300)
+        p.evaluate("document.querySelector('.player video').play().catch(() => {})")
+        p.wait_for_selector(OVER, timeout=8000)
+        p.wait_for_timeout(300)
+        p.screenshot(path=str(OUT / f"{where}-{address.split('/')[1]}{len(address)}.png"))
+        words = p.inner_text(OVER)
+        lit = where == "phone" or p.evaluate("!!document.activeElement.closest('.overlay')")
+        return button in words and lit and p.locator(OVER).count() == 1 or [words, lit]
+    check(f"{where}: a downloaded video that can't be played says so and offers YouTube's", lambda: said("#/watch/lookvid0002", "Play it from YouTube"))
+
+    def onward():
+        p.keyboard.press("Enter") if where == "tv" else p.click(f"{OVER} .primary")
+        p.wait_for_function("document.querySelector('#quality').value !== 'file' && /yt\\/stream/.test(document.querySelector('#video').src)", timeout=5000)
+        return True
+    check(f"{where}: and its button plays that", onward)
+    check(f"{where}: a private video that can't be played says so", lambda: said("#/private/abcdefghijk", "Try again"))
+    check(f"{where}: a Twitch clip that can't be played says so", lambda: said(f"#/live/tw/{data.live[0]['login']}/clip/Some-clip", "Try again"))
+
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=str(shell) if shell else None, args=["--autoplay-policy=no-user-gesture-required"])
+    phone = look.screen(browser, "phone", errors, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    look.sign_in(phone, base)
+    tv = look.screen(browser, "tv", errors, viewport={"width": 1920, "height": 1080})
+    look.pair(phone, tv, base)
+    for p in (phone, tv):
+        broken(p)
+
+    broken_files(phone, "phone")
+
+    def saved():
+        phone.evaluate("""() => { offList = () => ({ x: { file: "x", kind: "video", done: true, who: offWho(), title: "A saved one", by: "Somebody" } });
+          offBlob = async () => URL.createObjectURL(new Blob(["nothing to play"], { type: "video/mp4" })); location.hash = "#/offline/v/x"; }""")
+        phone.wait_for_selector("#offVideo", timeout=8000)
+        phone.wait_for_selector(OVER, timeout=8000)
+        phone.screenshot(path=str(OUT / "phone-saved.png"))
+        return "Try again" in phone.inner_text(OVER) and phone.evaluate("!document.querySelector('#offVideo').controls && !!document.querySelector('.fctl')")
+    if phone.evaluate("typeof offWorks !== 'undefined' && offWorks"):
+        check("phone: a saved video has Parlor's controls, and says when it can't be played", saved)
+    phone.goto(base + "/")
+    phone.wait_for_selector("#view h1", state="attached")
+
+    def next_more():
+        phone.evaluate("location.hash = '#/watch/lookvid0002'")
+        phone.wait_for_selector("#aside .upcard", timeout=15000)
+        n = phone.evaluate("[document.querySelectorAll('#aside .upcard').length, document.querySelectorAll('#aside .upcard > .card-more').length]")
+        phone.locator("#aside .upcard > .card-more").first.scroll_into_view_if_needed()
+        phone.screenshot(path=str(OUT / "phone-upnext.png"))
+        r = phone.locator("#aside .upcard > .card-more").first.bounding_box()
+        phone.locator("#aside .upcard > .card-more").first.click()
+        words = phone.inner_text("#uiSheet")
+        phone.evaluate("byId('uiSheet').close()")
+        return n[0] == n[1] > 0 and "Watch later" in words and "Download" in words and r["width"] >= 44 and r["x"] + r["width"] <= 390 or [n, words, r]
+    check("phone: a video under Up next has its ⋯, with Watch later and Download", next_more)
+
+    def sentences():
+        phone.route(re.compile(r"/api/yt/video/"), lambda r: r.fulfill(status=502, json={"detail": "This video is unavailable", "do": "Go back and pick another", "code": "x"}))
+        phone.evaluate("location.hash = '#/watch/lookvid0003'")
+        phone.wait_for_selector("#view .nothing", timeout=8000)
+        words = phone.inner_text("#view .nothing")
+        return "This video is unavailable. Go back and pick another." in words or words
+    check("an error and what to do about it are two sentences", sentences)
+
+    def care():
+        phone.evaluate("location.hash = '#/tvs/pair/ABCD2345'")
+        phone.wait_for_selector("#tvAddCode", timeout=8000)
+        phone.wait_for_timeout(300)
+        phone.screenshot(path=str(OUT / "phone-pair.png"))
+        words = phone.inner_text("#tvAddSheet")
+        phone.evaluate("byId('tvAddSheet').close()")
+        phone.evaluate("location.hash = '#/tvs'")
+        phone.wait_for_selector("#tvAddOpen")
+        phone.click("#tvAddOpen")
+        by_hand = phone.inner_text("#tvAddSheet")
+        phone.evaluate("byId('tvAddSheet').close()")
+        return all("in front of you" in w and "signs in as you" in w for w in (words, by_hand)) or [words, by_hand]
+    check("adding a TV warns: only one in front of you, and it signs in as you", care)
+
+    def playlist():
+        phone.route(re.compile(r"/music/api/playlists$"), lambda r: r.fulfill(json={"jellyfin": False, "sync_hours": 6, "playlists": [{"id": "p1", "name": "Long drives", "owner": "maya", "songs": 40, "synced": 1, "file": "/music/Playlists/Long drives.m3u8"}]}))
+        phone.evaluate("location.hash = '#/playlists'")
+        phone.wait_for_selector(".lines .card-more", timeout=8000)
+        phone.click(".lines .card-more")
+        phone.wait_for_timeout(300)
+        phone.screenshot(path=str(OUT / "phone-playlist.png"))
+        words = phone.inner_text("#uiSheet")
+        phone.evaluate("byId('uiSheet').close()")
+        return "Playlists/Long drives.m3u8" in words or words
+    check("a playlist's ⋯ says which file it is kept in", playlist)
+
+    def years():
+        asked = []
+        phone.on("request", lambda r: asked.append(r.url) if "/api/seerr/sets/" in r.url else None)
+        phone.evaluate("location.hash = '#/set/collection/100'")
+        phone.wait_for_selector("#setFilter", timeout=10000)
+        phone.click("#setFilter")
+        phone.select_option("[name=years]", "own")
+        phone.fill("[name=from]", "2015")
+        phone.fill("[name=to]", "2018")
+        phone.locator("[name=to]").blur()
+        phone.wait_for_timeout(600)
+        phone.screenshot(path=str(OUT / "phone-years.png"))
+        phone.evaluate("$('#setBar').closest('dialog').close()")
+        return "year_from=2015" in asked[-1] and "year_to=2018" in asked[-1] or asked[-2:]
+    check("a set is narrowed to years of one's own", years)
+
+    broken_files(tv, "tv")
+
+    def reads():
+        tv.evaluate("(h) => { location.hash = h; }", f"#/jf/read/{data.BOOK}")
+        tv.wait_for_selector("#rPage iframe", timeout=30000)
+        tv.wait_for_function("document.querySelector('#rAt').textContent.endsWith('%')", timeout=30000)
+        at = lambda: tv.inner_text("#rAt")  # noqa: E731
+        tv.evaluate("tvDimAfter = 1200; tvIdleAfter = 2500; tvAwake()")
+        for k in ["ArrowRight", "ArrowRight", "ArrowLeft"] * 2:  # 4 s of reading: longer than both
+            tv.keyboard.press(k)
+            tv.wait_for_timeout(700)
+        awake = tv.evaluate("!document.querySelector('#tvIdle') && !document.body.classList.contains('tvdimmed')")
+        tv.wait_for_selector("#tvIdle", timeout=8000)
+        a = at()
+        tv.keyboard.press("ArrowLeft")
+        tv.wait_for_timeout(700)
+        woke, b = tv.evaluate("!document.querySelector('#tvIdle')"), at()
+        tv.keyboard.press("ArrowLeft")
+        tv.wait_for_timeout(700)
+        c = at()
+        tv.keyboard.press("PageDown")
+        tv.wait_for_timeout(700)
+        d = at()
+        tv.evaluate("tvDimAfter = 120e3; tvIdleAfter = 300e3; tvAwake()")
+        return awake and woke and a == b != c != d or [awake, woke, a, b, c, d]
+    check("tv: turning pages keeps the screen awake; a sleeping screen's arrow wakes it and turns no page", reads)
+
+    def lost(p, how, code, form):
+        p.evaluate(f"location.hash = '#/jf/play/{data.FILM}'")
+        p.wait_for_function("document.querySelector('#jfVideo')?.currentTime > 0", timeout=20000)
+        p.evaluate("window.film = document.querySelector('#jfVideo')")
+        if p is phone:
+            p.evaluate("sheet({ title: 'Something open', items: [] })")
+        how()
+        p.wait_for_selector(form, timeout=40000)
+        p.wait_for_timeout(300)
+        p.screenshot(path=str(OUT / f"lost-{code}.png"))
+        return p.evaluate("film.paused && !document.querySelector('dialog[open]') && document.querySelector('#dock').hidden") or p.evaluate("[film.paused, document.querySelectorAll('dialog[open]').length]")
+    check("tv: unpaired while a film plays, the film stops", lambda: lost(tv, lambda: phone.evaluate("(async () => { const { tvs } = await api('/api/tv'); for (const x of tvs) await del(`/api/tv/${x.id}`); })()"), "tv", "#tvCode"))
+
+    def out():
+        phone.context.clear_cookies()
+        phone.evaluate("api('/api/me').catch(() => {}); api('/api/me').catch(() => {})")
+    check("phone: signed out while a film plays, the film stops and nothing lies over the form", lambda: lost(phone, out, "phone", "#gateForm"))
+
+    def locked():
+        look.sign_in(phone, base)
+        phone.evaluate("location.hash = '#/jf'")
+        phone.wait_for_selector("#view .jcard", timeout=15000)
+        phone.evaluate("(a) => api(`/api/jf/item/${a}`).then((x) => dockPlay(x.tracks.map((s) => dockItem(s, x)), 1, false))", data.ALBUM)
+        phone.wait_for_function("!dock.audio.paused && dock.audio.currentTime > 0", timeout=10000)
+        phone.route(re.compile(r"/api/me$"), lambda r: r.fulfill(status=423, body=json.dumps({"detail": "Parlor is locked"}), content_type="application/json"))
+        phone.evaluate("api('/api/me').catch(() => {})")
+        phone.wait_for_selector("#unlockForm", timeout=8000)
+        phone.wait_for_timeout(200)
+        quiet, kept = phone.evaluate("dock.audio.paused"), phone.evaluate("Object.keys(localStorage).some((k) => k.startsWith('parlor:queue:'))")
+        return quiet and kept or [quiet, kept]
+    check("phone: locked while a song plays, it stops, and the queue is kept", locked)
+    browser.close()
+
+print("page errors:", errors or "none")
+bad = [k for k, v in checks.items() if v is not True] + errors
+print("RESULT:", f"FAIL: {len(bad)}" if bad else "ok", f" {len(checks)} checks; {OUT}")
+stop()
+look.finish(1 if bad else 0)

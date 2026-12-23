@@ -36,7 +36,7 @@ queueBox.addEventListener("close", () => {
 });
 $("#openQueue").addEventListener("click", () => setDrawer(!queueOpen()));
 $("#closeQueue").addEventListener("click", () => setDrawer(false));
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && queueOpen() && !queueBox.matches(":modal") && !$("dialog.sheet[open], .popover")) setDrawer(false); }); // a modal one has its own
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && queueOpen() && !queueBox.classList.contains("sheet") && !$("dialog.sheet[open], .popover")) setDrawer(false); }); // a modal one has its own
 
 const etaText = (s) => (s >= 86400 ? `${Math.round(s / 86400)}d left` : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m left` : s >= 60 ? `${Math.round(s / 60)}m left` : `${Math.max(0, Math.round(s))}s left`);
 

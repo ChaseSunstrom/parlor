@@ -213,7 +213,7 @@ function tvMediaKey(name) {
   press();
   return true;
 }
-const tvPage = (dir) => { for (let i = 0; i < 4 && !tvBox(); i++) tvDo({ cmd: "key", key: dir }); }; // Channel up and down: four rows at once
+const tvPage = (dir) => { if (!document.dispatchEvent(new CustomEvent("parlor:key", { cancelable: true, detail: `page${dir}` }))) return; for (let i = 0; i < 4 && !tvBox(); i++) tvDo({ cmd: "key", key: dir }); }; // Channel up and down: four rows at once
 /** Play with nothing playing: what this page is for, or the picture the focus is on */
 function tvStart() { ($("#view .actbar .primary") || document.activeElement?.closest?.("#view a[href]"))?.click(); }
 function tvNext() { const a = $('#view .ptools a[href*="/play/"], #view .ptools a[href*="/watch/"]'); if (a) a.click(); else if ($("#aside")?.dataset.next) upNext(true); }

@@ -117,13 +117,13 @@ function setupPlayer(v, card, segments, at) {
   if (v.live === "is_live") { // through Parlor, in hls.js: go back over its last hour, LIVE takes you to now (live.js)
     for (const el of ["#quality", "#captions", "#speed", "#chapterList"]) poptShow($(el), false); // a live stream has none of these
     for (const el of ["#sbToggle", "#highlight", "#seekmap"]) { const x = $(el); if (x) x.hidden = true; }
-    filmControls(box, video, { title: v.title, live: true, full: fullscreen });
+    filmControls(box, video, { title: v.title, live: true, fails: null, full: fullscreen });
     state.mode = "live";
     state.live = livePlayer(box, video, `/api/live/yt/${encodeURIComponent(v.id)}.m3u8`);
     return;
   }
 
-  const tools = $("#view .ptools"), ctl = filmControls(box, video, { title: v.title, tools, full: fullscreen, mapped: true, len: () => (isFinite(video.duration) && video.duration > 0 ? video.duration : v.duration || 0) });
+  const tools = $("#view .ptools"), ctl = filmControls(box, video, { title: v.title, tools, fails: null, full: fullscreen, mapped: true, len: () => (isFinite(video.duration) && video.duration > 0 ? video.duration : v.duration || 0) });
   $("#view [data-yt-options]")?.addEventListener("click", (e) => filmOptions(tools, e.currentTarget));
 
   // the server streams video and audio apart; keep the audio element in step with the video
@@ -169,9 +169,10 @@ function setupPlayer(v, card, segments, at) {
   on(video, "ended", () => { audio.pause(); save(true); upNext(); });
   on(video, "timeupdate", () => { sponsorCheck(); chapterMark(); });
   on(video, "error", () => {
-    if (state.mode === "file" || !video.currentSrc) return;
-    overlay(`<strong>This won't play as it is</strong><p>This device can't play the video in this quality, or YouTube stopped sending it.</p>
-      <button class="primary" data-retry-quality>Try another quality</button>`);
+    if (!video.error || !video.getAttribute("src")) return;
+    const sel = $("#quality"), ours = sel.value === "file", more = sel.selectedIndex < sel.options.length - 1;
+    overlay(`<strong>${ours ? "The downloaded copy won't play here" : "This won't play as it is"}</strong><p>${ours ? "This device can't play that file, or it isn't there any more." : "This device can't play the video in this quality, or YouTube stopped sending it."}</p>
+      <button class="primary" data-retry-quality>${!more ? "Try again" : ours ? "Play it from YouTube" : "Try another quality"}</button>`);
   });
   state.timers.push(setInterval(() => { if (!video.paused && !video.seeking) sync(); }, 1000));
   state.timers.push(setInterval(() => { if (!video.paused) save(); }, 10000));
@@ -220,7 +221,7 @@ function setupPlayer(v, card, segments, at) {
   if (!initial) overlay(`<strong>This won't play here as it is</strong><p>Download it: then it plays from this page.</p><button class="primary" data-ask-dl data-pop>Download</button>`);
   else { $("#quality").value = initial; load(initial); }
   on($("#quality"), "change", (e) => load(e.target.value, true));
-  box.addEventListener("click", (e) => { if (e.target.closest("[data-ask-dl]")) askDownload(e.target.closest("[data-ask-dl]"), card); if (e.target.closest("[data-retry-quality]")) { const sel = $("#quality"); sel.selectedIndex = Math.min(sel.options.length - 1, sel.selectedIndex + 1); load(sel.value, true); } });
+  box.addEventListener("click", (e) => { if (e.target.closest("[data-ask-dl]")) askDownload(e.target.closest("[data-ask-dl]"), card); if (e.target.closest("[data-retry-quality]")) { const sel = $("#quality"); if (sel.value === "file" && first) sel.value = first.id; else sel.selectedIndex = Math.min(sel.options.length - 1, sel.selectedIndex + 1); load(sel.value, true); } });
 
   // captions
   const capSel = $("#captions");
@@ -380,10 +381,11 @@ async function fillAside(v) {
   const four = $("#view .pnext"); // a TV's options show the first of them
   if (four && isTv()) four.innerHTML = items.slice(0, 4).map((i) => card({ href: `#/watch/${esc(i.id)}`, shape: "wide", art: artUrl(i.thumb || ytThumb(i.id)), title: i.title, sub: i.channel })).join("");
 }
-/** one of the videos that come next: a picture at the left, its name, channel and views beside it; what else it can do as on its card */
-const upRow = (v) => `<article class="card upcard" data-video="${cardData(v)}"><a class="card-a" href="#/watch/${esc(v.id)}"><span class="jart"><img src="${esc(artUrl(v.thumb || ytThumb(v.id)))}" alt="" loading="lazy">${
+/** one of the videos that come next: a picture at the left, its name, channel and views beside it; what else it can do behind the same ⋯ as on its card */
+const upRow = (v) => `<article class="card upcard has-more" data-video="${cardData(v)}"><a class="card-a" href="#/watch/${esc(v.id)}"><span class="jart"><img src="${esc(artUrl(v.thumb || ytThumb(v.id)))}" alt="" loading="lazy">${
   v.live === "is_live" ? '<span class="len live">LIVE</span>' : v.duration ? `<span class="len">${clock(v.duration)}</span>` : ""}${v.position && v.duration ? `<span class="meter"><i style="width:${Math.min(100, (100 * v.position) / v.duration).toFixed(1)}%"></i></span>` : ""}</span>
-  <span class="uptxt"><span class="t">${esc(v.title)}</span><span class="s">${esc(v.channel || "")}</span><span class="s">${esc([views(v.views), since(v.published)].filter(Boolean).join(" · "))}</span></span></a></article>`;
+  <span class="uptxt"><span class="t">${esc(v.title)}</span><span class="s">${esc(v.channel || "")}</span><span class="s">${esc([views(v.views), since(v.published)].filter(Boolean).join(" · "))}</span></span></a>
+  ${moreOf(videoMore(v), v.title)}</article>`;
 
 function upNext(now) {
   const next = $("#aside")?.dataset.next;

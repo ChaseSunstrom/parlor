@@ -102,9 +102,9 @@
       if (name === "aspect-ratio" && !has.ratio && sels) {
         const m = /^([\d.]+)(?:\s*\/\s*([\d.]+))?$/.exec(v), boxes = sels.filter((s) => !/(img|video)$|::/.test(s));
         if (m && boxes.length) {
-          after.push(`${boxes.map((s) => `${s}::before`).join(", ")} { content: ""; display: block; grid-area: 1 / 1; padding-top: ${((100 * (m[2] || 1)) / m[1]).toFixed(3)}%; }`,
-            `${boxes.map((s) => `${s} > img, ${s} > a > img`).join(", ")} { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }`);
-        } else if (v === "auto" && boxes.length) after.push(`${boxes.map((s) => `${s}::before`).join(", ")} { content: none; }`);
+          after.push(`${boxes.map((s) => `${s}::before`).join(", ")} { content: "" !important; position: static !important; display: block !important; grid-area: 1 / 1; padding-top: ${((100 * (m[2] || 1)) / m[1]).toFixed(3)}%; }`, // it is what gives the height: a picture's own shade there can't take it away
+            `${boxes.map((s) => `${s} > img, ${s} > a > img`).join(", ")} { position: absolute !important; top: 0; left: 0; width: 100%; height: 100%; }`);
+        } else if (v === "auto" && boxes.length) after.push(`${boxes.map((s) => `${s}::before`).join(", ")} { content: none !important; }`);
         const w = m && /(?:^|;)\s*width:\s*([\d.]+)px/.exec(text); // a small picture of a set width
         if (w) out.push(`height: ${((w[1] * (m[2] || 1)) / m[1]).toFixed(1)}px`);
         continue;

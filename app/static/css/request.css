@@ -80,6 +80,7 @@ body:has(.askbar:not([hidden])) main { padding-bottom: calc(var(--stack) + 96px)
 .sethead .kind { color: var(--accent-ink); font-weight: 700; font-size: var(--t-s); }
 .setlogo { margin: var(--s2) 0 var(--s4); } .setlogo img { display: block; max-height: 72px; max-width: min(360px, 80vw); object-fit: contain; object-position: left; }
 .setfilter { min-height: 44px; padding: 0 16px 0 14px; font-size: var(--t-s); } .setfilter .i { width: 16px; height: 16px; color: var(--dim); }
+.setspan { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); } .setspan[hidden] { display: none; }
 #setBar .actions .primary, #torAdd .primary, #torLimits .primary { flex: 1; }
 #setFound { min-height: 56px; margin-top: var(--s2); }
 .asklist { list-style: none; margin: var(--s3) 0 0; padding: 0; }
