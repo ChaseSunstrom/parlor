@@ -41,14 +41,11 @@ Parlor on a TV is laid out for a couch and a remote: everything is bigger, there
   |---|---|
   | OK | Pause, play |
   | Left, Right | Back or on 10 seconds |
-  | Down | The options: sound, subtitles, quality, chapters, what comes next. OK on one opens its list; Up or Back returns to the film |
-  | Back, Stop | Leaves the film for where you opened it from, also after three episodes in a row |
-  | Rewind, Fast forward | Back or on 30 seconds |
-  | Next, Previous | The next episode or video; the film from its start |
-  | Subtitles | Their list |
-  | 0 to 9 | That many tenths into the film: 5 is the middle |
+  | Down | Sound, subtitles, quality, speed, chapters, and what comes next; for a video also Watch later and Subscribe. Up or Back returns to the film |
+  | Back | Leaves the film |
 
   When **Skip intro** or **Up next** shows, OK presses it.
+- **More keys while a film plays**, on a remote that has them: Stop leaves it, Rewind and Fast forward jump 30 seconds, Next starts the next episode or video, Previous the film from its start, Subtitles opens their list, and a number goes that many tenths in (5 is the middle). Back and Stop go to where you opened the film from, also after three episodes in a row.
 - **A film that stutters**: the TV asks for a lighter stream by itself when it drops more than 15 in 100 frames for ten seconds, and says so. Quality in the options puts it back.
 - **Search** has a keyboard on the screen: pick letters with the arrows and OK, and what's in the library shows beside it as you go, a row for each kind. **Search everything else** under the keyboard takes the same words to the full search. Text typed on a phone's remote lands here too.
 - **More keys**, on a remote that has them: red is Home, green is Search, yellow is the Library, blue is play or pause; Channel up and down go four rows at once; Play with nothing playing starts what the page is for. LG's and Samsung's keys are known by their number too, as some sets send no name.
