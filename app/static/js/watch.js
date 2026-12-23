@@ -11,20 +11,17 @@ let playQueue = null; // {title, items}: what "Up next" plays after this video
 const until = (ts) => { const d = Math.ceil((ts * 1000 - Date.now()) / 864e5); return d <= 0 ? "today" : d === 1 ? "tomorrow" : `in ${d} days`; };
 /** 18185 -> "5h 3m" */
 const spell = (sec) => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`; };
-/** the words a picture may carry: a status top left, how long it is bottom right (until card() takes them itself: SHARED.md) */
-const onArt = (html, { len = "", tag = "", live = false }) => html.replace('<span class="jart">', (at) =>
-  at + (tag ? `<span class="tag${live ? " live" : ""}">${esc(tag)}</span>` : "") + (len ? `<span class="len">${esc(len)}</span>` : ""));
-
 /** a video's card. forget: it is in your history; remove: a file on this server you may delete */
 function vcard(v, { forget = false, remove = false } = {}) {
   const live = v.live === "is_live", soon = v.live === "is_upcoming";
   const file = v.size ? [v.keep ? "Kept" : v.expires ? `Deletes ${until(v.expires)}` : v.channel, bytes(v.size)] : null;
   const facts = file || [v.channel, live || soon ? "" : since(v.published || v.watched || v.added)];
-  return onArt(card({
+  return card({
     href: `#/watch/${esc(v.id)}`, shape: "wide", cls: "video", art: v.thumb || ytThumb(v.id), title: v.title || "Untitled", sub: facts.filter(Boolean).join(" · "),
     pct: v.position && v.duration ? Math.min(1, v.position / v.duration) : 0,
     more: ["video", { ...videoOf(v), later: !!v.later, saved: !!v.downloaded, live: live || soon, forget, remove, keep: !!v.keep, position: v.position || 0 }],
-  }), { live, tag: live ? "LIVE" : soon ? "Upcoming" : v.downloaded && !file ? "Downloaded" : "", len: live || soon ? "" : clock(v.duration || null) });
+    live, tag: live ? "" : soon ? "Upcoming" : v.downloaded && !file ? "Downloaded" : "", len: live || soon ? "" : clock(v.duration || null),
+  });
 }
 /** a channel in a row of results: its face, its name, Subscribe (home.js puts these side by side) */
 const ccard = (c) => `<div class="ccard"><a href="#/channel/${esc(c.id)}">${img(c.avatar)}<span class="t">${esc(c.name)}</span>
@@ -35,23 +32,13 @@ const faceOf = (name, src) => (src ? img(src, "face") : `<span class="face" styl
 /** a channel as a line of a list */
 const crow = (c, note) => `<li class="crow"><a href="#/channel/${esc(c.id)}">${faceOf(c.name, c.avatar)}<span><b>${esc(c.name)}</b><small>${esc(note)}</small></span></a>
   ${subButton(c.id, c.name, c.avatar, c.subscribed)}</li>`;
-const lcard = (p) => onArt(card({ href: `#/ytlist/${esc(p.id)}`, shape: "wide", cls: "list", art: p.thumb, title: p.title || "Playlist", sub: p.channel || "" }), { len: p.count ? plural(p.count, "video") : "Playlist" });
+const lcard = (p) => card({ href: `#/ytlist/${esc(p.id)}`, shape: "wide", cls: "list", art: p.thumb, title: p.title || "Playlist", sub: p.channel || "", len: p.count ? plural(p.count, "video") : "Playlist" });
 const hideShorts = (items) => (pref("hideShorts") ? items.filter((v) => !v.short) : items);
 const vgrid = (items, opts) => (items.length ? `<div class="vgrid">${items.map((v) => vcard(v, opts)).join("")}</div>` : "");
 document.addEventListener("error", (e) => { // a picture that isn't there: the video's name stands in its place, as on any other card
   const box = e.target.closest?.(".card.video .jart");
   if (box && !box.querySelector(".noart")) box.insertAdjacentHTML("afterbegin", noArt(box.nextElementSibling?.textContent || ""));
 }, true);
-
-/** a question before something that can't be taken back: Cancel, and a button that says what goes. field: { label, type, min } asks for a word with it, handed to run */
-function sure(title, text, yes, run, { danger = true, field = null } = {}) {
-  const d = sheet({ label: title, id: "sureSheet", html: `<form class="sure"><h2>${esc(title)}</h2>${text ? `<p class="dim">${esc(text)}</p>` : ""}
-    ${field ? `<label class="field"><span>${esc(field.label)}</span><input name="word" type="${field.type || "text"}" minlength="${field.min || 1}" autocomplete="${field.type === "password" ? "new-password" : "off"}" required></label>` : ""}
-    <div class="actions"><button type="button" class="ghost" data-no>Cancel</button><button class="primary small${danger ? " danger" : ""}" data-yes>${esc(yes)}</button></div></form>` });
-  $("[data-no]", d).addEventListener("click", () => d.close());
-  $("form", d).addEventListener("submit", (e) => { e.preventDefault(); const word = e.target.word?.value; d.close(); run(word); });
-  return d;
-}
 
 /* ---------- what a video's ⋯ offers ---------- */
 
@@ -168,7 +155,7 @@ let tabbed = false; // a tab was just chosen: the page's head stays, and on a TV
 function watchHead(active, title, count = "", acts = "") {
   const feeds = ["home", "subs", "rec"].includes(active) || active.startsWith("account");
   const chip = (href, label, on) => `<a href="${href}"${on ? ' aria-current="page"' : ""}>${label}</a>`;
-  return `<section class="home">${aurora}<h1>${esc(title)}</h1>${subnav()}${count || acts ? `<div class="picks"><span class="n" id="listCount">${esc(count)}</span>${acts}</div>` : ""}
+  return `<section class="home watchhead">${aurora}<h1>${esc(title)}</h1>${subnav()}${count || acts ? `<div class="picks"><span class="n" id="listCount">${esc(count)}</span>${acts}</div>` : ""}
     ${ME?.youtube_cookies && feeds ? `<div class="chips page-actions">${chip("#/yt/account/subscriptions", "YouTube's own feed", active === "account-subscriptions")}${chip("#/yt/account/later", "YouTube's watch later", active === "account-later")}</div>` : ""}
   </section>`;
 }
@@ -272,6 +259,7 @@ function swapGrid(box, html) {
   box.innerHTML = html;
   if (at) box.querySelector(`[href="${CSS.escape(at)}"]`)?.focus({ preventScroll: true });
 }
+let feedMissed = ""; // said once, not each time the page is opened
 let feedAgain = 20000; // how long until channels that were still being read are asked for once more
 async function ytSubs(t) {
   paint(t, watchHead("subs", "Subscriptions") + `<div class="wrap">${skeletons(12)}</div>`);
@@ -280,7 +268,8 @@ async function ytSubs(t) {
     : stateBox({ icon: ICON.tv, title: "You don't follow any channels yet", text: onTv() ? "Follow some on your phone, and their new videos come here." : "Find one and press Subscribe, or bring over the ones you have.", action: onTv() ? "" : `<a class="primary small" href="#/yt/channels">Bring over subscriptions</a>` });
   paint(t, watchHead("subs", "Subscriptions") + `<div class="wrap" id="feed">${vgrid(hideShorts(r.items)) || none}</div>`);
   if (t !== ticket) return;
-  if (r.failed?.length) toast(`Couldn't read ${r.failed.slice(0, 2).join(" and ")}${r.failed.length > 2 ? ` and ${r.failed.length - 2} more` : ""} just now`);
+  if (r.failed?.length && r.failed.join() !== feedMissed) toast(`Couldn't read ${r.failed.slice(0, 2).join(" and ")}${r.failed.length > 2 ? ` and ${r.failed.length - 2} more` : ""} just now`);
+  feedMissed = r.failed?.join() || "";
   if (r.late?.length) setTimeout(async () => { // channels still being read when it answered: once more, a little later
     const now = t === ticket && await api("/api/yt/feed").catch(() => null), box = byId("feed");
     if (!now || !now.items.length || t !== ticket || !box) return;
@@ -335,8 +324,8 @@ async function ytDownloads(t) {
 
 /* ---------- private items: encrypted with your key, for you and whoever you share them with ---------- */
 
-const privateCard = (x) => onArt(card({ href: `#/private/${esc(x.id)}`, shape: "wide", cls: "private", title: x.title || "Untitled",
-  sub: [x.mine ? (x.shared_with.length ? `Shared with ${x.shared_with.join(", ")}` : "Only you") : "Shared with you", bytes(x.size)].join(" · ") }), { tag: "Private", len: clock(x.duration || null) });
+const privateCard = (x) => card({ href: `#/private/${esc(x.id)}`, shape: "wide", cls: "private", title: x.title || "Untitled",
+  sub: [x.mine ? (x.shared_with.length ? `Shared with ${x.shared_with.join(", ")}` : "Only you") : "Shared with you", bytes(x.size)].join(" · "), tag: "Private", len: clock(x.duration || null) });
 
 async function drawPrivate(t) {
   const box = $("#privateShelf");
@@ -371,8 +360,8 @@ async function showPrivate(t, [id]) {
   const x = r.items.find((i) => i.id === id);
   if (!x) return paint(t, `<section class="home"><h1>Private</h1></section>${stateBox({ icon: ICON.lock, title: "It isn't here", text: "It's gone, or no longer shared with you.", action: `<a class="primary small" href="#/yt/downloads">Downloaded</a>` })}`);
   paint(t, `<div class="wrap private-page">
-      <video controls playsinline preload="metadata" src="/api/private/${esc(x.id)}/file"></video>
-      <h1>${esc(x.title)}</h1><p class="dim">${esc([x.channel, bytes(x.size), "encrypted"].filter(Boolean).join(" · "))}</p>
+      <div class="player-wrap"><div class="player" id="player"><video controls playsinline preload="metadata" src="/api/private/${esc(x.id)}/file"></video></div></div>
+      <div class="vinfo"><h1>${esc(x.title)}</h1></div><p class="dim">${esc([x.channel, bytes(x.size), "encrypted"].filter(Boolean).join(" · "))}</p>
       ${x.mine ? `<section class="panel"><h3>Who can open it</h3>
         <ul class="shares">${x.shared_with.map((n) => `<li>${esc(n)}<button class="icon-btn" data-unshare="${esc(n)}" aria-label="Take ${esc(n)} off it">${ICON.x}</button></li>`).join("") || `<li class="none">Only you</li>`}</ul>
         <form class="addline" id="shareForm"><input class="input" id="shareName" placeholder="Their name in Parlor" aria-label="Their name in Parlor" autocomplete="off" required><button class="primary small">Share</button></form>
@@ -380,6 +369,7 @@ async function showPrivate(t, [id]) {
         <div class="actions"><button class="ghost" id="unprivate">Back to the shared library</button></div></section>` : ""}
     </div>`);
   if (t !== ticket) return;
+  if (globalThis.filmControls) filmControls($("#player"), $("#player video"), { title: x.title });
   $("#shareForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     post(`/api/private/${x.id}/share`, { name: $("#shareName").value }).then(() => { toast("Shared"); route(); }, (err) => toast(err.message));

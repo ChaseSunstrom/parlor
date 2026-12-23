@@ -67,15 +67,15 @@ try:
         p.screenshot(path=str(OUT / "youtube-live.png"))
         # Watch → Live: follow a Twitch channel found by search; who's live
         p.goto(BASE + "/#/live")
-        p.wait_for_selector("#twName", timeout=20000)
+        p.click("#twAddFirst, #twAdd", timeout=20000)
         p.fill("#twName", "speed")
         p.wait_for_selector("[data-follow=speedy]", timeout=10000)
         p.click("[data-follow=speedy]")
-        p.wait_for_selector("[data-unfollow=speedy]", timeout=10000)
-        checks["Twitch: found by search, followed, and shown live"] = p.locator(".grid .tcard", has_text="Speedrun practice").count() == 1
+        p.wait_for_selector(".faces .card:has-text('Speedy')", timeout=10000)
+        checks["Twitch: found by search, followed, and shown live"] = p.locator("#liveNow .card", has_text="Speedrun practice").count() == 1
         p.screenshot(path=str(OUT / "live.png"), full_page=True)
         # the channel: live with chat beside it
-        p.click(".grid .tcard")
+        p.click("#liveNow .card.live .card-a")
         p.wait_for_function(playing, timeout=30000)
         p.wait_for_function("document.querySelectorAll('#chat li').length >= 3", timeout=15000)
         checks["a Twitch channel plays, chat beside it"] = "nice run" in p.inner_text("#chat")
@@ -100,8 +100,8 @@ try:
         checks["a clip plays"] = True
         # an offline channel; a phone
         p.goto(BASE + "/#/live/tw/napper")
-        p.wait_for_selector(".toff", timeout=10000)
-        checks["an offline channel says so and lists its broadcasts"] = "offline" in p.inner_text(".toff") and p.locator(".tcard").count() == 2
+        p.wait_for_selector("main .detail", timeout=10000)
+        checks["an offline channel says so and lists its broadcasts"] = "Offline" in p.inner_text("main .detail") and p.locator("main .card.past").count() == 2 and p.locator("main .player").count() == 0
         phone = device(b, 390, 844)
         for path in ("/#/live", "/#/live/tw/speedy"):
             phone.goto(BASE + path)

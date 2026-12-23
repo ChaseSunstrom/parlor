@@ -10,7 +10,7 @@
 .setrow > span:nth-of-type(2) { display: grid; min-width: 0; }
 .setrow b { font-weight: 600; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setrow small { color: var(--dim); font-size: .8125rem; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.setrow small.warn { color: color-mix(in oklab, var(--amber) 70%, var(--text)); }
+.setrow small.warn { color: color-mix(in oklab, var(--amber) 50%, var(--text)); }
 .setrow > .i { width: 16px; height: 16px; color: var(--dim); }
 .setrow .ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--r-m); color: var(--accent-ink); background: color-mix(in oklab, var(--accent) 14%, transparent); }
 .setrow .avatar { width: 40px; height: 40px; font-size: 1rem; }
@@ -27,8 +27,11 @@
   .chips.secbar { position: sticky; z-index: 5; margin: 8px calc(-1 * var(--edge)) 0; padding: 10px var(--edge); background: var(--bg); border-bottom: 1px solid var(--line); }
   .setgroup { margin-top: 40px; }
   .settings-grid { columns: 460px 2; column-gap: 24px; margin-top: 14px; } /* columns, not grid rows: a short panel beside a tall one leaves no hole */
-  .settings-grid > * { break-inside: avoid; }
+  .settings-grid > *, .settings-grid .panel { break-inside: avoid; }
+  #tvPanel { display: contents; }
   .settings-grid > .panel, .settings-grid > div > .panel { margin: 0 0 20px; }
+  .settings-grid .actions:last-child { margin-top: 0; }
+  .settings-grid .panel .actions { margin-top: var(--s4); }
 }
 /* a switch at the end of its line, its words before it */
 .settings .check, .sheet .check { justify-content: space-between; gap: var(--s4); min-height: 52px; padding: 4px 0; margin: 0; }

@@ -77,7 +77,7 @@ addEventListener("hashchange", () => { if (!location.hash.startsWith("#/live/tw/
 
 const twHref = (login, more = "") => `#/live/tw/${esc(login)}${more}`;
 const watching = (n) => `${compact.format(n)} watching`;
-const twCard = (c) => onArt(card({ href: twHref(c.login), shape: "wide", cls: "live", art: c.live.preview || c.avatar, title: c.live.title || c.name, sub: `${c.name} · ${watching(c.live.viewers)}`, more: ["twitch", { login: c.login, name: c.name, on: c.followed !== false }] }), { tag: "LIVE", live: true });
+const twCard = (c) => card({ href: twHref(c.login), shape: "wide", cls: "live", art: c.live.preview || c.avatar, title: c.live.title || c.name, sub: `${c.name} · ${watching(c.live.viewers)}`, more: ["twitch", { login: c.login, name: c.name, on: c.followed !== false }], live: true });
 /** a Twitch channel you follow: its face, and whether it's on */
 const twFace = (c) => card({ href: twHref(c.login), shape: "round", cls: "live", art: c.avatar, title: c.name, sub: c.live ? "Live" : "Offline", more: ["twitch", { login: c.login, name: c.name, on: true }] });
 CARD_MORE.twitch = (x, box) => [
@@ -96,11 +96,11 @@ async function twFollow(x, on) {
 async function showLive(t, [kind, login, sub, id]) {
   liveStop();
   if (kind === "tw" && login) return showTwitch(t, login, sub, id);
-  if (!keepScroll) paint(t, `<section class="home">${aurora}<h1>Live</h1>${subnav()}</section><div class="wrap">${skeletons(6)}</div>`);
+  if (!keepScroll) paint(t, `<section class="home watchhead">${aurora}<h1>Live</h1>${subnav()}</section><div class="wrap">${skeletons(6)}</div>`);
   const [now, follows] = await Promise.all([api("/api/live/now"), api("/api/live/tw/follows").catch((err) => ({ channels: [], err }))]);
   if (t !== ticket) return;
   const lives = [...now.youtube.map((v) => vcard(v)), ...now.twitch.map(twCard)], yours = follows.channels, add = onTv() ? "" : `<button class="more addto" id="twAdd" type="button">Add</button>`;
-  paint(t, `<section class="home">${aurora}<h1>Live</h1>${subnav()}</section>
+  paint(t, `<section class="home watchhead">${aurora}<h1>Live</h1>${subnav()}</section>
     <div class="wrap livepage">
       <div id="liveNow">${lives.length ? `<div class="vgrid">${lives.join("")}</div>` : stateBox({ icon: ICON.tv, title: "Nobody is live right now",
         text: yours.length ? "The channels you follow show here when they start." : onTv() ? "Follow channels on your phone; they show here when they start." : "Follow Twitch channels, or subscribe on YouTube, and they show here when they start.",
@@ -153,8 +153,8 @@ async function showTwitch(t, login, sub, id) {
   if (t !== ticket) return;
   const what = sub === "vod" ? c.videos.find((v) => v.id === id) || { id, title: "Past broadcast" } : sub === "clip" ? c.clips.find((x) => x.slug === id) || { slug: id, title: "Clip" } : null;
   const showing = what || (c.live && sub !== "about" ? { title: c.live.title } : null);
-  const past = (list, kind) => `<div class="vgrid">${list.map((v) => onArt(card({ href: twHref(c.login, `/${kind}/${esc(v.id || v.slug)}`), shape: "wide", cls: "past", art: v.thumb, title: v.title || "Untitled",
-    sub: [v.at && since(Date.parse(v.at) / 1000), views(v.views)].filter(Boolean).join(" · ") }), { len: clock(v.seconds) })).join("")}</div>`;
+  const past = (list, kind) => `<div class="vgrid">${list.map((v) => card({ href: twHref(c.login, `/${kind}/${esc(v.id || v.slug)}`), shape: "wide", cls: "past", art: v.thumb, title: v.title || "Untitled",
+    sub: [v.at && since(Date.parse(v.at) / 1000), views(v.views)].filter(Boolean).join(" · "), len: clock(v.seconds) })).join("")}</div>`;
   const lists = shelf("Past broadcasts", c.videos.length ? past(c.videos, "vod") : "") + shelf("Clips", c.clips.length ? past(c.clips, "clip") : "");
   const follow = (cls) => `<button class="${cls} ${c.followed ? "ghost on" : "primary"}" data-tw-follow>${c.followed ? `${ICON.ok}Following` : "Follow"}</button>`;
   if (!showing) {
@@ -188,6 +188,7 @@ async function showTwitch(t, login, sub, id) {
   if (!showing) return;
   const video = $("#video"), box = $("#player");
   liveNow = {};
+  if (globalThis.filmControls) filmControls(box, video, { title: showing.title || c.name, live: !what }); // Parlor's own controls (player.js), as on every other player
   if (sub === "clip") {
     const clip = await api(`/api/live/tw/clip/${encodeURIComponent(id)}`).catch((err) => ({ error: err.message }));
     if (t !== ticket) return;

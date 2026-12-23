@@ -274,19 +274,20 @@ const setNeed = (path) => (setGot[path] ??= api(path).catch((err) => { delete se
 const SECTION_NAMES = {
   watch: ["Watch", "YouTube: feeds, videos, subscriptions"], media: ["Films & shows", "Asking for films and shows"],
   music: ["Music", "Finding and asking for music, and music apps"], library: ["Library", "Playing what's in Jellyfin"],
+  games: ["Games", "Playing them, and asking for new ones"],
   downloads: ["Downloads", "Saving videos and songs to the server"],
 };
 /** what is closed or limited for someone, in a few words */
-const limits = (u) => [u.blocked.length && `no ${u.blocked.map((s) => SECTION_NAMES[s][0].toLowerCase()).join(", ")}`,
+const limits = (u) => [u.blocked.length && `no ${u.blocked.map((s) => (SECTION_NAMES[s]?.[0] || s).toLowerCase()).join(", ")}`,
   u.libraries && `${u.libraries.length} ${u.libraries.length === 1 ? "library" : "libraries"}`, u.max_rating != null && "an age limit"].filter(Boolean).join(", ");
 async function drawPeople(t, box) {
   const [users, status] = await Promise.all([setNeed("/api/users"), setNeed("/api/seerr/status").catch(() => ({}))]);
   if (t !== ticket) return;
   const line = (u) => [u.admin ? "Admin" : "Member", u.household && "at home", !u.admin && limits(u), u.seen ? `seen ${since(u.seen)}` : "never signed in"].filter(Boolean).join(" · ");
   const unlinked = status.connected ? users.filter((u) => !u.seerr_id && !u.jellyfin) : []; // they can't ask for films and shows
-  box.innerHTML = `<section class="panel flush"><ul class="setrows">${users.map((u) => `<li><a class="setrow prow" data-user="${u.id}" href="#/settings/people/${u.id}">${avatar(u.name)}<span><b>${esc(u.name)}</b><small>${esc(line(u))}</small>${
+  box.innerHTML = `<div><section class="panel flush"><ul class="setrows">${users.map((u) => `<li><a class="setrow prow" data-user="${u.id}" href="#/settings/people/${u.id}">${avatar(u.name)}<span><b>${esc(u.name)}</b><small>${esc(line(u))}</small>${
       unlinked.includes(u) ? `<small class="warn">Can't request yet: no Seerr user</small>` : ""}</span>${ICON.chev}</a></li>`).join("")}</ul></section>
-    <div class="actions"><button class="primary small" id="addPerson">${ICON.plus}Add someone</button></div>`;
+    <div class="actions"><button class="primary small" id="addPerson">${ICON.plus}Add someone</button></div></div>`;
   $("#addPerson").addEventListener("click", () => {
     const d = sheet({ label: "Add someone", id: "personSheet", html: `<form id="addUser"><h2>Add someone</h2>
       <label class="field"><span>Name</span><input id="newName" name="name" required maxlength="40" autocomplete="off"></label>
@@ -354,7 +355,7 @@ async function showPerson(t, id) {
   });
   form?.addEventListener("submit", (e) => {
     e.preventDefault();
-    const body = { blocked: $$("[name=section]", form).filter((b) => !b.checked).map((b) => b.value) };
+    const body = { blocked: [...$$("[name=section]", form).filter((b) => !b.checked).map((b) => b.value), ...u.blocked.filter((s) => !SECTION_NAMES[s])] }; // one this page doesn't know stays closed
     if (libs) body.libraries = all.checked ? null : $$("[name=lib]:checked", form).map((b) => b.value);
     const rating = form.elements.rating;
     if (rating && (rating.value === "" ? null : +rating.value) !== (u.max_rating ?? null)) body.max_rating = rating.value === "" ? null : +rating.value; // only when it changed: left out, it stays as it is
@@ -441,14 +442,14 @@ async function drawServer(t, box) {
 
 const SETS = [
   { key: "playing", id: "setPlay", label: "Playing", icon: "play", html: playingHtml, wire: playingWire, now: () => `${QUALITIES.find(([v]) => v === pref("quality"))?.[1] || pref("quality")}, captions ${pref("captions") ? captionChoices().find(([c]) => c === pref("captions"))[1] : "off"}` },
-  { key: "account", id: "setAccount", label: "Your account", icon: "user", html: accountHtml, wire: accountWire, now: () => `${ME.name}, ${ME.admin ? "an admin" : "a member"}` },
+  { key: "account", id: "setAccount", label: "Your account", icon: "user", html: accountHtml, wire: accountWire, now: () => "Password, PIN, signed-in devices" },
   { key: "apps", id: "setApps", label: "Apps and keys", icon: "link", html: appsHtml, wire: appsWire, now: () => "YouTube, music apps, API keys" },
   { key: "device", id: "setDevice", label: "This device", icon: "dl", html: () => `<section class="panel" id="devicePanel"></section>`, wire: () => drawDevice(), now: () => (NATIVE ? "Parlor's app" : DESKTOP ? "The desktop app" : "Install Parlor, saved for offline") },
   { key: "people", id: "setPeople", label: "People", icon: "user", admin: drawPeople, now: () => setNeed("/api/users").then((u) => (u.length === 1 ? "Only you" : u.length < 4 ? u.map((x) => x.name).join(", ") : plural(u.length, "account"))), soon: "Accounts, and what each may use" },
   { key: "links", id: "setLinks", label: "Connections", icon: "link", admin: drawLinks, now: () => setNeed("/api/seerr/status").then((s) => (s.connected ? "Seerr is connected" : "Seerr isn't connected")), soon: "Jellyfin and Seerr" },
   { key: "media", id: "setMedia", label: "Music and videos", icon: "disc", admin: drawMedia, now: () => setNeed("/api/yt/status").then((y) => (y.retention?.days ? `Videos are deleted after ${plural(y.retention.days, "day")}` : "Downloads are kept")), soon: "Quality, and how long downloads stay" },
   { key: "tvs", id: "setTvs", label: "TVs", icon: "screen", admin: (t, box) => { box.innerHTML = `<div id="tvPanel">${PANEL_WAIT}</div>`; return drawTvPanel(); }, now: () => setNeed("/api/tv?everyone=true").then(({ tvs }) => (tvs.length ? `${plural(tvs.length, "TV")} paired` : "None paired")), soon: "Paired TVs, and the sets themselves" },
-  { key: "server", id: "setServer", label: "Server", icon: "gear", admin: drawServer, now: () => setNeed("/api/stack").then((s) => { const off = s.on ? s.apps.filter((a) => !a.up) : []; return !s.on ? "Security, about" : off.length ? `${off.map((a) => a.label).slice(0, 2).join(", ")}${off.length > 2 ? ` and ${off.length - 2} more` : ""} not answering` : `All ${s.apps.length} apps answer`; }), soon: "Services, VPN, security" },
+  { key: "server", id: "setServer", label: "Server", icon: "gear", admin: drawServer, now: () => setNeed("/api/stack").then((s) => { const off = s.on ? s.apps.filter((a) => !a.up) : []; return !s.on ? "Security, VPN, about" : off.length ? `Services: ${off.map((a) => a.label).slice(0, 2).join(", ")}${off.length > 2 ? ` and ${off.length - 2} more` : ""} not answering` : `Services: all ${s.apps.length} answer`; }), soon: "Services, VPN, security" },
 ];
 const setWide = matchMedia("(min-width: 900px)");
 setWide.addEventListener("change", () => { if (/^#\/settings(\/|$)/.test(location.hash) && !tvMe) { keepScroll = true; route(); } }); // a window made narrow gets the list, and back
@@ -497,7 +498,7 @@ function showSetList(t, sets) {
 function showTvSettings(t) {
   const step = (key, list) => ({ now: () => list().find(([v]) => v === (pref(key) || ""))?.[1] || "Off", next: () => { const l = list(), i = l.findIndex(([v]) => v === (pref(key) || "")); setPref(key, l[(i + 1) % l.length][0]); } });
   const flip = (on, set) => ({ now: () => (on() ? "On" : "Off"), next: () => set(!on()), on });
-  const lines = [["Quality", step("quality", () => QUALITIES)], ["Captions", step("captions", () => captionChoices().slice(0, 13))], ...PLAY_SWITCHES.filter(([, k]) => k !== "cutSponsors").map(([, k, label]) => [label, flip(() => pref(k), (v) => setPref(k, v))])];
+  const lines = [["Quality", step("quality", () => QUALITIES)], ["Captions", step("captions", () => captionChoices().filter(([v], i) => i < 13 || v === pref("captions")))], ...PLAY_SWITCHES.filter(([, k]) => k !== "cutSponsors").map(([, k, label]) => [label, flip(() => pref(k), (v) => setPref(k, v))])];
   const skips = SB_CHOICES.map(([k, label]) => [label, flip(() => pref("skip").includes(k), (v) => setPref("skip", v ? [...pref("skip"), k] : pref("skip").filter((x) => x !== k)))]);
   const all = [...lines, ...skips];
   const row = ([label, x]) => `<button class="tvset${x.on ? (x.on() ? " on" : " off") : ""}" type="button"><span>${esc(label)}</span><b>${esc(x.now())}</b></button>`;
@@ -580,7 +581,7 @@ async function drawSecurity() {
   const s = await api("/api/vault/state").catch((err) => (setFailed(box, ticket, err, "Security", drawSecurity), null));
   if (!s) return;
   box.innerHTML = `<section class="panel"><div class="head"><h3>Security</h3>${pill(s.encrypted ? "available" : "failed", s.encrypted ? "Encrypted" : "Plain")}</div>
-      <p>${s.encrypted ? "Accounts, keys, history and settings are encrypted on the disk." : "Encryption is off (ENCRYPT=0): everything is stored plain."}</p>
+      <p>${s.encrypted ? "Accounts, keys, history and settings are encrypted at rest." : "Encryption is off (ENCRYPT=0): everything is stored plain."}</p>
     ${s.encrypted ? `<p>${s.key_apart ? "The key is kept apart from the data, in a folder of its own (<code>./parlor/key</code> in the compose)." : "The key is inside the data folder, so a copy of that folder can be read. Set <code>KEY_DIR</code> to a folder of its own."}
       <strong>Lose the key and the data is lost:</strong> keep a copy somewhere safe.</p>
     <form id="keyForm" class="addline"><input class="input" id="keyPw" type="password" autocomplete="current-password" placeholder="Your password" aria-label="Your password" required>

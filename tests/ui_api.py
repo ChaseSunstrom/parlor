@@ -76,8 +76,8 @@ with sync_playwright() as pw:
     page.reload()
     page.wait_for_selector("#apiKeyList li", timeout=30000)
     checks["Settings shows its last use, never the key"] = "last used" in page.inner_text("#apiKeyList") and key not in page.content()
-    page.on("dialog", lambda d: d.accept())
     page.click("[data-drop-api]")
+    page.click("dialog[open] [data-yes]")
     page.wait_for_selector("#apiKeyList li", state="detached", timeout=30000)
     checks["Delete stops it at once"] = bot.get(BASE + "/api/me").status_code == 401
     docs = ctx.new_page()
@@ -97,7 +97,7 @@ with sync_playwright() as pw:
     phone.add_cookies(ctx.cookies())
     pp = phone.new_page()
     pp.on("pageerror", lambda e: errors.append(str(e)))
-    pp.goto(BASE + "/#/settings")
+    pp.goto(BASE + "/#/settings/apps")
     pp.wait_for_selector("#apiKeyForm", timeout=30000)
     pp.locator("#apiKeys").scroll_into_view_if_needed()
     pp.wait_for_timeout(400)

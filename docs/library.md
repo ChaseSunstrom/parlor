@@ -19,7 +19,7 @@ Library plays what Jellyfin has, inside Parlor, with Parlor's login. Each person
 - **Play**: **Play** resumes where you stopped; **From the start** doesn't.
 - **Your place**: it's saved every few seconds and when you pause. Near the end it's marked watched and the next episode starts after a countdown.
 - **Continue watching**: the **x** on a card takes that title out of the row. Its place goes back to the start and it isn't marked watched; it stays in the library.
-- **Spoiler shield**: Settings → Playing videos → **Spoiler shield** hides the picture and summary of episodes you haven't watched in a show's episode list (the title stays). It's per device.
+- **Hide spoilers**: Settings → Playing → **Hide spoilers** hides the picture and summary of episodes you haven't watched in a show's episode list (the title stays). It's per device.
 - **Rows from the last visit**: Library and Home draw their rows at once from what this device saw last time, then update them when the server answers; a server that's down leaves the last rows. Signing out forgets them.
 - **Films & shows** (under Request) shows **Play** (or **Watch**, for a show) on a title Jellyfin has, straight into the Library.
 
@@ -57,7 +57,7 @@ The Jellyfin that comes with Parlor needs nothing: setup makes its API key. To p
 2. **Jellyfin API key**: make one in Jellyfin under **Dashboard → API Keys**, and paste it. Parlor never shows it back; leave the field empty to keep the saved one.
 3. **Jellyfin user to play as**: the Jellyfin user whose library people get when their account isn't linked to one of their own.
 
-An account can play as a different Jellyfin user: type the name under that person in **Settings → People**, or empty the field to go back to the default. Setup links the first admin to the Jellyfin user of the same name, so with another Jellyfin, change or empty that one first.
+An account can play as a different Jellyfin user: open that person in **Settings → People** and type the name, or empty the field to go back to the default. Setup links the first admin to the Jellyfin user of the same name, so with another Jellyfin, change or empty that one first.
 
 ## The Jellyfin key
 

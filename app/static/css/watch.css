@@ -1,10 +1,5 @@
 /* Watch: videos, channels, topics, live, private videos. (At the end: Music's folder, until css/library.css takes it) */
 
-/* words on a picture: a status top left, a length bottom right */
-.jart .len, .jart .tag { position: absolute; z-index: 1; padding: 1px 7px; border-radius: 5px; background: rgb(12 10 18 / .82); color: #fff; font-size: var(--t-xs); line-height: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.jart .len { right: 6px; bottom: 8px; }
-.jart .tag { left: 6px; top: 6px; }
-.jart .tag.live { background: #c8231f; }
 .card.video .jart img, .card.live .jart img { position: relative; } /* over the name that stands in for a missing one */
 .card.private .noart { padding-top: 34px; }
 /* on a phone three round faces and a piece of the next */
@@ -13,8 +8,9 @@
 .card.round.has-more :is(.t, .s) { padding: 0 20px; }
 .shelf-head .addto { border: 0; background: none; color: var(--accent-ink); }
 .shelf-head .addto::after { display: none; }
+@media (min-width: 900px) { body:not(.tv) .watchhead > h1:last-child, body:not(.tv) .watchhead .page-actions { margin-bottom: 20px; } }
 /* a row that didn't load */
-.chips.tabs { margin-bottom: var(--s3); } .chips.tabs a { height: 44px; border-radius: 22px; }
+.chips.tabs { margin-bottom: var(--s3); }
 .missed { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin: var(--s2) 0 0; color: var(--dim); font-size: .9375rem; }
 .topics-edit { justify-content: center; margin: var(--s6) 0 0; }
 
@@ -35,16 +31,13 @@ li.crow:has(> .skel) { grid-template-columns: 48px minmax(0, 1fr); }
 
 /* sheets: a question, your topics, a Twitch channel */
 dialog.sheet .actions { justify-content: flex-end; margin-top: var(--s5); }
-.sure .actions > *, .topic-editor .actions > * { flex: 1; }
-.primary.danger { background: var(--bad); color: var(--bg); }
+.topic-editor .actions > * { flex: 1; }
 .topic-editor .chips { margin: 0; padding: var(--s4) 0 0; }
 .topic-editor .chips .i { width: 16px; height: 16px; }
 .topic-editor .chips button { padding: 0 12px 0 14px; } .topic-editor .ideas button { color: var(--dim); }
-.chips.wrapped button { height: 44px; border-radius: 22px; }
 #twResults { margin: var(--s2) 0 0; }
 
 /* a private video */
-.private-page video { display: block; width: 100%; max-height: 70vh; border-radius: var(--r-m); background: #000; }
 .private-page h1 { font-size: var(--t-xl); line-height: 1.25; margin: var(--s4) 0 4px; overflow-wrap: anywhere; }
 .private-unlock { margin: var(--s2) 0 var(--s5); padding: var(--s4); border-radius: var(--r-l); background: var(--raise); }
 .private-unlock p { display: flex; align-items: center; gap: var(--s2); margin: 0; font-weight: 600; }
@@ -70,7 +63,6 @@ body.tv .crow { min-height: 72px; }
 body.tv .crow > a:first-child:focus { background: var(--raise); outline: 4px solid var(--accent); outline-offset: 3px; }
 body.tv .crow :is(.sub-btn) { display: none; }
 body.tv .crow b { font-size: var(--t-m); } body.tv .crow small { font-size: var(--t-xs); }
-body.tv .jart .len, body.tv .jart .tag { line-height: 24px; }
 body.tv .strip.faces { grid-auto-columns: 132px; }
 body.tv .livebar { left: auto; right: 56px; top: 46px; } body.tv .livebar :is(.livefull, .lowlat) { display: none; } /* they are among the options */
 body.tvopts #view .tvtools .ghost:focus { background: var(--text); color: var(--bg); }

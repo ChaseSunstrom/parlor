@@ -85,11 +85,14 @@ with sync_playwright() as pw:
 
     def closed():
         go(p, "/#/settings/people/2", "[name=section]")
+        p.evaluate("put('/api/users/2/access', { blocked: ['games'] })")  # closed elsewhere: it is shown, and Save doesn't open it
+        go(p, "/#/settings/people/2", "[name=section]")
+        shown = not p.is_checked("[name=section][value=games]", timeout=3000)
         p.uncheck("[name=section][value=watch]", timeout=3000)
         p.click("form.access .primary")
         p.wait_for_selector("#toast.show:has-text('can use')", timeout=5000)
         go(p, "/#/settings/people", ".prow")
-        return "no watch" in p.inner_text("[data-user='2']")
+        return shown and "no games, watch" in p.inner_text("[data-user='2']")
     check("Phone: what is closed for someone is said in the list", closed)
 
     def delete():

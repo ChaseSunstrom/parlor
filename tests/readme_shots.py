@@ -461,7 +461,7 @@ def main():
             # Live: a Twitch channel followed, a YouTube live in the player
             for login, *_ in LIVE + [("napper",)]:
                 desk.evaluate(f"fetch('/api/live/tw/follows', {{method: 'POST', headers: {{'Content-Type': 'application/json', 'X-Requested-With': 'parlor'}}, body: JSON.stringify({{login: '{login}'}})}})")
-            shoot(desk, "live", "desktop", "#/live", ".grid .tcard:nth-child(4)", tall=1000)
+            shoot(desk, "live", "desktop", "#/live", "#liveNow .card:nth-child(4)", tall=1000)
             shoot(desk, "twitch", "desktop", "#/live/tw/speedy", "#chat li:nth-child(6)", lambda q: q.wait_for_function(
                 "(() => { const v = document.querySelector('#video'); return v && v.currentTime > 1; })()", timeout=30000))
             shoot(desk, "games", "desktop", "#/games", "#g-retro .gcard.retro", tall=1300)
