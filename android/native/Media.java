@@ -59,7 +59,7 @@ public class Media extends Plugin {
 
     private final BroadcastReceiver noisy = new BroadcastReceiver() { // headphones pulled out, a speaker gone: quiet, not out loud
         @Override
-        public void onReceive(Context c, Intent i) { act("pause"); }
+        public void onReceive(Context c, Intent i) { quietHere(); } // never the session's own pause: it may stand for a TV's film
     };
     private final Runnable letGo = () -> PlaybackService.rest(getContext());
 
@@ -136,8 +136,11 @@ public class Media extends Plugin {
         if (session != null && !playing()) main.postDelayed(letGo, PAUSED_KEEPS); // a button pressed in a pause: it starts anew
         if (action.equals("dismiss")) end();
         else if (c != null) c.resolve(with.put("action", action));
-        else if (action.equals("pause")) ((MainActivity) getActivity()).page("window.parlorAndroid && parlorAndroid.pause()", null);
+        else if (action.equals("pause")) quietHere();
     }
+
+    /** what this device itself plays stops */
+    private void quietHere() { ((MainActivity) getActivity()).page("window.parlorAndroid && parlorAndroid.pause()", null); }
 
     boolean on() { return session != null; }
 

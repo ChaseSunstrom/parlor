@@ -24,6 +24,9 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
+import android.window.SystemOnBackInvokedCallbacks;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
@@ -187,12 +190,22 @@ public class MainActivity extends BridgeActivity {
 
     private boolean wantsBack;
 
-    /** Back is Android's own at Home, with its look at what's behind; but where Android would close the app for it (before 12,
-     *  or opened by a link or a share), and stop the music with it, the app goes to the back itself */
+    private OnBackInvokedCallback leave; // Android 16 and later
+
+    /** With nothing to go back to in the page the app goes behind the home screen, the music on. Android's own Back would close
+     *  the activity there, and the page with it (seen on Android 14, whatever its documentation says of launcher activities).
+     *  Android 16 and later do it with their look at the home screen as the finger moves. */
     private void catchBack() {
-        Intent i = getIntent();
-        boolean stays = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Intent.ACTION_MAIN.equals(i.getAction()) && i.hasCategory(Intent.CATEGORY_LAUNCHER);
-        back.setEnabled(wantsBack || film != null || !stays);
+        boolean page = wantsBack || film != null;
+        back.setEnabled(page || Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA || page == (leave == null)) return;
+        if (page) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(leave);
+            leave = null;
+        } else {
+            leave = SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this);
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, leave);
+        }
     }
 
     void canGoBack(boolean on) {
@@ -223,7 +236,9 @@ public class MainActivity extends BridgeActivity {
             view.setBackgroundColor(Color.BLACK);
             ((ViewGroup) getWindow().getDecorView()).addView(view, new FrameLayout.LayoutParams(-1, -1));
             bars(false);
-            if (!tv()) setRequestedOrientation(tall ? ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+            if (!tv()) page("!!document.querySelector('[data-turned]')", (turned) -> { // begun by turning the phone: turning it back has to end it
+                if (film != null && !"true".equals(turned)) setRequestedOrientation(tall ? ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
+            });
             catchBack();
         }
 
@@ -299,7 +314,7 @@ public class MainActivity extends BridgeActivity {
 
     /* ---------- shared into Parlor, and parlor: links ---------- */
 
-    /** what to open first, once, as JSON: {"hash"}, {"text"} or {"link"} (ParlorClient answers /_parlor/start with it) */
+    /** what to open first, once, as JSON: {"hash"}, {"text"}, {"link"} or {"to"}, an address to fill in (ParlorClient answers /_parlor/start with it) */
     String start() {
         String first = crashed || openFirst == null ? "{}" : openFirst;
         crashed = false;
@@ -321,7 +336,10 @@ public class MainActivity extends BridgeActivity {
             String text = i.getStringExtra(Intent.EXTRA_TEXT);
             return start("text", text.substring(0, Math.min(text.length(), 2000)));
         }
-        return Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null ? start("link", i.getDataString()) : null;
+        Uri link = Intent.ACTION_VIEW.equals(i.getAction()) ? i.getData() : null;
+        if (link == null || !link.isHierarchical()) return null;
+        String to = Address.fromLink(link.getQueryParameter("to"));
+        return to.isEmpty() ? start("link", i.getDataString()) : start("to", to);
     }
 
     @Override
@@ -343,12 +361,16 @@ public class MainActivity extends BridgeActivity {
     void update(String server) {
         if (!updating.compareAndSet(false, true)) return;
         new Thread(() -> {
-            File apk = new File(getCacheDir(), "update.apk"); // the app's own folder: nobody can change it between the check and the installer
+            File[] old = getCacheDir().listFiles((dir, name) -> name.startsWith("update"));
+            if (old != null) for (File f : old) f.delete();
+            File apk = null; // the app's own folder and a new name each time: once checked, nothing writes to it again, a second press neither
             try {
+                apk = File.createTempFile("update", ".apk", getCacheDir());
                 ParlorClient.fetch(server, "/api/app/android.apk", new FileOutputStream(apk));
                 String no = refused(apk);
                 if (no == null) {
-                    runOnUiThread(() -> { ready = apk; install(); });
+                    File checked = apk;
+                    runOnUiThread(() -> { ready = checked; install(); });
                     return;
                 }
                 android.util.Log.w("Parlor", "the update wasn't opened: " + no);
@@ -359,7 +381,7 @@ public class MainActivity extends BridgeActivity {
             } finally {
                 updating.set(false);
             }
-            apk.delete();
+            if (apk != null) apk.delete();
         }).start();
     }
 

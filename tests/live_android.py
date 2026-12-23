@@ -22,6 +22,9 @@ import time
 from pathlib import Path
 from urllib.request import urlopen
 
+TEMP = Path(__file__).resolve().parent.parent / ".tmp"  # git-ignored, and on the disk: /tmp may be memory
+TEMP.mkdir(exist_ok=True)
+tempfile.tempdir = str(TEMP)
 import yeerr_test_env as env  # noqa: F401  (a throwaway data folder, then the app)
 
 import auth
@@ -88,7 +91,7 @@ printf '%s\\n' image.sysdir.1=system-images/android-34/google_apis/x86_64/ abi.t
   hw.gpu.mode=swiftshader_indirect disk.dataPartition.size=4G > /tmp/avd/p.avd/config.ini
 /opt/android-sdk/emulator/emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on \\
   -memory 2048 -cores 2 -ports {CONSOLE},{CONSOLE + 1} > /tmp/emu.log 2>&1 &
-export ANDROID_SERIAL=emulator-{CONSOLE} ANDROID_ADB_SERVER_PORT={ADB}
+export ANDROID_SERIAL=emulator-{CONSOLE}
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = 1 ]; do sleep 2; done
 echo booted
@@ -177,12 +180,12 @@ class Tab:
 
 
 def adb(*args):
-    return subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", "-e", f"ANDROID_ADB_SERVER_PORT={ADB}", NAME, "adb", *args], capture_output=True, text=True).stdout
+    return subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", *args], capture_output=True, text=True).stdout
 
 
 try:
     subprocess.run(["docker", "rm", "-f", NAME], capture_output=True)
-    subprocess.run(["docker", "run", "-d", "--name", NAME, "--network", "host", "--device", "/dev/kvm", "--cpus", "3",
+    subprocess.run(["docker", "run", "-d", "--name", NAME, "--network", "host", "--device", "/dev/kvm", "--cpus", "3", "-e", f"ANDROID_ADB_SERVER_PORT={ADB}",
                     "-v", "parlor-android-emu:/sdk-emu", "-v", f"{APK.parent}:/dist:ro", "parlor-android-emu:1", "nice", "-n", "19", "bash", "-euo", "pipefail", "-c", BOOT],
                    check=True, capture_output=True)
     started = time.time()
@@ -329,7 +332,7 @@ try:
     time.sleep(4)
     wide = tab.js("[screen.width, screen.height, !!document.fullscreenElement]")
     bars = adb("shell", "dumpsys window | grep -E 'InsetsSource.*type=statusBars.*visible=true' | head -1")
-    (OUT / "3c-full.png").write_bytes(subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", "-e", f"ANDROID_ADB_SERVER_PORT={ADB}", NAME, "adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    (OUT / "3c-full.png").write_bytes(subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(3)
     after = tab.js("[innerWidth, innerHeight, !!document.fullscreenElement, location.hash.startsWith('#/jf/play/'), document.querySelector('#jfVideo').paused]")
@@ -339,14 +342,14 @@ try:
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(3)
     small = tab.js("[innerWidth, document.querySelector('#jfVideo').paused, document.documentElement.classList.contains('android-pip')]")
-    (OUT / "3d-small.png").write_bytes(subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", "-e", f"ANDROID_ADB_SERVER_PORT={ADB}", NAME, "adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+    (OUT / "3d-small.png").write_bytes(subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     adb("shell", START)
     time.sleep(3)
     print("small window:", small, "->", tab.js("innerWidth"))
     checks["leaving the app keeps the film in a small window, and its name on the lock screen"] = small[0] < tall[0] and small[1:] == [False, True] and tab.js("innerWidth") == tall[0] and "Night Train" in said
 
     # words shared from another app open the search with them
-    adb("shell", "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'harbor\\ lights' -n org.parlor.app/.MainActivity")
+    adb("shell", "am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'harbor lights' -n org.parlor.app/.MainActivity")
     tab.wait("location.hash === '#/search/harbor%20lights'", 15)
     checks["words shared from another app open the search"] = tab.js("window.stays") == 1
     tab.js("location.hash = '#/library/The%20Gulls/Harbor'")

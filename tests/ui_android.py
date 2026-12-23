@@ -131,18 +131,24 @@ with sync_playwright() as pw:
     p.wait_for_timeout(700)
     p.screenshot(path=str(OUT / "first-start.png"))
     checks["the launch picture goes once the address screen is drawn"] = goes(p, "said.some(([n]) => n === 'Shell.drawn')")
+    checks["a page that starts takes the last one's song off the lock screen"] = p.evaluate("JSON.stringify(said.slice(0, 2))") == '[["MediaSession.setPlaybackState",{"playbackState":"none"}],["Shell.saving",{"left":0}]]'
     checks["on the address screen Back leaves the app"] = p.evaluate("parlorAndroid.back()") is False and p.evaluate("last('Shell.back')?.on") is False
     if found:
         p.click("#serverFound button")
     checks["a Parlor found on the network is one press away"] = found and goes(p, "document.querySelector('#gateForm')") and state["server"] == BASE
     p.context.close()
     state["server"] = ""
-    p = opened(b, {"link": "parlor://connect?to=http%3A%2F%2F10.0.0.5%3A8800"})
+    p = opened(b, {"to": "http://10.0.0.5:8800"})  # MainActivity has looked at the link's address (Address.fromLink)
     p.wait_for_selector("#serverForm")
     p.wait_for_timeout(300)
     checks["a parlor://connect link fills in the address and connects to nothing by itself"] = p.input_value("#serverUrl") == "http://10.0.0.5:8800" and state["server"] == ""
     p.context.close()
     state["server"] = BASE
+
+    # a page of this very Parlor, shared into the app while it is closed
+    p = opened(b, {"text": f"look at this {BASE}/#/jf/movies", "server": BASE})
+    checks["a link of this Parlor opens its page, the app closed before too"] = goes(p, "document.querySelector('#gateForm')") and p.evaluate("location.hash") == "#/jf/movies"
+    p.context.close()
 
     # Back: closes what's open, then goes to the page before, then leaves from Home
     p = opened(b)
@@ -221,7 +227,8 @@ with sync_playwright() as pw:
     # shared into Parlor, while it's open
     for what, to in [({"text": "Look https://youtu.be/abc123?t=5"}, "#/search/" + "https%3A%2F%2Fyoutu.be%2Fabc123%3Ft%3D5"),
                      ({"text": "https://open.spotify.com/album/xyz"}, "#/music/search/https%3A%2F%2Fopen.spotify.com%2Falbum%2Fxyz"),
-                     ({"text": "the gulls harbor"}, "#/search/the%20gulls%20harbor"), ({"text": f"{BASE}/#/jf"}, "#/jf"), ({"link": "parlor://open#/you"}, "#/you")]:
+                     ({"text": "the gulls harbor"}, "#/search/the%20gulls%20harbor"),
+                     ({"text": "a" * 199 + "\U0001F3AC film"}, "#/search/" + "a" * 199 + "%F0%9F%8E%AC"), ({"text": "gulls \ud83c"}, "#/search/gulls"), ({"text": f"{BASE}/#/jf"}, "#/jf"), ({"link": "parlor://open#/you"}, "#/you")]:
         name = json.dumps(what).replace(str(PORT), "PORT")
         checks[f"shared {name} opens {to}"] = p.evaluate("(w) => { parlorAndroid.open(w); return location.hash; }", what) == to  # at once: a search that ends later may move on by itself
     checks["a link that names no page changes nothing"] = p.evaluate("""(() => { const at = location.hash;
@@ -240,6 +247,27 @@ with sync_playwright() as pw:
     here = p.evaluate("location.hash")
     did = p.evaluate("parlorAndroid.back()")
     checks["opened again it is where it was, and Back leads Home"] = here == "#/jf" and did is True and goes(p, "['', '#', '#/', '#/jf'].includes(location.hash) && location.protocol === 'http:'", 3)
+    p.context.close()
+
+    # on a TV (no touch): Back wakes a sleeping screen, closes a question, goes to the first tile, then the menu, then leaves
+    ctx = b.new_context(viewport={"width": 1280, "height": 720}, color_scheme="dark", service_workers="block")
+    ctx.add_cookies(ctx_state)
+    p = ctx.new_page()
+    p.on("pageerror", lambda e: errors.append(str(e)))
+    p.add_init_script(APP)
+    p.route("**/_parlor/**", native)
+    p.route(BASE + "/", page_html)
+    p.goto(BASE + "/")
+    p.wait_for_function("document.body.classList.contains('tv') && ME && TVH.rows.length > 0 && document.querySelector('#tvhStack').contains(document.activeElement)", timeout=30000)
+    p.keyboard.press("ArrowDown")
+    p.evaluate("tvIdle()")
+    woke = back(p) and p.locator("#tvIdle").count() == 0
+    p.evaluate("document.body.insertAdjacentHTML('beforeend', '<div id=tvAsk><button>OK</button></div>')")
+    asked = back(p) and p.locator("#tvAsk").count() == 0
+    steps = [back(p) for _ in range(6)]
+    print("TV: woke", woke, "asked", asked, "then", steps)
+    p.screenshot(path=str(OUT / "tv.png"))
+    checks["on a TV Back wakes, closes and climbs, and from the menu at Home it leaves"] = woke and asked and False in steps and steps.index(False) in (1, 2) and all(steps[: steps.index(False)])
     b.close()
 
 for k, v in checks.items():

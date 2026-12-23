@@ -44,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -83,11 +84,19 @@ public class ParlorClient extends BridgeWebViewClient {
                 if (path.equals("/_parlor/device")) return device(u.getQueryParameter("do"));
                 if (path.equals("/_parlor/app")) return app(u.getQueryParameter("do"));
                 if (path.equals("/_parlor/find")) return find();
-                if (path.equals("/_parlor/start")) return json(200, activity.start(), null);
+                if (path.equals("/_parlor/start")) return start();
             }
             for (String p : PASS) if (path.startsWith(p)) return pass(req, u);
         }
         return super.shouldInterceptRequest(view, req);
+    }
+
+    private WebResourceResponse start() {
+        try {
+            return json(200, new JSONObject(activity.start()).put("server", prefs.getString("server", "")).toString(), null);
+        } catch (JSONException e) {
+            return json(200, "{}", null);
+        }
     }
 
     /** a page of the server's own that isn't in the app (a gaming PC's stream): the browser opens it, at the server */
@@ -276,7 +285,11 @@ public class ParlorClient extends BridgeWebViewClient {
                 if (c.getResponseCode() != 200) throw new IOException("the server said " + c.getResponseCode());
                 try (InputStream in = c.getInputStream()) {
                     byte[] some = new byte[65536];
-                    for (int n; (n = in.read(some)) > 0; ) to.write(some, 0, n);
+                    long all = 0;
+                    for (int n; (n = in.read(some)) > 0; ) {
+                        if ((all += n) > 300 << 20) throw new IOException("far too big"); // a wrong answer doesn't fill the device
+                        to.write(some, 0, n);
+                    }
                 }
             } finally {
                 c.disconnect();
@@ -381,7 +394,7 @@ public class ParlorClient extends BridgeWebViewClient {
             Network net = cm.getActiveNetwork();
             NetworkCapabilities can = net == null ? null : cm.getNetworkCapabilities(net);
             LinkProperties link = net == null ? null : cm.getLinkProperties(net);
-            if (can != null && link != null && (can.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || can.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) { // never a mobile network
+            if (can != null && link != null && !can.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && (can.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || can.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) { // never a mobile network, nor whatever a VPN leads to
                 List<Future<String>> asked = new ArrayList<>();
                 for (LinkAddress a : link.getLinkAddresses()) {
                     byte[] own = a.getAddress().getAddress();

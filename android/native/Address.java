@@ -44,6 +44,14 @@ final class Address {
         return all;
     }
 
+    /** the address a parlor://connect link fills in: plain http only for a home network, since a press on Connect is not typing http:// */
+    static String fromLink(String to) {
+        List<String> may = candidates(to);
+        if (may.isEmpty()) return "";
+        Matcher m = TYPED.matcher(may.get(0));
+        return m.matches() && may.get(0).startsWith("http://") && !HOME.matcher(m.group(2)).matches() ? may.get(0).substring("http://".length()) : may.get(0);
+    }
+
     /** where a server sends an http address that it only serves over https; null when that is no safe place to follow it to */
     static String moved(String from, String location) {
         Matcher a = TYPED.matcher(from), b = TYPED.matcher(location == null ? "" : location);

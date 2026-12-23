@@ -25,7 +25,15 @@ public class PlaybackService extends Service {
     }
 
     static void stop(Context c) {
-        if (shown) c.stopService(new Intent(c, PlaybackService.class)); // not up yet: onStartCommand sees there's nothing to play
+        if (!shown) return; // not up yet: onStartCommand sees there's nothing to play
+        c.stopService(new Intent(c, PlaybackService.class));
+        ended();
+    }
+
+    /** said the moment it is stopped, not in onDestroy: that comes later, and what plays by then needs a new one */
+    private static void ended() {
+        asked = shown = false;
+        up = null;
     }
 
     /** a long pause: the app may sleep; the notification stays until it's swiped away */
@@ -33,6 +41,7 @@ public class PlaybackService extends Service {
         if (up == null) return;
         if (Build.VERSION.SDK_INT >= 24) up.stopForeground(STOP_FOREGROUND_DETACH);
         up.stopSelf();
+        ended();
     }
 
     static PendingIntent press(Context c, String act) {
@@ -53,20 +62,21 @@ public class PlaybackService extends Service {
                 asked = shown = true;
             } catch (RuntimeException e) {
                 android.util.Log.w("Parlor", "no service for what plays: " + e);
+                stopSelf();
+                ended(); // so the next song asks again
             }
         }
         if (m != null && act != null) m.act(act);
         if (m == null || !m.on() || "dismiss".equals(act)) {
             stopForeground(true);
-            stopSelf();
+            if (stopSelfResult(startId)) ended(); // not when it was asked for again meanwhile
         }
         return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
-        asked = shown = false;
-        up = null;
+        if (up == this) ended(); // Android ended it; an old one's late goodbye leaves the new one alone
     }
 
     @Override

@@ -95,6 +95,16 @@ public class AddressTest {
     }
 
     @Test
+    public void aLinkNeverChoosesPlainHttpOutsideTheHome() {
+        assertEquals("http://192.168.1.20:8800", Address.fromLink("http://192.168.1.20:8800"));
+        assertEquals("https://parlor.example.com", Address.fromLink("https://parlor.example.com/#/jf"));
+        assertEquals("parlor.example.com:8800", Address.fromLink("http://parlor.example.com:8800")); // as if typed without it: only https is tried
+        assertEquals("parlor.example.com", Address.fromLink("http://parlor.example.com"));
+        assertEquals("", Address.fromLink("javascript:alert(1)"));
+        assertEquals("", Address.fromLink(null));
+    }
+
+    @Test
     public void eachTroubleHasItsOwnWords() {
         String at = "http://nas:8800";
         assertTrue(Address.why(at, new UnknownHostException("nas")).contains("no “nas”"));

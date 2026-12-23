@@ -8,26 +8,23 @@
   if (!window.Capacitor?.isNativePlatform?.() || !app?.Shell) return;
   const { Shell, MediaSession: Media } = app;
   const tell = (what) => what?.catch?.(() => {}); // the app's answer changes nothing here
+  tell(Media.setPlaybackState({ playbackState: "none" })); // the page before this one (signed out, reloaded) is gone, and what it played and saved with it
+  tell(Shell.saving({ left: 0 }));
   const onTv = () => document.body.classList.contains("tv");
   const seen = (el) => !!el && el.getClientRects().length > 0;
   document.documentElement.classList.add("android-app");
 
   /* ---------- where it opens: the page Android closed it on, something shared into Parlor, a parlor: link ---------- */
 
-  /** { hash } a page; { text } shared words or a link; { link } parlor://open#/jf or parlor://connect?to=ADDRESS */
+  /** { hash } a page; { text } shared words or a link; { link } parlor://open#/jf; { to } the address of a parlor://connect link, as the app lets it through */
   let fillIn = "";
-  function whereTo({ hash = "", text = "", link = "" }) {
-    if (link) {
-      try {
-        const u = new URL(link);
-        fillIn = u.searchParams.get("to") || "";
-        hash = u.hash;
-      } catch { return ""; }
-    }
+  function whereTo({ hash = "", text = "", link = "", to = "", server = SERVER }) { // server: as the page starts it hasn't asked for it yet
+    fillIn = to || fillIn;
+    if (link) try { hash = new URL(link).hash; } catch { return ""; }
     if (text) {
-      const url = text.match(/https?:\/\/[^\s<>"]+/i)?.[0] || "";
-      if (url && SERVER && url.startsWith(`${SERVER}/`) && url.includes("#/")) hash = url.slice(url.indexOf("#/")); // a page of this Parlor
-      else return (/^https?:\/\/open\.spotify\.com\//i.test(url) ? "#/music/search/" : "#/search/") + encodeURIComponent(url || text.trim().slice(0, 200));
+      const url = text.replace(/\p{Cs}/gu, "").match(/https?:\/\/[^\s<>"]+/i)?.[0] || "";
+      if (url && server && url.startsWith(`${server}/`) && url.includes("#/")) hash = url.slice(url.indexOf("#/")); // a page of this Parlor
+      else return (/^https?:\/\/open\.spotify\.com\//i.test(url) ? "#/music/search/" : "#/search/") + encodeURIComponent(url || [...text.replace(/\p{Cs}/gu, "").trim()].slice(0, 200).join("")); // whole characters: half an emoji is no address
     }
     return hash.startsWith("#/") ? hash : "";
   }
@@ -78,13 +75,15 @@
     }
     return null;
   }
+  /** a TV's Home still has something for Back: it sleeps, asks something, or the focus is on a tile and not yet in the menu */
+  const tvBusy = () => onTv() && !!ME && (!!$("#tvIdle, #tvAsk") || (typeof TVH === "object" && TVH.rows.length > 0 && !!$("#tvh") && !$("#side")?.contains(document.activeElement)));
   const home = () => !ME || ["", "#", "#/"].includes(location.hash);
   function back() {
     if (!document.dispatchEvent(new CustomEvent("parlor:back", { cancelable: true }))) return true; // the page took it (preventDefault)
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return true; }
     const close = over();
     if (close) { close(); return true; }
-    if (home()) return false;
+    if (home() && !tvBusy()) return false;
     if (onTv()) { // the TV layout has its own Back (tv.js), a player's options and all
       (document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "GoBack", bubbles: true, cancelable: true }));
       return true;

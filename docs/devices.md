@@ -84,7 +84,7 @@ The app is kept on the device by a service worker.
 - **Films**: full screen hides the bars and turns the phone to the film's shape; the screen stays on while it plays. Leaving the app with a film playing keeps it in a small window (Android 8 and later; Android's settings for the app turn that off). Its name, picture and buttons are on the lock screen too.
 - **Saving for offline** goes on with the screen off or another app in front, with a notification that says how far it is. Android asks once whether Parlor may show notifications; saving works without.
 - **Share to Parlor**: a YouTube or Spotify link, or any words, from another app's share menu open Parlor's search with it.
-- **Links**: `parlor://open#/jf` opens a page in the app; `parlor://connect?to=http%3A%2F%2F192.168.1.20%3A8800` fills in the address on the first start.
+- **Links**: `parlor://open#/jf` opens a page in the app; `parlor://connect?to=http%3A%2F%2F192.168.1.20%3A8800` fills in the address on the first start (plain http only for a home address: anywhere else it has to be typed).
 - **After Android closed it in the background**, it opens on the page you were on.
 - **What a TV plays**: on the lock screen and in the notifications too, with play, pause and the jumps sent to the TV (see [the remote](tv.md#the-remote)).
 - **Switch servers**: **Settings → This device → Use another Parlor**.

@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 
@@ -25,7 +26,12 @@ public class SavingService extends Service {
         if (nowLeft == left && nowPercent == percent && what.equals(title)) return;
         left = nowLeft; percent = nowPercent; title = what;
         Intent i = new Intent(c, SavingService.class);
-        if (left == 0) { if (shown) c.stopService(i); return; }
+        if (left == 0) {
+            if (shown) { c.stopService(i); ended(); } // not up yet: onStartCommand sees that it's over
+            else if (awake != null && awake.isHeld()) awake.release();
+            return;
+        }
+        stayAwake(c);
         if (on) { ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).notify(ID, note(c)); return; }
         try {
             ContextCompat.startForegroundService(c, i);
@@ -33,6 +39,25 @@ public class SavingService extends Service {
         } catch (RuntimeException e) { // begun with the app in the background: Android says no, and it carries on when the app is opened
             android.util.Log.w("Parlor", "saving runs without its service: " + e);
         }
+    }
+
+    private static SavingService up;
+
+    private static synchronized void ended() { // the moment it is stopped, not in onDestroy: that comes later, and may be an old one's (as in PlaybackService)
+        on = shown = false;
+        up = null;
+        if (awake != null && awake.isHeld()) awake.release();
+    }
+
+    private static PowerManager.WakeLock awake;
+
+    /** with the screen off a phone sleeps in the middle of a file; ten minutes from the last bit saved it may, whatever happens */
+    private static void stayAwake(Context c) {
+        if (awake == null) {
+            awake = ((PowerManager) c.getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Parlor:saving");
+            awake.setReferenceCounted(false);
+        }
+        awake.acquire(10 * 60 * 1000);
     }
 
     private static Notification note(Context c) {
@@ -50,17 +75,25 @@ public class SavingService extends Service {
             if (Build.VERSION.SDK_INT >= 29) startForeground(ID, note(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(ID, note(this));
         } catch (RuntimeException e) { // Android 15 and later: six hours a day, and today's are used
             stopSelf();
+            ended();
+            return START_NOT_STICKY;
         }
-        shown = true;
-        if (left == 0) stopSelf(); // it ended while this was starting
+        synchronized (SavingService.class) {
+            on = shown = true;
+            up = this;
+            if (left == 0 && stopSelfResult(startId)) ended(); // it was over while this was starting
+        }
         return START_NOT_STICKY;
     }
 
     @Override
-    public void onTimeout(int startId, int type) { stopSelf(); } // Android 15 and later, after six hours
+    public void onTimeout(int startId, int type) { // Android 15 and later, after six hours
+        stopSelf();
+        ended();
+    }
 
     @Override
-    public void onDestroy() { on = shown = false; }
+    public void onDestroy() { if (up == this) ended(); }
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
