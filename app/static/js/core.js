@@ -234,11 +234,12 @@ const cssUrl = (u) => `url("${encodeURI(u || "").replace(/["'()\\]/g, (c) => "%"
 
 /** the head of a page about one thing. A wide picture (photo, backdrop) runs behind the bar and fades into the page; with none, its own
     (a cover, a book, a face) stands beside the name. action: buttons, or actBar(…) */
-function hero({ kind, title, image, round, poster, tintColor, photo, backdrop, meta, blurb, tagline, action = "", people }) {
+/** up: [words, address], what the thing belongs to: a line over its name that leads there, in the kind's place */
+function hero({ kind, up, title, image, round, poster, tintColor, photo, backdrop, meta, blurb, tagline, action = "", people }) {
   const wide = photo || backdrop, style = `--tint:${tint(tintColor)}` + (wide ? `;--photo:${cssUrl(artUrl(wide))}` : "");
   return `<header class="hero detail ${wide ? `pic ${photo ? "photo" : "backdrop"}` : "own"}${photo ? " bare" : ""}" style="${esc(style)}">
     ${photo ? "" : image ? `<img class="art${round ? " round" : ""}${poster ? " poster" : ""}" src="${esc(artUrl(image))}" alt="" referrerpolicy="no-referrer">` : `<span class="art${round ? " round" : ""}${poster ? " poster" : ""}" style="position:relative;overflow:hidden">${noArt(title)}</span>`}
-    <div class="d-txt"><div class="kind">${esc(kind)}</div><h1 class="${title.length > 26 ? "long" : ""}">${esc(title)}</h1><div class="meta">${meta}</div></div>
+    <div class="d-txt">${up ? `<a class="kind up" href="${esc(up[1])}">${esc(up[0])}${ICON.chev}</a>` : `<div class="kind">${esc(kind)}</div>`}<h1 class="${title.length > 26 ? "long" : ""}">${esc(title)}</h1><div class="meta">${meta}</div></div>
     <div class="d-more">${action.startsWith('<div class="actions') ? action : `<div class="actions">${action}</div>`}
       ${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ""}${blurb ? `<p class="blurb">${esc(blurb)}</p><button class="more-txt" data-blurb hidden>More</button>` : ""}
       ${people?.length ? `<p class="with">With ${esc(people.slice(0, 4).map((p) => p.name).join(", "))}</p>` : ""}</div>
@@ -280,12 +281,19 @@ let ticket = 0, current = "home";
    puts subnav() in its paint, and one that doesn't (a film, a player) hides it */
 const ROW = "<!--pages-->";
 const subnav = () => ROW;
-addEventListener("error", (e) => { if (e.target instanceof HTMLImageElement) e.target.classList.add("broke"); }, true); // a picture that didn't load leaves its card's own ground, not a torn icon and its alt text
-addEventListener("load", (e) => { if (e.target instanceof HTMLImageElement) e.target.classList.remove("broke"); }, true); // one whose src changed and loaded shows again
+addEventListener("error", (e) => {
+  if (!(e.target instanceof HTMLImageElement)) return;
+  e.target.classList.add("broke");
+  const art = e.target.closest(".jart"), name = art && !$(".noart", art) && art.closest(".card")?.querySelector(".t")?.textContent;
+  if (name) art.insertAdjacentHTML("afterbegin", noArt(name)); // a card says its name there, as one that never had a picture
+}, true); // a picture that didn't load leaves its card's own ground, not a torn icon and its alt text
+document.addEventListener("load", (e) => { if (e.target instanceof HTMLImageElement) { e.target.classList.remove("broke"); if (e.target.closest(".jart")) $(".noart", e.target.parentElement)?.remove(); } }, true); // one whose src changed and loaded shows again (its load never reaches the window)
 const paint = (t, html) => {
   if (t !== ticket) return;
   stage.innerHTML = html;
+  const hid = $("#pages").hidden;
   $("#pages").hidden = !html.includes(ROW);
+  if (hid && html.includes(ROW)) rowInView();
   barTitle(html);
   if (paint.t === t || keepScroll || document.body.classList.contains("tv") || html.includes('class="reader"')) return; // a page rises in once, as it first opens: not
   // as it redraws in place (keepScroll), not on a TV (its chip is slow), not a book's reader (fixed, and epub.js measures it at once)
@@ -408,9 +416,13 @@ function drawNav() {
   const at = navAt(location.hash, current);
   const put = (el, html) => { if (drawn[el] !== html) $(el).innerHTML = drawn[el] = html; }; // unchanged: keep focus where it is
   put(".nav", tabsHtml(at));
-  put("#side", sideHtml(at, document.body.classList.contains("tv") ? (location.hash.startsWith("#/tvsearch") ? "search" : "tv") : ""));
+  put("#side", sideHtml(at, document.body.classList.contains("tv") ? (/^#\/(tvsearch|search)/.test(location.hash) ? "search" : "tv") : ""));
   put("#pages", subnavHtml(at));
   $("#back").hidden = atRoot(at); // every page but a section's own has Back
+  rowInView();
+}
+/** the row of pages opens with the page you're on in it; asked again when the row shows, since a hidden one has no width */
+function rowInView() {
   const row = $("#pages .subnav"), on = row && $("[aria-current]", row);
   if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
   if (row) (row.onscroll = () => row.classList.toggle("more-right", row.scrollLeft + row.clientWidth < row.scrollWidth - 4))();
