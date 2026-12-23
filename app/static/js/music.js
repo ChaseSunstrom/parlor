@@ -112,7 +112,7 @@ async function showAlbum(t, id) {
   await libraryKnown();
   const kind = KIND[a.type] || "Album", by = creditText(a.artists), first = a.artists.find((x) => x.id);
   const owned = a.tracks.filter((x) => have.has(x.id)).length;
-  const page = heroUp(first && by, first && `#/artist/${first.id}`, { kind, title: a.name, image: a.image, tintColor: a.color, action: songsBar(a.tracks, { kind: "album", id: a.id, title: a.name, subtitle: by, image: a.image }, kind.toLowerCase()),
+  const page = hero({ up: upTo(first && by, `#/artist/${first?.id}`), kind, title: a.name, image: a.image, tintColor: a.color, action: songsBar(a.tracks, { kind: "album", id: a.id, title: a.name, subtitle: by, image: a.image }, kind.toLowerCase()),
     meta: [onTv() ? by : first ? kind : "", a.year, `${plural(a.total, "song")}, ${minutes(a.tracks)} min`, owned && (owned === a.tracks.length ? "All in your library" : `${owned} in your library`)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("") });
   paint(t, page + `<div class="wrap">${rows(a.tracks, { album: false })}${a.label ? `<p class="fine">${esc(a.label)}</p>` : ""}</div>`);
 }

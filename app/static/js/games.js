@@ -85,7 +85,7 @@ async function showGames(t, [part = "", system = ""] = []) {
     gameLine("g-pc", ICON.screen, "From your PC", !info.stream ? (ME.admin ? "Off: docs/games.md says how to turn it on" : "Not set up on this server") : !info.stream_ready && !ME.admin ? "An admin opens it once first" : "Streamed to whatever you're holding", info.stream_ready ? "/games/stream/" : "#/games/pc"),
     played.length ? "" : gameLine("g-steam", ICON.pad, "Your Steam games", steam.error ? "Steam didn't answer" : steam.private ? "Your games are private on Steam" : linked ? "No games on this account" : "Sign in once to see them here", onTv() || linked ? "#/games/steam" : ""),
   ];
-  paint(t, head("Games") + (shelves ? "" : stateBox({ icon: ICON.pad, title: "No games here yet", text: esc(addGames) })) + `<div class="wrap gamespage">${shelves}<ul class="lines gmore">${lines.join("")}</ul></div>`);
+  paint(t, head("Games") + (games.length || played.length ? "" : `<div class="gsec" id="g-retro">${stateBox({ icon: ICON.pad, title: "No games here yet", text: esc(addGames) })}</div>`) + `<div class="wrap gamespage">${shelves}<ul class="lines gmore">${lines.join("")}</ul></div>`);
   $("[data-steam-setup]", stage)?.addEventListener("click", () => {
     const d = sheet({ label: "Your Steam games", html: `<div class="sheet-in gsetup"></div>` });
     steamSetup($(".gsetup", d), info, steam);

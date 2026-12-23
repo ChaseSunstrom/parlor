@@ -16,16 +16,9 @@ const watchBar = (x, last = "") => {
   return actBar(`<a class="primary" href="#/jf/play/${esc(x.id)}">${ICON.play}<span>${esc(words)}</span></a>`,
     [on && act(ICON.start, "Start over", { href: `#/jf/play/${esc(x.id)}/start` }), toggles(x), tvButton("data-cast-jf", x.id), !onTv() && saveButton(x), last]);
 };
-/** a page's head with what its thing belongs to over the name, leading there: a season's show, an album's artist. On a TV that is the last button of the row instead */
-const heroUp = (up, href, head) => { // hero() writes its kind as words: the link takes that line's place in the page's own nodes, not in its HTML
-  if (onTv() || !up) return hero(head);
-  const t = document.createElement("template");
-  t.innerHTML = hero(head);
-  const a = Object.assign(document.createElement("a"), { className: "kind up", href, innerHTML: `${esc(up)}${ICON.chev}` });
-  t.content.querySelector(".kind").replaceWith(a);
-  return t.innerHTML;
-};
-const upButton = (text, href) => onTv() && act(ICON.shelf, text, { href });
+/** what a page's thing belongs to: a link over its name (hero's up), a season's show, an album's artist. On a TV it is the last button of the row instead */
+const upTo = (words, href) => (words && !onTv() ? [words, href] : null);
+const upButton = (text, href) => onTv() && act(ICON.shelf, text, { href: esc(href) });
 
 const epShown = new Map(); // the episodes on the page, by id: what a row's ⋯ is about
 function episodeRows(eps, current) {
@@ -112,16 +105,16 @@ async function showJfItem(t, [id, , ...order]) {
   if (x.type === "Season") {
     if (x.series_id && !seasonsOf.has(x.series_id)) await Promise.race([sleep(1500), api(`/api/jf/item/${x.series_id}`).then((s) => seasonsOf.set(x.series_id, s.seasons || []), () => {})]);
     if (t !== ticket) return;
-    const next = x.episodes.find((e) => !e.played) || x.episodes[0], all = seasonsOf.get(x.series_id) || [], show = `#/jf/item/${esc(x.series_id)}`;
-    return paint(t, heroUp(x.series || "The show", show, { kind: x.series || "Season", title: x.name, image: x.image, poster: true, backdrop: x.backdrop, meta: `<span>${plural(x.episodes.length, "episode")}</span>`, blurb: x.overview,
+    const next = x.episodes.find((e) => !e.played) || x.episodes[0], all = seasonsOf.get(x.series_id) || [], show = `#/jf/item/${x.series_id}`;
+    return paint(t, hero({ up: upTo(x.series || "The show", show), kind: x.series || "Season", title: x.name, image: x.image, poster: true, backdrop: x.backdrop, meta: `<span>${plural(x.episodes.length, "episode")}</span>`, blurb: x.overview,
       action: actBar(next ? `<a class="primary" href="#/jf/play/${esc(next.id)}">${ICON.play}<span>${next.position ? "Resume" : "Play"} ${esc(epCode(next))}</span></a>` : "", [toggles(x), upButton("The show", show)]) }) +
       `<div class="wrap">${all.length > 1 ? `<nav class="chips seasonrow" aria-label="Seasons">${all.map((s) => `<a data-swap href="#/jf/item/${esc(s.id)}"${s.id === x.id ? ' aria-current="true"' : ""}>${esc(s.name)}</a>`).join("")}</nav>` : ""}
         ${x.episodes.length ? `<h2${all.length > 1 ? ' class="vh"' : ""}>Episodes</h2>${episodeRows(x.episodes)}` : stateBox({ icon: ICON.tv, title: "No episodes here yet" })}</div>`);
   }
   if (x.type === "Episode") {
-    const season = x.season_id ? await api(`/api/jf/item/${x.season_id}`).catch(() => null) : null, show = `#/jf/item/${esc(x.series_id)}`;
+    const season = x.season_id ? await api(`/api/jf/item/${x.season_id}`).catch(() => null) : null, show = `#/jf/item/${x.series_id}`;
     if (t !== ticket) return;
-    const page = heroUp(x.series_id && `${x.series || "The show"} · ${epCode(x)}`, show, { kind: [x.series, epCode(x)].filter(Boolean).join(" · "), title: x.name, image: x.image, backdrop: x.backdrop, meta: jmeta(x), blurb: x.overview,
+    const page = hero({ up: upTo(x.series_id && `${x.series || "The show"} · ${epCode(x)}`, show), kind: [x.series, epCode(x)].filter(Boolean).join(" · "), title: x.name, image: x.image, backdrop: x.backdrop, meta: jmeta(x), blurb: x.overview,
       action: watchBar(x, x.series_id && upButton("The show", show)) });
     return paint(t, page +
       `<div class="wrap">${season?.episodes?.length ? shelf(season.name, episodeRows(season.episodes, x.id), `#/jf/item/${esc(x.season_id)}`) : x.season_id && !season ? shelfFailed("The rest of the season") : ""}</div>`);
@@ -133,7 +126,7 @@ async function showJfItem(t, [id, , ...order]) {
     const length = tracks.reduce((n, s) => n + (s.runtime || 0), 0), by = (x.artists || []).join(", ");
     const one = x.artists?.length === 1 && !/^(various artists|unknown artist)$/i.test(by) && !list;
     jfAlbum = { album: x, tracks };
-    const page = heroUp(one && by, `#/jf/artist/${encodeURIComponent(by)}`, { kind: list ? "Playlist" : "Album", title: x.name, image: x.image,
+    const page = hero({ up: upTo(one && by, `#/jf/artist/${encodeURIComponent(by)}`), kind: list ? "Playlist" : "Album", title: x.name, image: x.image,
       meta: [by && (!one || onTv()) ? `<span>${esc(by)}</span>` : "", one && !onTv() ? "<span>Album</span>" : "", x.year ? `<span>${x.year}</span>` : "", `<span>${plural(tracks.length, "song")}${length ? `, ${Math.max(1, Math.round(length / 60))} min` : ""}</span>`].join(""),
       action: tracks.length ? actBar(`<button class="primary" data-album-play>${ICON.play}<span>Play</span></button>`, [act(ICON.shuffle, "Shuffle", { attrs: "data-album-shuffle" }),
         list ? myList(x) : toggles(x, ["Played", "Mark played"], "Played"), act(ICON.more, "More", { attrs: 'data-album-more title="Play next, add to the queue, save" aria-haspopup="menu" aria-expanded="false"' })]) : "" });
