@@ -8,9 +8,10 @@ const noArt = (name) => `<span class="noart" style="--h:${hueOf(name)}">${esc(na
 
 /** One card. shape: tall (2:3), wide (16:9), square, round. pct: how far in (0 to 1). played: a tick. more: what else it can
     do, [what, …] a sheet is opened for (CARD_MORE), never a button on the picture. len: a length, bottom right ("12:04").
-    tag: one word on what it is to you, top left ("Saved", "Requested"); live: that word is LIVE, or says so in red */
-function card({ href, shape = "tall", art, title, sub = "", pct = 0, played = false, play = false, more = null, cls = "", len = "", tag = "", live = false }) {
-  return `<article class="card jcard ${shape}${more ? " has-more" : ""}${cls ? ` ${cls}` : ""}"><a class="card-a" href="${href}">
+    tag: one word on what it is to you, top left ("Saved", "Requested"); live: that word is LIVE, or says so in red.
+    attrs: more for its link, by name (data-file, target); every value is escaped here. Never .replace() a card's HTML: a name with $' in it is read as an instruction */
+function card({ href, shape = "tall", art, title, sub = "", pct = 0, played = false, play = false, more = null, cls = "", len = "", tag = "", live = false, attrs = {} }) {
+  return `<article class="card jcard ${shape}${more ? " has-more" : ""}${cls ? ` ${cls}` : ""}"><a class="card-a" href="${href}"${Object.entries(attrs).map(([k, v]) => ` ${k}="${esc(v)}"`).join("")}>
     <span class="jart">${art ? `<img src="${esc(artUrl(art))}" alt="" loading="lazy" decoding="async">` : noArt(title)}${played ? `<span class="seen" title="Played">${ICON.ok}</span>` : ""}${
       pct > 0.004 ? `<span class="meter"><i style="width:${(100 * pct).toFixed(1)}%"></i></span>` : ""}${play ? `<span class="jgo">${ICON.play}</span>` : ""}${len ? `<span class="len">${esc(len)}</span>` : ""}${
       tag || live ? `<span class="tag${live ? " live" : ""}">${esc(tag || "LIVE")}</span>` : ""}</span>
