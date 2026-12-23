@@ -17,7 +17,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter, OrderedDict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, quote, urlparse
@@ -131,6 +131,7 @@ class Cache:
 
     def __init__(self, ttl, size=300):
         self.ttl, self.size, self.data, self.lock = ttl, size, OrderedDict(), threading.Lock()
+        self.asking: dict = {}  # key -> the answer someone is fetching just now
 
     def get(self, key):
         with self.lock:
@@ -147,6 +148,29 @@ class Cache:
             while len(self.data) > self.size:
                 self.data.popitem(last=False)
         return value
+
+    def once(self, key, fetch):
+        """what is kept, else fetch() and keep it. Many asking at the same moment (a page's six requests, two people) wait
+        for the first one's answer, or its error, instead of each asking the app behind"""
+        hit = self.get(key)
+        if hit is not None:
+            return hit
+        with self.lock:
+            theirs = self.asking.get(key)
+            if not theirs:
+                mine = self.asking[key] = Future()
+        if theirs:
+            return theirs.result(timeout=90)
+        try:
+            hit = self.put(key, fetch())
+            mine.set_result(hit)
+            return hit
+        except BaseException as exc:
+            mine.set_exception(exc)
+            raise
+        finally:
+            with self.lock:
+                self.asking.pop(key, None)
 
     def drop(self, key):
         with self.lock:

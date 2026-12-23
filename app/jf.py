@@ -7,6 +7,8 @@ through /api/jf/stream, which only serves a short whitelist of Jellyfin paths an
 import logging
 import mimetypes
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, urlencode
@@ -93,7 +95,7 @@ def who(user) -> dict:
         link, via = setting("jellyfin_user"), "default"
     if not link:
         raise Trouble(409, "No Jellyfin user is linked to your account; ask an admin to link one or set a default", "no_jellyfin_user", "Ask an admin.")
-    users = _users.get("all") or _users.put("all", said(call("GET", "/Users")))
+    users = _users.once("all", lambda: said(call("GET", "/Users")))
     want = link.replace("-", "").lower()
     for u in users:
         if u["Id"].replace("-", "").lower() == want or u["Name"].lower() == link.lower():
@@ -113,19 +115,23 @@ def hexid(value, what="id"):
 
 # --- cards: the few fields the page needs, nothing of Jellyfin's own paths ------------
 
-def art(item_id, tag, kind="Primary"):
-    width = 1920 if kind.startswith("Backdrop") else 600  # cards don't need the full-size original
-    return f"/api/jf/stream/Items/{item_id}/Images/{kind}?tag={quote(str(tag), safe='')}&maxWidth={width}" if item_id and tag else None
+PAGE, CARD, TV = (600, 1920), (480, 960), (480, 1920)  # how wide a poster and a backdrop go out: one title's page, a card in a row, a row on a TV (its backdrop fills the screen)
+STILL = 640  # a backdrop on a wide card
+QUALITY = 85  # Jellyfin's own default is 100: twice the bytes, nothing to see
+
+
+def art(item_id, tag, kind="Primary", width=600):
+    return f"/api/jf/stream/Items/{item_id}/Images/{kind}?tag={quote(str(tag), safe='')}&maxWidth={width}&quality={QUALITY}" if item_id and tag else None
 
 
 def secs(ticks):
     return round((ticks or 0) / T)
 
 
-def card(i):
+def card(i, size=PAGE):
     data, tags = i.get("UserData") or {}, i.get("ImageTags") or {}
-    image = (art(i["Id"], tags.get("Primary")) or art(i.get("SeriesId"), i.get("SeriesPrimaryImageTag"))
-             or art(i.get("AlbumId"), i.get("AlbumPrimaryImageTag")))
+    image = (art(i["Id"], tags.get("Primary"), width=size[0]) or art(i.get("SeriesId"), i.get("SeriesPrimaryImageTag"), width=size[0])
+             or art(i.get("AlbumId"), i.get("AlbumPrimaryImageTag"), width=size[0]))
     back = (i.get("BackdropImageTags") or [None])[0]
     return {"id": i["Id"], "type": i.get("Type"), "name": i.get("Name"), "year": i.get("ProductionYear"),
             "overview": i.get("Overview"), "runtime": secs(i.get("RunTimeTicks")), "played": bool(data.get("Played")),
@@ -133,11 +139,19 @@ def card(i):
             "series": i.get("SeriesName"), "series_id": i.get("SeriesId"), "season_id": i.get("SeasonId"), "season": i.get("ParentIndexNumber"),
             "episode": i.get("IndexNumber"), "artists": i.get("Artists") or ([i["AlbumArtist"]] if i.get("AlbumArtist") else []),
             "album": i.get("Album"), "album_id": i.get("AlbumId"), "image": image,
-            "backdrop": art(i["Id"], back, "Backdrop/0"), "collection": i.get("CollectionType")}
+            "backdrop": art(i["Id"], back, "Backdrop/0", size[1]), "still": art(i["Id"], back, "Backdrop/0", STILL), "collection": i.get("CollectionType")}
 
 
-def cards(r):
-    return [card(i) for i in (said(r).get("Items") or [])]
+def listed(found, user, uid) -> list:
+    """the cards of a list Jellyfin gave this person's user: what is in it, its pictures may be shown to them without asking again"""
+    size = TV if user.get("tv") else CARD
+    now = [i[k].lower() for i in found or [] for k in ("Id", "SeriesId", "AlbumId") if i.get(k)]
+    _pics.add((uid, x) for x in now)
+    return [card(i, size) for i in found or []]
+
+
+def cards(r, user, uid):
+    return listed(said(r).get("Items"), user, uid)
 
 
 # --- browsing --------------------------------------------------------------------------
@@ -162,7 +176,7 @@ def status(user=Depends(me)):
 @router.get("/views")
 def views(user=Depends(me)):
     uid = who(user)["id"]
-    return cards(either("GET", "/UserViews", f"/Users/{uid}/Views", params={"userId": uid}))
+    return cards(either("GET", "/UserViews", f"/Users/{uid}/Views", params={"userId": uid}), user, uid)
 
 
 TYPES = {"Movie", "Series", "Season", "Episode", "Audio", "MusicAlbum", "MusicArtist", "BoxSet", "Playlist", "Video", "Folder",
@@ -184,7 +198,8 @@ def items(parent: str = "", types: str = "", sort: str = "", order: str = "", st
     types, filters = _list(types, TYPES, "type"), _list(filters, FILTERS, "filter")
     if sort and sort not in SORTS or order not in ("", "Ascending", "Descending"):
         raise HTTPException(422, "Unknown sort")
-    params = {"userId": who(user)["id"], "startIndex": start, "limit": limit, "fields": "Overview"}
+    uid = who(user)["id"]
+    params = {"userId": uid, "startIndex": start, "limit": limit, "fields": "Overview"}
     for key, value in (("parentId", hexid(parent, "folder") if parent else ""), ("includeItemTypes", types), ("sortBy", sort),
                        ("sortOrder", order), ("searchTerm", search.strip()), ("filters", filters)):
         if value:
@@ -192,7 +207,7 @@ def items(parent: str = "", types: str = "", sort: str = "", order: str = "", st
     if types or params.get("searchTerm"):
         params["recursive"] = "true"
     r = said(call("GET", "/Items", params=params))
-    return {"items": [card(i) for i in r.get("Items") or []], "total": r.get("TotalRecordCount", 0), "start": start}
+    return {"items": listed(r.get("Items"), user, uid), "total": r.get("TotalRecordCount", 0), "start": start}
 
 
 @router.get("/latest")
@@ -201,75 +216,107 @@ def latest(parent: str = "", limit: int = Query(20, ge=1, le=100), user=Depends(
     params = {"userId": uid, "limit": limit, "fields": "Overview"}
     if parent:
         params["parentId"] = hexid(parent, "folder")
-    return [card(i) for i in said(either("GET", "/Items/Latest", f"/Users/{uid}/Items/Latest", params=params))]
+    return listed(said(either("GET", "/Items/Latest", f"/Users/{uid}/Items/Latest", params=params)), user, uid)
 
 
 @router.get("/resume")
 def resume(limit: int = Query(20, ge=1, le=100), user=Depends(me)):
     uid = who(user)["id"]
     params = {"userId": uid, "limit": limit, "mediaTypes": "Video", "fields": "Overview", "enableTotalRecordCount": "false"}
-    return cards(either("GET", "/UserItems/Resume", f"/Users/{uid}/Items/Resume", params=params))
+    return cards(either("GET", "/UserItems/Resume", f"/Users/{uid}/Items/Resume", params=params), user, uid)
 
 
 @router.get("/nextup")
 def nextup(limit: int = Query(20, ge=1, le=100), user=Depends(me)):
-    return cards(call("GET", "/Shows/NextUp", params={"userId": who(user)["id"], "limit": limit, "fields": "Overview"}))
+    uid = who(user)["id"]
+    return cards(call("GET", "/Shows/NextUp", params={"userId": uid, "limit": limit, "fields": "Overview"}), user, uid)
 
 
 def get_item(iid, uid):
     return said(either("GET", f"/Items/{iid}", f"/Users/{uid}/Items/{iid}", params={"userId": uid}))
 
 
+_parts = ThreadPoolExecutor(16, thread_name_prefix="jf-parts")  # a title's page asks for its rows at the same time
+
+
 @router.get("/item/{iid}")
 def item(iid: str, user=Depends(me)):
+    """One title with what its page shows. A row Jellyfin didn't give is empty and named in `failed`; a show without its
+    seasons, a season without its episodes or an album without its songs is an error, not an empty page."""
     hexid(iid)
     uid = who(user)["id"]
     i = get_item(iid, uid)
     out = card(i)
-    out.update(genres=i.get("Genres") or [], rating=i.get("CommunityRating"), certification=i.get("OfficialRating"),
+    _pics.add((uid, i[k].lower()) for k in ("Id", "SeriesId", "AlbumId") if i.get(k))
+    out.update(genres=i.get("Genres") or [], rating=i.get("CommunityRating"), certification=i.get("OfficialRating"), failed=[],
                people=[{"name": p["Name"], "role": p.get("Role") or p.get("Type")} for p in (i.get("People") or [])[:20] if p.get("Name")])
     kind, params = i.get("Type"), {"userId": uid, "fields": "Overview"}
+    rows = {}  # its name on the page -> Jellyfin's list for it
     if kind in ("Movie", "Series"):
-        try:
-            out["similar"] = cards(call("GET", f"/Items/{iid}/Similar", params={**params, "limit": 12}))
-        except HTTPException:  # nice to have; the page works without it
-            out["similar"] = []
+        rows["similar"] = (f"/Items/{iid}/Similar", {"limit": 12})
     if kind == "Series":
-        out["seasons"] = cards(call("GET", f"/Shows/{iid}/Seasons", params=params))
-        out["next_up"] = (cards(call("GET", "/Shows/NextUp", params={**params, "seriesId": iid, "limit": 1})) or [None])[0]
+        rows["seasons"] = (f"/Shows/{iid}/Seasons", {})
+        rows["next_up"] = ("/Shows/NextUp", {"seriesId": iid, "limit": 1})
     elif kind == "Season":
-        out["episodes"] = cards(call("GET", f"/Shows/{i['SeriesId']}/Episodes", params={**params, "seasonId": iid}))
+        rows["episodes"] = (f"/Shows/{i['SeriesId']}/Episodes", {"seasonId": iid}) if i.get("SeriesId") else ("/Items", {"parentId": iid, "sortBy": "IndexNumber"})
     elif kind == "MusicArtist":
-        out["albums"] = cards(call("GET", "/Items", params={**params, "artistIds": iid, "includeItemTypes": "MusicAlbum", "recursive": "true",
-                                                              "sortBy": "ProductionYear,SortName", "sortOrder": "Descending"}))
+        rows["albums"] = ("/Items", {"artistIds": iid, "includeItemTypes": "MusicAlbum", "recursive": "true", "sortBy": "ProductionYear,SortName", "sortOrder": "Descending"})
     elif kind == "MusicAlbum":
-        out["tracks"] = cards(call("GET", "/Items", params={**params, "parentId": iid, "includeItemTypes": "Audio",
-                                                              "sortBy": "ParentIndexNumber,IndexNumber"}))
+        rows["tracks"] = ("/Items", {"parentId": iid, "includeItemTypes": "Audio", "sortBy": "ParentIndexNumber,IndexNumber"})
+    elif kind == "Playlist":
+        rows["tracks"] = (f"/Playlists/{iid}/Items", {})
+    asked = {name: _parts.submit(call, "GET", path, params={**params, **more}) for name, (path, more) in rows.items()}
+    for name, answer in asked.items():
+        try:
+            out[name] = cards(answer.result(), user, uid)
+        except HTTPException:
+            if name not in ("similar", "next_up"):
+                raise
+            out[name] = []
+            out["failed"].append(name)
+    if "next_up" in out:
+        out["next_up"] = (out["next_up"] or [None])[0]
     return out
 
 
 # --- playback ----------------------------------------------------------------------------
 
-def profile(hevc):
-    """What this browser can play directly; anything else Jellyfin turns into h264/aac HLS."""
-    video = "h264,hevc" if hevc else "h264"
+def _codec(name, **limits):
+    """what of this codec a browser really shows, in Jellyfin's words; the rest is converted from the start instead of after a black screen"""
+    words = {"VideoLevel": "LessThanEqual", "IsAnamorphic": "NotEquals"}
+    return {"Type": "Video", "Codec": name, "Conditions": [{"Condition": words.get(k, "EqualsAny"), "Property": k, "Value": v, "IsRequired": False} for k, v in limits.items()]}
+
+
+HDR = "SDR|HDR10|HDR10Plus|HLG|DOVIWithHDR10|DOVIWithHLG|DOVIWithSDR|DOVIWithHDR10Plus"  # Dolby Vision only with a plain picture under it
+
+
+def profile(hevc, ac3=False, hevc_hls=False):
+    """What this browser can play directly; anything else Jellyfin turns into h264/aac HLS. ac3: it plays Dolby sound too (a
+    TV's, Safari). hevc_hls: it takes HEVC in pieces as well, so an MKV is only repacked, not converted."""
+    video, sound = "h264,hevc" if hevc else "h264", "aac,ac3,eac3" if ac3 else "aac"
+    hls = {"Type": "Video", "Context": "Streaming", "Protocol": "hls", "AudioCodec": sound, "MaxAudioChannels": "6" if ac3 else "2"}
     return {"Name": "Parlor",
-            "DirectPlayProfiles": [{"Type": "Video", "Container": "mp4,m4v", "VideoCodec": video, "AudioCodec": "aac,mp3,opus"},
+            "DirectPlayProfiles": [{"Type": "Video", "Container": "mp4,m4v", "VideoCodec": video, "AudioCodec": sound + ",mp3,opus"},
                                    {"Type": "Video", "Container": "webm", "VideoCodec": "vp8,vp9,av1", "AudioCodec": "vorbis,opus"},
                                    *({"Type": "Audio", "Container": c} for c in ("mp3", "flac", "opus", "m4a", "aac", "ogg", "wav", "webma"))],
-            "TranscodingProfiles": [{"Type": "Video", "Context": "Streaming", "Protocol": "hls", "Container": c, "VideoCodec": "h264",
-                                     "AudioCodec": "aac", "MaxAudioChannels": "2"} for c in ("ts", "mp4")]
+            "TranscodingProfiles": ([{**hls, "Container": "mp4", "VideoCodec": "hevc,h264"}] if hevc and hevc_hls else [])
+            + [{**hls, "Container": c, "VideoCodec": "h264"} for c in ("ts", "mp4")]
             + [{"Type": "Audio", "Context": "Streaming", "Protocol": "http", "Container": "mp3", "AudioCodec": "mp3"}],
+            "CodecProfiles": [_codec("h264", VideoProfile="high|main|baseline|constrained baseline|constrained high", VideoRangeType="SDR", VideoLevel="52", IsAnamorphic="true"),
+                              *([_codec("hevc", VideoProfile="main|main 10", VideoRangeType=HDR, VideoLevel="183")] if hevc else [])],
             "SubtitleProfiles": [{"Format": "vtt", "Method": "External"}]}
 
 
 class Play(BaseModel):
     media_source: Optional[str] = Field(None, max_length=64, pattern=r"^[\w-]+$")
     audio_index: Optional[int] = Field(None, ge=0, le=1000)
+    subtitle_index: Optional[int] = Field(None, ge=0, le=1000)  # one Jellyfin draws into the picture (`burn` in subtitles); text ones the page shows itself
     max_bitrate: Optional[int] = Field(None, ge=100_000, le=500_000_000)
     start: Optional[float] = Field(None, ge=0, le=10**7)  # seconds; default is where you left off
     transcode: bool = False
-    hevc: bool = False
+    hevc: bool = False  # the browser plays HEVC in an MP4
+    ac3: bool = False  # and Dolby sound (canPlayType says so on many TVs and in Safari)
+    hevc_hls: bool = False  # and HEVC through HLS: ask only with a second try by transcode when it fails
 
 
 @router.post("/playback/{iid}")
@@ -281,8 +328,15 @@ def playback(iid: str, body: Play = Play(), user=Depends(me)):
     resume_at = secs((i.get("UserData") or {}).get("PlaybackPositionTicks"))
     position = resume_at if body.start is None else round(body.start)
     ask = {"StartTimeTicks": position * T, "EnableDirectPlay": not body.transcode, "EnableDirectStream": not body.transcode,
-           "EnableTranscoding": True, "MaxStreamingBitrate": body.max_bitrate or 20_000_000, "DeviceProfile": profile(body.hevc)}
-    for key, value in (("MediaSourceId", body.media_source), ("AudioStreamIndex", body.audio_index)):
+           "EnableTranscoding": True, "MaxStreamingBitrate": body.max_bitrate or 20_000_000, "DeviceProfile": profile(body.hevc, body.ac3, body.hevc_hls and not body.transcode)}
+    # Jellyfin takes a track's number only together with the file it's in, and with no subtitle named it picks one by itself: a
+    # picture one it then draws into the film, which converts all of it. So the file is named whenever it is known: it has
+    # one, or a track was picked. A film in several files is left to Jellyfin, which takes the one that plays best
+    files, source = i.get("MediaSources") or [], body.media_source
+    if not source and (len(files) == 1 or body.audio_index is not None or body.subtitle_index is not None):
+        source = files[0].get("Id") if files else iid
+    for key, value in (("MediaSourceId", source), ("AudioStreamIndex", body.audio_index),
+                       ("SubtitleStreamIndex", body.subtitle_index if body.subtitle_index is not None else -1 if source else None)):
         if value is not None:
             ask[key] = value
     info = said(call("POST", f"/Items/{iid}/PlaybackInfo", params={"userId": uid}, json=ask, device=f"parlor-{user['id']}"))
@@ -315,6 +369,7 @@ def playback(iid: str, body: Play = Play(), user=Depends(me)):
                        "channels": s.get("Channels"), "default": bool(s.get("IsDefault"))} for s in streams if s.get("Type") == "Audio"],
             "subtitles": [{"index": s["Index"], "language": s.get("Language"), "title": s.get("DisplayTitle"), "codec": s.get("Codec"),
                            "default": bool(s.get("IsDefault")),
+                           "burn": s.get("DeliveryMethod") != "External",  # a picture one: ask for it with subtitle_index
                            "url": proxied(s["DeliveryUrl"]) if s.get("DeliveryMethod") == "External" and s.get("DeliveryUrl") else None}
                           for s in streams if s.get("Type") == "Subtitle"],
             "chapters": [{"start": secs(c.get("StartPositionTicks")), "name": c.get("Name")} for c in i.get("Chapters") or []],
@@ -394,16 +449,31 @@ def proxied(url: str):
     return f"/api/jf/stream/{path}" + (f"?{query}" if query else "")
 
 
+class Seen(Cache):
+    def add(self, keys):
+        now = time.time()
+        with self.lock:
+            for k in keys:
+                self.data[k] = (now, True)
+                self.data.move_to_end(k)
+            while len(self.data) > self.size:
+                self.data.popitem(last=False)
+
+
 _seen = Cache(60, 5000)  # (Jellyfin user, item) pairs checked lately, so HLS segments don't each ask
+_pics = Seen(3600, 60_000)  # and those whose picture may be shown: listed for that user within the hour (jfaccess.py empties both)
 
 
-def may_see(user, iid, download=False):
+def may_see(user, iid, download=False, picture=False):
     """The proxy fetches with the admin key, so check this person's Jellyfin user can see the item
     (and download, for Download) before serving it."""
     uid = who(user)["id"]
+    if picture and _pics.get((uid, iid.lower())):
+        return
     if _seen.get((uid, iid.lower())) is None:
         get_item(iid, uid)  # a 404 here means their Jellyfin user can't see it
         _seen.put((uid, iid.lower()), True)
+        _pics.add([(uid, iid.lower())])
     if download:
         policy = next((u.get("Policy") or {} for u in _users.get("all") or [] if u["Id"] == uid), {})
         if policy.get("EnableContentDownloading") is False:
@@ -415,11 +485,13 @@ def stream(path: str, request: Request, user=Depends(me)):
     if len(path) > 300 or not ALLOWED.fullmatch(path):
         raise HTTPException(404, "No such stream")
     image = bool(IMAGE.fullmatch(path))
-    may_see(user, path.split("/")[1], download=path.endswith("/Download"))  # pictures too: a hidden library's art stays hidden
+    may_see(user, path.split("/")[1], download=path.endswith("/Download"), picture=image)  # pictures too: a hidden library's art stays hidden
     params = [(k, v) for k, v in request.query_params.multi_items() if k.lower() not in DROP]
     headers = {"Accept-Encoding": "identity"}  # a compressed body would make Content-Length lie
     if request.headers.get("range"):
         headers["Range"] = request.headers["range"]
+    if image and "image/webp" in request.headers.get("accept", ""):
+        headers["Accept"] = "image/webp,image/*;q=0.8"  # a third of the bytes; Jellyfin sends it only when asked like this
     r = fetch("GET", "/" + path, params=params, headers=headers, stream=True, device=f"parlor-{user['id']}")
     if r.status_code == 416:
         r.close()
@@ -436,7 +508,10 @@ def stream(path: str, request: Request, user=Depends(me)):
                 raise HTTPException(502, "Jellyfin sent a playlist that's too big")
         r.close()
         return Response(strip_key(body.decode("utf-8", "replace")), status_code=200, media_type=ctype, headers={"Cache-Control": "no-store"})
-    headers = {"Cache-Control": "private, max-age=3600" if image else "no-store"}
+    # a picture's address holds its tag, which changes with the picture: kept for a month and not asked about again
+    headers = {"Cache-Control": ("private, max-age=2592000, immutable" if request.query_params.get("tag") else "private, max-age=3600") if image else "no-store"}
+    if image:
+        headers["Vary"] = "Accept"
     headers.update({n: r.headers[n] for n in PASS if n in r.headers})
     return StreamingResponse(r.iter_content(64 * 1024), status_code=r.status_code, media_type=ctype, headers=headers,
                              background=BackgroundTask(r.close))
