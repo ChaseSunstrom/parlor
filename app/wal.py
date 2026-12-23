@@ -18,6 +18,7 @@ Two things here:
 
 Copies are deleted only when the files in place are proven to be the ones that were checked. "Damaged" is only what SQLite
 calls damage: a full disk or too many open files is trouble that passes, and is tried again."""
+import errno
 import json
 import logging
 import os
@@ -111,7 +112,7 @@ def hold(path: Path, connect):
         raise
     h = SimpleNamespace(path=path, keeper=keeper, fd=fd, wal=wal, locked=False, files={
         path.name: (path, _of(os.fstat(fd))), path.name + "-wal": (Path(f"{place}-wal"), _of(os.fstat(wal))), path.name + "-shm": (Path(f"{place}-shm"), shm)},
-        place=place, left=None, before=None)  # of a try that failed: a folder that couldn't be removed, a notice that couldn't be put back
+        place=place, left=None, before=None, unread=0)  # of tries that failed: a folder that couldn't be removed, a notice that couldn't be put back, how often it couldn't be read
     _held[path] = h
     _lock(h)
 
@@ -314,6 +315,30 @@ def _save(h, folder: Path, connect, held_back: bool) -> str:
     return "saved"
 
 
+def _free(folder: Path) -> Path:
+    """this name, or with -2, -3 ... when it is taken: a clock can say the same second twice"""
+    n, free = 1, folder
+    while os.path.lexists(free):
+        n += 1
+        free = folder.with_name(f"{folder.name}-{n}")
+    return free
+
+
+def _earlier(h, read) -> dict:
+    """The notice from before. When it can't be read because Parlor is short of something, that is tried again, but not for ever: it is a
+    courtesy, and never decides whether the data is saved"""
+    try:
+        note = _note(h.path, read)
+        h.unread = 0
+        return note
+    except OSError as exc:
+        h.unread += 1
+        if exc.errno in (errno.EMFILE, errno.ENFILE, errno.ENOMEM) and h.unread < 3:
+            raise
+        log.error("the notice about the database can't be read (%s): saving goes on without it", exc)
+        return {}
+
+
 def look(path: Path, connect, read, write):
     """Is every file of the database still in its place? If not: save it and restart (this doesn't return), or stop using the
     database (Stopped). connect(path) opens a database; read(path) and write(path, bytes) do a file of Parlor's own (the notice)."""
@@ -337,25 +362,29 @@ def look(path: Path, connect, read, write):
             return
         log.error("%s was deleted, moved or replaced while Parlor runs: saving what Parlor holds", names)
         before, now = h.before, time.time()
-        folder = h.left or h.place.parent / time.strftime("recover-%Y%m%d-%H%M%S")
+        folder, ours, told = h.left or _free(h.place.parent / time.strftime("recover-%Y%m%d-%H%M%S")), h.left is not None, False
         saving = True  # SQLite gives the turn to write to whoever asks at the right moment: among busy writers this one might never get it
         try:
             if before is None:
-                before = _note(path, read)
+                before = _earlier(h, read)
             times = [t for t in before.get("times", []) if now - t < HOUR]
             kept = [*before.get("folders", []), folder.name]  # with those an admin hasn't read of yet
             held_back = _hold_writing(h.keeper)
-            _tell(path, write, {"at": now, "what": "mixed", "folders": kept, "times": times})  # said first: Parlor may be killed at any step from here
-            shutil.rmtree(folder, ignore_errors=True)
+            told = _tell(path, write, {"at": now, "what": "mixed", "folders": kept, "times": times})  # said first: Parlor may be killed at any step from here
+            if ours:
+                shutil.rmtree(folder, ignore_errors=True)
             folder.mkdir(mode=0o700, parents=True)
+            ours = True
             what = _save(h, folder, connect, held_back)
         except Exception:
             _tried, saving = time.monotonic(), False
             if h.keeper.in_transaction:
                 h.keeper.execute("ROLLBACK")
-            shutil.rmtree(folder, ignore_errors=True)  # nothing is lost by that: Parlor still has the files open
-            h.left = folder if folder.exists() else None  # with no descriptor free not even that works: the next try takes the same folder
-            h.before = None if before is None or _tell(path, write, before) else before
+            if ours:  # never a folder this process didn't make: it may hold the only copy of an earlier trouble
+                shutil.rmtree(folder, ignore_errors=True)  # nothing is lost by that: Parlor still has the files open
+                h.left = folder if folder.exists() else None  # with no descriptor free not even that works: the next try takes the same folder
+            if told:  # else what was there still is
+                h.before = None if _tell(path, write, before) else before
             raise
         if what == "saved":
             times.append(now)
@@ -379,7 +408,13 @@ def check_start(path: Path, read):
     global stopped
     for left in Path(os.path.realpath(path)).parent.glob("recover-*/check"):  # Parlor was killed while it looked through a copy
         shutil.rmtree(left, ignore_errors=True)
-    if not path.exists() and (folders := _note(path, read).get("folders")):
+    if path.exists():
+        return
+    try:
+        folders = _note(path, read).get("folders")
+    except OSError as exc:  # there is one: enough to be careful
+        folders = [f"a folder its notice names, which can't be read ({exc})"]
+    if folders:
         stopped = STOPPED["missing"]
         log.error("%s isn't there, and copies of it are in %s: Parlor makes no new one. See %s", path.name, " and ".join(folders), SEE)
         raise Stopped(stopped)

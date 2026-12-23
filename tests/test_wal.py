@@ -473,6 +473,49 @@ os._exit(9)
         with mock.patch.object(wal, "_tried", -1e9):
             self.stops("often")
 
+    def test_a_notice_that_can_never_be_read_doesn_t_decide_whether_the_data_is_saved(self):
+        core.set_setting("a", "1")
+        (self.data / wal.NOTICE).mkdir()  # a folder in its place
+        self.lose()
+        self.saved(a="1")
+        (self.data / wal.NOTICE).rmdir()
+        vault.write(self.data / wal.NOTICE, b"{}")
+        core.db()
+        self.lose()
+        with mock.patch.object(vault, "read", side_effect=OSError(24, "Too many open files")):  # it might pass, but not for ever
+            for _ in range(2):
+                self.assertIsInstance(self.look(), OSError)
+                wal._tried = -1e9
+            self.saved(a="1")
+
+    def test_a_try_that_can_t_write_its_notice_leaves_the_older_one(self):
+        core.set_setting("a", "1")
+        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "what": "mixed", "folders": ["recover-old"], "times": []}).encode())
+        self.lose()
+        full = OSError(24, "Too many open files")
+        with mock.patch.object(vault, "read", side_effect=full), mock.patch.object(vault, "write", side_effect=full), mock.patch.object(wal, "_copy", side_effect=full):
+            for _ in range(4):
+                self.assertIsInstance(self.look(), OSError)
+                wal._tried = -1e9
+        self.assertIn("recover-old", core.notice()["text"])
+
+    def test_a_kept_folder_of_the_same_name_is_never_touched(self):
+        """the clock can say the same second twice: the hour that comes again in autumn, a small computer without a clock battery"""
+        core.set_setting("a", "1")
+        name = "recover-20261025-023000"
+        (self.data / name).mkdir()
+        (self.data / name / "yeerr.db").write_bytes(b"the only copy")
+        with mock.patch.object(wal.time, "strftime", return_value=name):
+            self.lose()
+            with mock.patch.object(wal, "_copy", side_effect=OSError(28, "No space left on device")):
+                self.assertIsInstance(self.look(), OSError)
+            self.assertEqual([p.name for p in self.data.glob("recover-*")], [name])
+            self.assertEqual((self.data / name / "yeerr.db").read_bytes(), b"the only copy", "a try that failed took it")
+            wal._tried = -1e9
+            self.assertEqual(self.look(), "restart")
+        self.assertEqual((self.data / name / "yeerr.db").read_bytes(), b"the only copy", "a save that worked took it")
+        self.assertEqual([p.name for p in self.data.glob("recover-*")], [name])
+
     def test_a_disk_that_takes_no_more_is_not_damage(self):
         def trouble():  # no file may grow: SQLite can't make the copy's index, as on a full disk
             was = resource.getrlimit(resource.RLIMIT_FSIZE)
@@ -626,6 +669,10 @@ core.wal_look()
         for path in ("/api/auth/state", "/api/health"):
             self.assertEqual((c.get(path).status_code, c.get(path).json()["detail"]), (503, wal.STOPPED["missing"]))
         self.assertFalse(self.db.exists())
+        self.end()
+        with mock.patch.object(vault, "read", side_effect=PermissionError(13, "Permission denied")):  # it is there: enough to be careful
+            env.yeerr.start()
+        self.assertEqual((wal.stopped, self.db.exists()), (wal.STOPPED["missing"], False))
         self.end()
         (self.data / wal.NOTICE).unlink()  # on purpose, as the docs say
         core.db()
