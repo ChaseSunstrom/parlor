@@ -64,7 +64,7 @@ function jfDrop(id, box, body) {
     const before = box.nextElementSibling, row = box.parentElement;
     forget();
     box.remove();
-    toast(body.played ? "Marked watched" : "Removed from Continue watching", at && ["Undo", () => post("/api/jf/progress", { id, position: at, played: false }).then(() => { forget(); row.insertBefore(box, before); }, (err) => toast(err.message))]);
+    toast(body.played ? "Marked watched" : "Removed from Continue watching", at && ["Undo", () => (body.played ? post("/api/jf/progress", { id, played: false }) : Promise.resolve()).then(() => post("/api/jf/progress", { id, position: at })).then(() => { forget(); row.insertBefore(box, before); }, (err) => toast(err.message))]);
   }, (err) => toast(err.message));
 }
 const jstrip = (items, opts) => (items?.length ? `<div class="jstrip${opts?.wide || items[0].type === "Episode" ? " wide" : ""}">${items.map((x) => jcard(x, opts)).join("")}</div>` : "");

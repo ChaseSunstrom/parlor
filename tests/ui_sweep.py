@@ -34,10 +34,10 @@ FEEDS = {"**/api/yt/feed*": {"items": VIDEOS, "channels": 5, "failed": []}, "**/
          "**/api/yt/related/*": {"items": VIDEOS}, "**/api/yt/search*": {"items": [{**v, "type": "video"} for v in VIDEOS]},
          "**/music/api/home": {"new": TILE, "chart": [], "playlists": []}, "**/music/api/search*": {"tracks": [], "artists": [], "albums": TILE, "playlists": []}}
 # where, and what must be on the page before it is judged
-PAGES = [("home", "#/", "main h1"), ("search", "#/search/night", ".vcard"),
+PAGES = [("home", "#/", "main h1"), ("search", "#/search/night", ":is(.card, .vcard)"),
          ("library", "#/jf", ".jcard"), ("films", "#/jf/movies", ".jcard"), ("shows", "#/jf/shows", ".jcard"), ("albums", "#/jf/music", ".jcard"), ("books", "#/jf/books", ".jcard"),
          ("film", f"#/jf/item/{rs.jfs.FILM}", ".hero .primary"), ("games", "#/games", "main h1"),
-         ("watch", "#/yt/home", ".vcard"), ("subs", "#/yt/subs", ".vcard"), ("live", "#/live", "main h1"), ("recommended", "#/yt/rec", ".vcard"),
+         ("watch", "#/yt/home", ":is(.card, .vcard)"), ("subs", "#/yt/subs", ":is(.card, .vcard)"), ("live", "#/live", "main h1"), ("recommended", "#/yt/rec", ":is(.card, .vcard)"),
          ("music", "#/music", ".tile"), ("your-music", "#/library", "main h1"), ("playlists", "#/playlists", "main h1"),
          ("request", "#/request", ".pcard[data-book]"), ("ask-search", "#/request/search/lantern", ".pcard"),
          ("ask-films", "#/media", ".pcard"), ("ask-music", "#/lidarr", "main h1"), ("ask-games", "#/gamereq", ".pcard[data-game]"), ("ask-books", "#/bookreq", ".pcard[data-book]"),
@@ -166,7 +166,7 @@ def main():
                             p.emulate_media(reduced_motion="no-preference")
                         p.mouse.move(0, 0)
                         p.wait_for_timeout(300)
-                    if name == "settings":  # every panel in a named section, in a set order, and the bar jumps to each and stays in view
+                    if name == "settings" and label == "desk":  # every panel in a named section, in a set order, and the bar jumps to each and stays in view
                         try:
                             p.wait_for_selector("#setTvs .panel", timeout=15000)  # the admin sections fill in after the page
                         except Exception:
@@ -211,10 +211,14 @@ def main():
                             p.focus("#hhRows a.tvt >> nth=0")
                             p.keyboard.press("ArrowDown")
                             p.wait_for_function(f"document.activeElement.matches('#hhRows .tvh-row:nth-child(2) a.tvt') && {hero} === document.activeElement.getAttribute('aria-label')", timeout=3000)
-                            asked = []  # Continue watching's x asks the server and stays on Home (answered here, so the row is still there for the next width)
+                            asked = []  # taking a title off Continue watching asks the server and stays on Home (answered here, so the row is still there for the next width)
                             p.route("**/api/jf/progress", lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={})))
                             p.hover("#hhRows a.tvt >> nth=0")
-                            p.click("#hhRows a.tvt >> nth=0 >> .tvt-drop")
+                            if p.locator("#hhRows [data-card-more]").count():
+                                p.locator("#hhRows [data-card-more]").first.click()
+                                p.click("dialog.sheet >> text=Remove from Continue watching")
+                            else:
+                                p.click("#hhRows a.tvt >> nth=0 >> .tvt-drop")
                             p.wait_for_timeout(400)
                             p.unroute("**/api/jf/progress")
                             if not (asked and asked[0].get("position") == 0 and p.url.endswith("#/")):

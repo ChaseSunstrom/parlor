@@ -26,7 +26,8 @@ function tvLand(all) {
   const box = tvBox(); // a film: the keys are the player's, not a button's under it
   if (box && !tvScope()) { box.tabIndex = -1; return box.focus({ preventScroll: true }); }
   all ||= tvStops();
-  (all.find((el) => el.matches("#pages [aria-current]") || el.closest("#view")) || (tvWaits() ? null : all[0]))?.focus({ preventScroll: true });
+  const first = (sel) => all.find((el) => el.matches(sel)); // a page that failed: Try again; one title: what it is for; else the row of pages, or the first thing in the page
+  (first("#view [data-failed] button") || first("#view .actbar .primary") || first("#pages [aria-current]") || all.find((el) => el.closest("#view")) || (tvWaits() ? null : all[0]))?.focus({ preventScroll: true });
 }
 
 let tvLeft = null; // what had the focus when Left went to the menu: Right goes back to it

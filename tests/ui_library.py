@@ -222,7 +222,10 @@ with sync_playwright() as p:
         field = f"tr[data-user='{ids['viewer']}'] [data-jf]"
         boss.fill(field, "alice")
         boss.press(field, "Enter")
-        boss.wait_for_function("document.querySelector('#toast, .toast')?.textContent.includes('Saved')", timeout=10000)
+        for _ in range(100):  # not the notice: the last one said Saved too
+            if link() == "alice":
+                break
+            time.sleep(0.1)
         linked = link()
         boss.fill(field, "")
         boss.press(field, "Tab")
