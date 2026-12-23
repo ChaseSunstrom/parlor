@@ -422,6 +422,7 @@ with sync_playwright() as pw:
         # an album from the phone: ⋯ → Play on TV; it plays in the TV's dock, and both remotes see it
         phone.goto(BASE + "/#/library/The%20Gulls/Harbor")
         phone.wait_for_selector(".hero [data-local-more]", timeout=30000)
+        phone.wait_for_function("tvKnown.length")
         phone.click(".hero [data-local-more]")
         phone.click("#queueMenu [data-qm=tv]")
         screen.wait_for_function("!dock.audio.paused && dock.audio.currentTime > 0.3 && dock.queue[dock.at].title === 'Dawn'", timeout=20000)

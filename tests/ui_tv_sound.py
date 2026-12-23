@@ -60,6 +60,7 @@ def signed_in_phone(b):
 def album_on_tv(phone):
     phone.goto(BASE + "/#/library/The%20Gulls/Harbor")
     phone.wait_for_selector(".hero [data-local-more]", timeout=30000)
+    phone.wait_for_function("tvKnown.length")  # Play on TV is offered once the account's TVs are known
     phone.click(".hero [data-local-more]")
     phone.click("#queueMenu [data-qm=tv]")
 

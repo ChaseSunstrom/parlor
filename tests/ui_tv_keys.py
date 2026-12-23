@@ -279,7 +279,6 @@ with sync_playwright() as pw:
         past = js("document.querySelector('#p3').value") == "50"
         js("document.querySelector('#p3').focus()")
         press(OK)
-        print("  slider", js("tvSlider?.id"), focus())
         press(R)
         checks["a slider is walked onto without moving it; OK takes hold of it"] = past and js("document.querySelector('#p3').value") == "55" or print("  ", past, js("document.querySelector('#p3').value"))
         press(OK)
@@ -333,9 +332,12 @@ with sync_playwright() as pw:
         press(BACK)
         t.wait_for_timeout(300)
         press(BACK)
-        t.wait_for_timeout(1200)
-        print("  gate:", js("[!!ME, document.activeElement.id, document.querySelector('#gate').innerText.slice(0, 80), String(tvLayer()?.id)]"))
-        checks["and Back from the form: the code again"] = js("!!document.querySelector('#tvCode')")
+        try:
+            t.wait_for_selector("#tvCode", timeout=15000)  # the server is asked for a code
+            back = True
+        except Exception:
+            back = False
+        checks["and Back from the form: the code again"] = back
 
     for fn in STEPS:
         if ONLY and ONLY not in fn.__name__:
