@@ -17,7 +17,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter, OrderedDict
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, quote, urlparse
@@ -677,25 +677,47 @@ def channel_feed(cid):
     return _feeds.put(cid, (name, items))
 
 
-def merged_feed(channel_ids, limit=60):
-    """Newest videos across channels; channels that fail are named, not fatal."""
-    items, failed, names = [], [], {}
-    with ThreadPoolExecutor(8) as pool:
-        for cid, result in zip(channel_ids, pool.map(_safe_feed, channel_ids)):
-            if result is None:
-                failed.append(cid)
-                continue
-            names[cid], found = result
-            items += found
+FEED_WAIT = 12  # seconds a page waits for its channels; one that takes longer is there next time
+_feeds_miss = Cache(5 * 60, 2000)  # channels that couldn't be read: left alone for some minutes, not asked on every visit
+_feed_pool = ThreadPoolExecutor(8, thread_name_prefix="yt-feed")
+_feeding: dict = {}  # channel id -> its feed being read just now
+_feed_lock = threading.Lock()
+
+
+def merged_feed(channel_ids, limit=60, late=None):
+    """Newest videos across channels; channels that fail are named, not fatal. Those still being read when FEED_WAIT is up
+    are put in `late` (a list) and carry on: two hundred of them once held a page for minutes."""
+    items, failed, names, coming = [], [], {}, {}
+    with _feed_lock:
+        for cid in dict.fromkeys(channel_ids):
+            if _feeds.get(cid) is None:
+                if cid not in _feeding or _feeding[cid].done():
+                    _feeding[cid] = _feed_pool.submit(_safe_feed, cid)
+                coming[cid] = _feeding[cid]
+    wait(coming.values(), timeout=FEED_WAIT)
+    for cid in dict.fromkeys(channel_ids):
+        if cid in coming and not coming[cid].done():
+            if late is not None:
+                late.append(cid)
+            continue
+        result = coming[cid].result() if cid in coming else _feeds.get(cid) or _safe_feed(cid)
+        if result is None:
+            failed.append(cid)
+            continue
+        names[cid], found = result
+        items += found
     items.sort(key=lambda i: i.get("published") or 0, reverse=True)
     return items[:limit], failed, names
 
 
 def _safe_feed(cid):
+    if _feeds_miss.get(cid):
+        return None
     try:
         return channel_feed(cid)
     except Exception:
         log.warning("couldn't read channel %s", cid, exc_info=True)
+        _feeds_miss.put(cid, True)
         return None
 
 
@@ -714,13 +736,15 @@ def live_seen(item):
 def feed(limit: int = 90, user=Depends(me)):
     subs = rows("SELECT channel_id, name FROM subs WHERE user_id = ?", user["id"])
     if not subs:
-        return {"items": [], "channels": 0, "failed": []}
-    items, failed, names = merged_feed([s["channel_id"] for s in subs], max(1, min(limit, 300)))
+        return {"items": [], "channels": 0, "failed": [], "late": []}
+    late: list = []
+    items, failed, names = merged_feed([s["channel_id"] for s in subs], max(1, min(limit, 300)), late)
     for s in subs:  # fill in names imported without one
         if not s["name"] and names.get(s["channel_id"]):
             db().execute("UPDATE subs SET name = ? WHERE user_id = ? AND channel_id = ?", (names[s["channel_id"]], user["id"], s["channel_id"]))
     known = {s["channel_id"]: s["name"] or names.get(s["channel_id"]) or s["channel_id"] for s in subs}
-    return {"items": mark([live_seen(i) for i in items], user["id"]), "channels": len(subs), "failed": [known[c] for c in failed]}
+    return {"items": mark([live_seen(i) for i in items], user["id"]), "channels": len(subs), "failed": [known[c] for c in failed],
+            "late": [known[c] for c in late]}  # late: still being read; ask again in a while
 
 
 ACCOUNT_FEEDS = {"recommended": ":ytrec", "subscriptions": ":ytsubs", "later": ":ytwatchlater", "history": ":ythis"}

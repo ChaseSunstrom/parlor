@@ -126,6 +126,7 @@ class Base(unittest.TestCase):
             (root / app).mkdir(parents=True, exist_ok=True)
             (root / app / "config.xml").write_text(f"<Config><ApiKey>{k}</ApiKey></Config>")
         self.fake = FakeArrs(self.down)
+        activity._queue.data.clear()  # kept for three seconds: longer than a test
         for p in (mock.patch.object(arr, "STACK", root), mock.patch.object(arr.requests, "request", self.fake)):
             p.start()
             self.addCleanup(p.stop)
@@ -186,6 +187,7 @@ class OneDown(Base):
         self.assertEqual({i["app"] for i in r["items"]}, {"sonarr"})
         self.assertEqual(len(r["errors"]), 1)
         self.assertIn("Radarr didn't answer", r["errors"][0])
+        self.assertNotIn("http", str(r["errors"]), "its address is nobody else's business")
 
 
 class MusicRequests(Base):

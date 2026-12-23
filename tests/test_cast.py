@@ -282,6 +282,36 @@ class Plays(Case):
         self.assertEqual(self.jf.saves[-1][2], {"Played": True, "PlaybackPositionTicks": 0})
         self.assertEqual(cast._links, {})
 
+    def test_its_place_is_kept_with_no_phone_looking(self):
+        p, sid = self.player()
+        self.play(sid)
+        self.assertEqual(self.jf.saves, [])
+        cast.follow(1e9)
+        self.assertEqual(self.jf.saves[-1][2], {"PlaybackPositionTicks": 600 * jf.T}, "the phone is in a pocket")
+        self.now(sid)
+        looks = len(p.actions)
+        cast.follow(time.monotonic())
+        self.assertEqual(len(p.actions), looks, "a phone is asking: once is enough")
+        p.at = 5900
+        with mock.patch.object(cast, "SAVE_EVERY", 0):
+            cast.follow(1e9)
+        p.state = "STOPPED"
+        cast.follow(1e9)
+        self.assertEqual(self.jf.saves[-1][2], {"Played": True, "PlaybackPositionTicks": 0}, "it ended while nobody looked: watched")
+        self.assertEqual(cast._links, {})
+
+    def test_a_tv_that_is_off_is_left_alone_for_a_while(self):
+        p, sid = self.player()
+        self.play(sid)
+        asked = []
+        with mock.patch.object(cast, "_look", side_effect=lambda s: asked.append(s["id"]) or (_ for _ in ()).throw(tvhw.Failed())):
+            for t in (0, 15, 30, cast.QUIET - 1, cast.QUIET + 1):
+                cast.follow(1e9 + t)
+        self.assertEqual(len(asked), 2)
+        core.db().execute("DELETE FROM tv_sets")
+        cast.follow(2e9)
+        self.assertEqual(cast._on, {}, "a set that was removed is followed no more")
+
     def test_a_film_starting_is_not_taken_for_one_that_ended(self):
         p, sid = self.player()
         self.play(sid, start=0)

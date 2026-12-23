@@ -114,24 +114,37 @@ SHELVES = {
 }
 
 
+_last_shelves: dict = {}  # each row as Seerr last gave it: shown when it doesn't answer
+
+
 @router.get("/discover")
 def discover(_=Depends(me)):
-    hit = _discover.get("all")
-    if hit is None:
-        with ThreadPoolExecutor(len(SHELVES)) as pool:
-            got = dict(zip(SHELVES, pool.map(lambda p: _shelf(p), SHELVES.values())))
-        if not any(got.values()):
-            call("GET", "status")  # nothing came back: surface why
-        hit = _discover.put("all", got)
-    return hit
+    """The rows to start from. One Seerr didn't give is named in `failed` (with what it was last, if anything), and such an
+    answer isn't kept: a moment's trouble left a row empty for half an hour."""
+    got = _discover.once("all", _shelves)
+    if got["failed"]:
+        _discover.drop("all")
+    return got
 
 
-def _shelf(path, page=1):
-    try:
-        return cards(call("GET", path, params={"page": page}).get("results"))
-    except HTTPException as exc:
-        log.warning("Seerr %s failed: %s", path, exc.detail)
-        return []
+def _shelves():
+    def row(name):
+        try:
+            _last_shelves[name] = _rows(SHELVES[name])
+            return None
+        except HTTPException as exc:
+            log.warning("Seerr's %s failed: %s", name, getattr(exc, "code", exc.status_code))
+            return exc
+    with ThreadPoolExecutor(len(SHELVES)) as pool:
+        trouble = dict(zip(SHELVES, pool.map(row, SHELVES)))
+    failed = [name for name, exc in trouble.items() if exc]
+    if len(failed) == len(SHELVES) and not any(_last_shelves.values()):
+        raise trouble[failed[0]]
+    return {**{name: _last_shelves.get(name) or [] for name in SHELVES}, "failed": failed}
+
+
+def _rows(path, page=1):
+    return cards(call("GET", path, params={"page": page}).get("results"))
 
 
 @router.get("/discover/{shelf}")
@@ -191,7 +204,7 @@ def tv(tmdb_id: int, user=Depends(me)):
 
 def title(kind, tmdb_id, user):
     with ThreadPoolExecutor(2) as pool:
-        recs = pool.submit(lambda: _shelf(f"{kind}/{tmdb_id}/recommendations"))
+        recs, failed = pool.submit(lambda: _rows(f"{kind}/{tmdb_id}/recommendations")), []
         d = details(kind, tmdb_id, fresh=True)  # request status changes; always fresh here
         cast, crew = _people(d.get("credits"))
         info = d.get("mediaInfo") or {}
@@ -208,8 +221,13 @@ def title(kind, tmdb_id, user):
                         "status": have.get(s["seasonNumber"]) if have.get(s["seasonNumber"]) not in (None, "unknown")
                         else asked.get(s["seasonNumber"], "missing")}
                        for s in d.get("seasons") or [] if s.get("seasonNumber")]
+        try:
+            like_it = recs.result()[:20]
+        except HTTPException:
+            like_it, failed = [], ["recommended"]
         return {
             **card({**d, "mediaType": kind}),
+            "failed": failed,
             "tagline": d.get("tagline"),
             "runtime": d.get("runtime") or (d.get("episodeRunTime") or [None])[0],
             "genres": [g["name"] for g in d.get("genres") or []],
@@ -230,7 +248,7 @@ def title(kind, tmdb_id, user):
             "watch": [{"name": p.get("name"), "logo": img(p.get("logoPath"), "w92")}
                       for region in (d.get("watchProviders") or [])[:1] for p in (region.get("flatrate") or [])[:6]],
             "requests": [_request_brief(r) for r in info.get("requests") or []],
-            "recommended": recs.result()[:20],
+            "recommended": like_it,
             "can_request": can_request(user),
         }
 

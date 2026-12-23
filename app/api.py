@@ -221,7 +221,7 @@ def get(body: Get, user=Depends(me)):
         try:
             got = activity.request_music(body.kind[7:], body.id)
         except arr.ArrError as exc:
-            raise HTTPException(502, str(exc)) from exc
+            raise HTTPException(502, arr.shown(exc)) from exc
         musicreq.add(user["id"], got)
         row = one("SELECT id FROM music_requests WHERE album = ? OR (artist = ? AND album IS NULL) ORDER BY id DESC LIMIT 1",
                   got.get("album_id"), got.get("artist_id"))

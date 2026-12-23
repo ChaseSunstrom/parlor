@@ -54,6 +54,7 @@ NO_START = 60  # seconds a TV has to start a film before Parlor says it didn't
 LIFE = 12 * 3600  # seconds a link lasts: a long film, paused for dinner
 KNOWN = 600  # seconds a player's address is remembered
 SAVE_EVERY = 10  # seconds between saves of where the film got to
+FOLLOW, QUIET = 15, 300  # seconds between Parlor's own looks at a TV nobody's phone is asking about, and at one that doesn't answer
 MAX_LINKS = 200
 SOUND = {"aac", "ac3", "eac3", "mp3", "mp2"}  # sound a TV's own player plays; TrueHD, DTS and FLAC play silent on many (a real LG)
 PICTURE = {"h264", "hevc", "mpeg2video", "mpeg4", "vc1"}  # AV1 is newer than many TVs
@@ -222,6 +223,7 @@ def _clock(secs: float) -> str:
 # --- the link a TV fetches the film by ----------------------------------------------------------
 
 _recalled = False
+IN_MEMORY = ("saved", "sent", "moved", "woke", "waking", "asked", "after")  # of a link: about this run of Parlor only
 
 
 def _recall():
@@ -247,7 +249,7 @@ def _recall():
 
 def _keep(token: str, link: dict):
     core.db().execute("INSERT OR REPLACE INTO cast_links(token, link, until) VALUES (?, ?, ?)",
-                      (token, json.dumps({k: v for k, v in link.items() if k not in ("saved", "sent", "moved", "woke")}), link["until"]))
+                      (token, json.dumps({k: v for k, v in link.items() if k not in IN_MEMORY}), link["until"]))
 
 
 def _drop(*tokens):
@@ -773,11 +775,20 @@ def playing(sid: int, user=Depends(me)):
     _recall()
     if sid not in _on:
         return {"playing": None}
+    _playing(sid)["asked"] = time.monotonic()
+    return _look(s)
+
+
+def _look(s: dict) -> dict:
+    """ask the set where the film is and note it: its place saved, its end seen, a frozen one sent again"""
+    sid = s["id"]
     link = _playing(sid)
 
     def go(ip):
         ctl = _player(sid, ip)
-        return _tag(_soap(ctl, "GetTransportInfo"), "CurrentTransportState"), _soap(ctl, "GetPositionInfo")
+        got = _tag(_soap(ctl, "GetTransportInfo"), "CurrentTransportState"), _soap(ctl, "GetPositionInfo")
+        _found[sid] = (ip, ctl, time.monotonic())  # it answered there: no need to look for its player again every ten minutes
+        return got
 
     try:
         state, pos = tvhw._run(s, "", go, tvhw.TIMEOUT)
@@ -817,6 +828,35 @@ def playing(sid: int, user=Depends(me)):
             except HTTPException:
                 log.warning("TV set %s: a frozen film wouldn't take being sent again", sid)
     return {"playing": {"title": link["title"], "state": state, "at": round(at), "length": round(length)}}
+
+
+def follow(now: float):
+    """The films on TV sets nobody's phone is asking about: a phone in a pocket stopped the place being saved, so an
+    evening's film started over the next day. A set that doesn't answer is asked again only every five minutes."""
+    for sid, token in list(_on.items()):
+        link = _links.get(token)
+        if not link or now - link.get("asked", 0) < 2 * FOLLOW or now < link.get("after", 0) or "waking" in link:
+            continue
+        s = core.one("SELECT id, kind, name, host, mac, secret FROM tv_sets WHERE id = ?", sid)
+        if not s:
+            _forget(sid, link)  # the set was removed
+            continue
+        try:
+            _look(s)
+        except HTTPException:  # off, or busy with a button
+            link["after"] = now + QUIET
+
+
+def start():
+    def loop():
+        while True:
+            time.sleep(FOLLOW)
+            try:
+                _recall()
+                follow(time.monotonic())
+            except Exception:
+                log.exception("following the films on TV sets failed")
+    threading.Thread(target=loop, daemon=True, name="tv-films").start()
 
 
 @router.post("/hw/{sid}/playing")

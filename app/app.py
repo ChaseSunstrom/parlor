@@ -31,6 +31,7 @@ import jf
 import library
 import live
 import music  # music-fndr, whole (vendored by scripts/vendor-music.sh)
+import musicpages
 import musicreq
 import private
 import gamelookup
@@ -274,6 +275,7 @@ app.include_router(cast.links)  # /cast/<name>: the link that TV fetches the fil
 app.include_router(tvhw.router)  # /api/tv/sets, /api/tv/hw: the TV set's own power, input and volume (before tv's /api/tv/{id})
 app.include_router(tv.router)  # /api/tv: pairing TVs, casting and the remote
 app.include_router(tv.page)  # /tv: Parlor on a TV
+app.include_router(musicpages.router)  # the music folder's pages, before music's own
 app.mount("/music", music.app)  # its API answers at /music/api/...
 
 
@@ -300,12 +302,14 @@ def start():
     yt.heal_soon = music.heal_soon  # one yt-dlp healer for both
     yt.restarting = lambda: music.healing.is_set() or music.restart_wanted.is_set()
     music.start_worker()  # a mounted app's own startup hook doesn't run
+    musicpages.start()  # reads the songs' tags before anyone opens the page
     yt.start()
     library.start()  # keeps the music index (for /rest) current
     bulk.start()  # carries on with whole-set requests a restart interrupted
     bookreq.start()  # follows book requests: Prowlarr, qBittorrent, the Books library
     gamereq.start()  # follows game requests through Questarr
     musicreq.start()  # follows music requests through Lidarr, YouTube as the fallback
+    cast.start()  # follows a film on a TV set with no phone looking: its place is kept
     if stack.on():
         stack.read_keys_from_disk()
         stack.start(retries=10)  # what needs no password; the apps may still be starting

@@ -26,6 +26,11 @@ class ArrError(Exception):
     """A plain-words failure talking to an app."""
 
 
+def shown(exc) -> str:
+    """an ArrError for anybody's page: without the app's address, which is the admin's business (the log and the setup have it)"""
+    return re.sub(r" at https?://\S+", "", str(exc))
+
+
 def url(app) -> str:
     return (setting(f"{app}_url") or os.environ.get(f"{app.upper()}_URL") or f"http://{app}:{APPS[app]['port']}").rstrip("/")
 
