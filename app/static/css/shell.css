@@ -95,7 +95,12 @@ main { min-height: 70vh; padding-bottom: calc(var(--stack) + var(--s6)); }
 .offbar .i { color: var(--accent-ink); }
 .offbar small { color: var(--dim); }
 body.offline .offbar { display: inline-flex; }
-@media (max-width: 899px) { .offbar small { display: none; } }
+body.tv .offbar { top: auto; bottom: 28px; left: calc(var(--rail) + 48px); translate: none; }
+@media (max-width: 899px) { /* over the tab bar, never on the row of pages; a notice goes above it */
+  .offbar small { display: none; }
+  body:not(.tv) .offbar { top: auto; bottom: calc(var(--stack) + var(--s3)); }
+  body.offline:not(.tv) .toast { bottom: calc(var(--stack) + var(--s3) + 56px); }
+}
 .updatebar { bottom: calc(var(--stack) + var(--s3)); }
 .tvbar { bottom: calc(var(--low) + var(--s3)); }
 .updatebar { position: fixed; z-index: 31; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 14px; white-space: nowrap;
