@@ -15,10 +15,10 @@ function pcard(x) {
   const href = `#/${x.type}/${esc(x.id)}`;
   const st = statusOf(x);
   const askable = !st || st === "deleted";
-  return `<article class="pcard" data-media="${mediaData(x)}">
+  return `<article class="pcard${askable ? " has-more" : ""}" data-media="${mediaData(x)}">
     <div class="poster"><a href="${href}" tabindex="-1" aria-hidden="true">${x.poster ? `<img src="${esc(artUrl(x.poster))}" alt="" loading="lazy">` : `<span class="noart">${esc(x.title)}</span>`}</a>
       ${st ? pill(st) : ""}<span class="kindtag">${x.type === "tv" ? "TV" : "FILM"}</span>
-      ${askable ? `<button class="req" data-request>Request</button>` : ""}</div>
+      ${askable ? `<button class="req" data-request>Request</button>` : ""}</div>${askable ? ownMore(x.title) : ""}
     <a class="t" href="${href}">${esc(x.title)}</a>
     <span class="s">${esc(x.year || "")}${x.rating ? ` <span class="star">★</span> ${x.rating}` : ""}${x.role ? ` · ${esc(x.role)}` : ""}</span>
   </article>`;

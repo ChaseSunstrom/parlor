@@ -682,7 +682,7 @@ document.addEventListener("click", (e) => {
     { kind: jf ? "jf" : "yt", id: jf ? jf.dataset.castJf : yt.dataset.castYt, ...(at != null ? { start: at } : {}) });  // from where this player is; with none on the page, where it was left
 });
 // drawn hidden until this account's TVs are known (tvBoot runs alongside the first page)
-const tvButton = (attr, id) => (tvMe ? "" : `<button class="ghost ontv" ${attr}="${esc(id)}"${tvKnown.length || tvSets.length ? "" : " hidden"}>${ICON.tv}On TV</button>`);
+const tvButton = (attr, id) => (tvMe ? "" : `<button class="act ontv" ${attr}="${esc(id)}"${tvKnown.length || tvSets.length ? "" : " hidden"}>${ICON.screen}<span>On TV</span></button>`);
 
 /** Settings → TVs (admins): every account's TVs, a remote for each, and unpairing; then the TV sets themselves (tvhw.py) */
 async function drawTvPanel() {

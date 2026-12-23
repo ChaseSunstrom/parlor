@@ -3,7 +3,7 @@
 
 const NAV = [
   { key: "home", label: "Home", icon: "home", href: "#/" },
-  { key: "library", label: "Library", icon: "shelf", pages: [["Home", "#/jf"], ["Films", "#/jf/movies"], ["Shows", "#/jf/shows"], ["Music", "#/jf/music"], ["Books", "#/jf/books"], ["Games", "#/games"]] },
+  { key: "library", label: "Library", icon: "shelf", pages: [["All", "#/jf"], ["Films", "#/jf/movies"], ["Shows", "#/jf/shows"], ["Music", "#/jf/music"], ["Books", "#/jf/books"], ["Games", "#/games"]] },
   { key: "watch", label: "Watch", icon: "tv", pages: [["For you", "#/yt/home"], ["Subscriptions", "#/yt/subs"], ["Live", "#/live"]] },
   { key: "music", label: "Music", icon: "disc", pages: [["Discover", "#/music"], ["Your library", "#/library"]] },
   // everything you can ask for on one page (films, shows, music, games, books), and one list of what was asked for
@@ -76,5 +76,5 @@ function youHtml() {
 /** the current section's pages as a row (phones and tablets, under the header; the sidebar has them on wide screens) */
 function subnavHtml(at) {
   const g = NAV.find((x) => x.key === at.group);
-  return g?.pages ? `<nav class="chips subnav" aria-label="${esc(g.label)}">${g.pages.map(([label, href]) => `<a href="${href}"${lit(href === at.href)}>${esc(label)}</a>`).join("")}</nav>` : "";
+  return g?.pages ? `<b class="pages-name">${esc(g.label)}</b><nav class="subnav" aria-label="${esc(g.label)}">${g.pages.map(([label, href]) => `<a href="${href}"${lit(href === at.href)}>${esc(label)}</a>`).join("")}</nav>` : "";
 }

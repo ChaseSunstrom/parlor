@@ -1,0 +1,43 @@
+/* Settings */
+
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 0 24px; align-items: start; }
+.settings-grid > div:empty { display: none; }
+.chips.secbar { position: sticky; z-index: 5; margin: 8px calc(-1 * var(--edge)) 0; padding: 10px var(--edge);
+  background: color-mix(in oklab, var(--bg) 86%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); }
+.setgroup { margin-top: 40px; }
+.setgroup > h2 { margin: 0; font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.setgroup > .settings-grid { display: block; columns: 460px 2; column-gap: 24px; margin-top: 14px; } /* columns, not grid rows: a short panel beside a tall one leaves no hole */
+.setgroup > .settings-grid > * { break-inside: avoid; }
+.setgroup > .settings-grid > .panel, .setgroup > .settings-grid > div > .panel { margin: 0 0 20px; }
+body.tv #setApps { display: none; }
+.table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: .95rem; }
+.table th { text-align: left; color: var(--dim); font-weight: 600; font-size: .85rem; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.table td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.table .acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.table .acts .ghost { height: 32px; padding: 0 12px; font-size: .85rem; }
+.table select { min-height: 34px; padding: 4px 8px; }
+.svc-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 2px; }
+.svc { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.svc small { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.svc .state { width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--bad); }
+.svc .state.up { background: var(--ok); box-shadow: 0 0 10px color-mix(in oklab, var(--ok) 70%, transparent); animation: breathe 3s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .55; } }
+.svc-steps { list-style: none; margin: 6px 0 0; padding: 0; font-size: .88rem; color: var(--dim); }
+.svc-steps li { padding: 2px 0 2px 14px; position: relative; }
+.svc-steps li::before { content: ""; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
+.svc-steps li.done::before, .svc-steps li.ok::before { background: var(--ok); }
+.svc-steps li.failed::before { background: var(--bad); }
+.svc-steps li.failed { color: var(--text); }
+.svc-steps b { color: var(--text); font-weight: 600; }
+.spin-sm { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+#stackForm { align-items: end; margin-top: 14px; }
+#stackForm .grow { flex: 1; min-width: 220px; margin: 0; }
+/* Settings → Music apps: a new app password, shown once */
+.notice { border: 1px solid var(--accent); border-radius: var(--radius); padding: 10px 14px; margin: 6px 0 12px; }
+.notice p { margin: 0 0 8px; }
+code.secret { font: .95rem ui-monospace, monospace; padding: 6px 10px; border-radius: 8px; background: var(--sunk); user-select: all; word-break: break-all; }
+.svc.two { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.access-row td { background: var(--sunk); border-radius: 10px; }
+.access fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 6px; }
+.access legend { font-weight: 700; margin-bottom: 6px; }
+.access .check input { flex: none; }

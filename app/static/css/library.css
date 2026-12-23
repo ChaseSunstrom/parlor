@@ -1,0 +1,62 @@
+/* The library's own: episodes, an album's songs, games */
+
+.gsetup summary { cursor: pointer; font-weight: 600; }
+.gsetup[open] > summary, .gkey[open] > summary { margin-bottom: 14px; }
+.gkey > summary { color: var(--dim); font-weight: 500; }
+/* signing in to Steam by QR code: the button, then the code beside what to do with it */
+.gsign { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; margin-bottom: 18px; }
+.gsign p { margin: 0 0 10px; max-width: 46ch; } .gsign > p { margin: 0; } .gsign > div:last-child { flex: 1 1 260px; min-width: 0; }
+.gqr { flex: none; width: 208px; padding: 8px; border-radius: 12px; background: #fff; line-height: 0; } /* black on white in both themes: a phone's camera needs it */
+.gqr svg { display: block; width: 100%; height: auto; }
+@media (pointer: coarse) { .gsign a.ghost { min-height: 44px; } } /* on a phone, the link is the way in */
+.eps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.eps a { display: grid; grid-template-columns: clamp(130px, 22vw, 220px) minmax(0, 1fr); gap: 18px; align-items: center; padding: 8px; margin: 0 -8px; border-radius: 12px; }
+.eps a:hover { background: var(--raise); text-decoration: none; }
+.eps .now a { background: color-mix(in oklab, var(--accent) 12%, var(--raise)); }
+.ethumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--sunk); }
+.ethumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ewhat { display: grid; gap: 2px; min-width: 0; }
+.et { font-weight: 650; }
+.et .tick { color: var(--accent-ink); } .et .tick .i { width: 1em; height: 1em; vertical-align: -2px; }
+.es { color: var(--dim); font-size: .88rem; }
+.eo { color: var(--dim); font-size: .92rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (max-width: 600px) { .eps a { grid-template-columns: 120px minmax(0, 1fr); gap: 12px; } .eo { display: none; } }
+.jtracks .num .eq { display: none; }
+.jtracks .row.now .num .n { display: none; }
+.jtracks .row.now .num .eq { display: inline-flex; }
+.jtracks .row.now .title { color: var(--accent-ink); }
+body:not(.dock-playing) .jtracks .row.now .eq i { animation-play-state: paused; }
+.jtracks .row { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1fr) 52px 40px 40px; gap: 10px; }
+@media (max-width: 720px) { .jtracks .row { grid-template-columns: 40px minmax(0, 1fr) 40px; } .jtracks .row .icon-btn.play { display: none; } }
+.jtracks .row .icon-btn { opacity: 0; transition: opacity .15s ease; }
+.jtracks .row .icon-btn[aria-expanded="true"] { opacity: 1; background: var(--sunk); color: var(--text); }
+.jtracks .row:hover .icon-btn, .jtracks .row .icon-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .jtracks .row .icon-btn { opacity: 1; } }
+/* ---------- Games: Steam shelves, retro tiles, a PC streamed here ---------- */
+.gsec h2 { margin-top: 0; } .gsec h2 a { color: inherit; text-decoration: none; } .gsec h2 a:hover { color: var(--link); }
+.gsec h2 small { font-size: .8rem; font-weight: 500; color: var(--link); margin-left: 6px; }
+.gsec h3 { margin: 22px 0 10px; font-size: 1.02rem; } .gsec h3 small { font-weight: 400; }
+.ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; }
+.gshelf { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 320px); gap: 14px; overflow-x: auto; padding: 8px 8px 10px; margin: -8px -8px 0; scroll-snap-type: x proximity; }
+.gcard, .gcard > a, .gcard > a:hover, a.gcard:hover { display: grid; gap: 6px; color: inherit; text-decoration: none; scroll-snap-align: start; min-width: 0; }
+.gcard .gart { position: relative; display: grid; place-items: center; aspect-ratio: 460 / 215; border-radius: 10px; overflow: hidden;
+  background: radial-gradient(120% 120% at 20% 10%, color-mix(in oklab, var(--accent) 30%, var(--raise)), var(--sunk)); border: 1px solid var(--line);
+  transition: transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .25s; }
+.gcard .gart b { padding: 10px; text-align: center; font-size: .92rem; line-height: 1.2; color: var(--text); }
+.gcard .gart img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gcard .gname { font-weight: 600; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gcard small { line-height: 1.45; } .gcard.retro small { display: flex; align-items: center; gap: 4px; } .gcard small .i { width: 14px; height: 14px; }
+.gcard.retro .gart { aspect-ratio: 4 / 3; background: radial-gradient(120% 120% at 25% 15%, hsl(var(--hue) 70% 45% / .55), var(--sunk) 70%),
+  repeating-linear-gradient(0deg, transparent 0 3px, rgb(255 255 255 / .03) 3px 4px); }
+.gcard.retro .gart b { font-family: ui-monospace, "SF Mono", monospace; letter-spacing: .02em; text-shadow: 0 0 18px hsl(var(--hue) 90% 60% / .8); }
+.gcard.retro .sys { position: absolute; left: 8px; bottom: 8px; font-style: normal; font-size: .7rem; padding: 2px 7px; border-radius: 999px;
+  background: rgb(0 0 0 / .55); color: #fff; backdrop-filter: blur(6px); }
+.gcard.wide .gart { aspect-ratio: 460 / 215; }
+.gfilter { max-width: 360px; margin-bottom: 12px; }
+.gpc { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 20px; align-items: center; }
+.gpc-art { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: 22px; color: var(--accent-ink);
+  background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 70%); }
+.gpc-art .i { width: 64px; height: 64px; }
+.gpc-art i { position: absolute; inset: 18%; border-radius: 50%; border: 2px solid color-mix(in oklab, var(--accent) 45%, transparent); animation: gpulse 2.6s ease-out infinite; }
+@keyframes gpulse { from { transform: scale(.7); opacity: .9; } to { transform: scale(1.35); opacity: 0; } }
+@media (max-width: 720px) { .gpc { grid-template-columns: 1fr; } .gpc-art { width: 96px; } .ggrid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } }

@@ -38,6 +38,7 @@ function serverBack() {
   clearInterval(pwaProbe);
   pwaProbe = 0;
   offRun(); // saving for offline carries on
+  if ($("#view [data-failed]")) route(); // a page that failed meanwhile is drawn
   jfFlush(); // and the places in films watched with no server get to Jellyfin
   if (!document.body.dataset.offlineStart) return;
   delete document.body.dataset.offlineStart; // opened offline: now open it properly

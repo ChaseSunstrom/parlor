@@ -29,9 +29,9 @@ Parlor on a TV is laid out for a couch and a remote: everything is bigger, there
 - **Home** is one screen that never scrolls. The title the focus is on fills the top: its artwork, its name, the year, how long is left, what it's about. Under it are rows of posters: Continue watching, Next up, Ready for you (films and shows you requested that arrived in the last 30 days, newest first), My list (the films and shows you marked as favourites), what's new in each library, new from your subscriptions, Watch later, and the libraries.
 - **Arrows on Home**: Left and Right walk a row, Up and Down change rows. Each row remembers where you were in it. The selected poster lifts and glows; the rows slide under it, so it is always in the same place. A mouse or an LG Magic Remote's pointer moving over a poster takes the focus there too, without sliding the rows under it, and the arrows carry on from there.
 - **OK and Back**: OK opens what's selected. Back returns to the very poster you opened it from; pressed again it goes to the first poster, then to the menu.
-- **The menu** is a slim rail of icons on the left (Search, Home, Library, Watch, Music, Request, You). Left from the first poster reaches it, and its names show while the focus is in it. A section's pages are the row of links along the top of each of its pages.
+- **The menu** is a rail on the left (Search, Home, Library, Watch, Music, Request, You), each with its name under it. Left from the first poster reaches it. It is always there and never opens over the page. A section's pages are the row of words beside its name, along the top of each of its pages.
 - **Who's watching**: with two or more people in [the household](accounts.md#the-household-and-profiles-on-a-tv), the TV asks who is watching each time it starts, and a round picture at the foot of the menu opens the same screen later. Pick a person with the arrows and OK; one with a PIN gets a number pad (a remote's own number keys work too). The TV then starts again at Home as them.
-- **Other pages**: the arrows move to the nearest thing in that direction, and what's selected has a bright outline. When a page opens, the focus is already in it.
+- **Other pages**: the arrows move to the nearest thing in that direction, and what's selected has a bright ring. A row of cards always stands at the same height, with its name over it. When a page opens, the focus is already in it.
 - **A film or a video fills the screen.** A strip shows its name and where it is for a few seconds, and for 10 seconds when you pause it, then gets out of the way; a paused film left for 5 minutes shows your pictures like any idle screen.
 
   | Key | What it does while a film plays |
@@ -80,7 +80,11 @@ With more than one TV, a list beside the name switches between them. With more t
 
 While a TV plays, Parlor's other pages show a small **On TV** bar: what plays, a button to pause it, and a press on it opens the remote.
 
-**On the phone's lock screen (the Android app).** While a TV plays a film, an episode or a song, the app's media notification and the phone's lock screen show it: its title, its picture, which TV, and a line of where it is, with play, pause, back 10 s, forward 30 s and a drag along the line, each sent to the TV. It follows the TV with the screen off, from any page of the app, and goes when the TV stops. A film in a TV set's own player (below) shows the same way. Music the phone plays itself keeps the lock screen; the TV takes it back once that music is closed. A phone's browser can't do this: a web page only gets lock-screen controls while it plays sound itself, and a silent track would stop the phone's own music. `tests/ui_lockscreen.py` checks it.
+**On the phone's lock screen (the Android app).** While a TV plays a film, an episode or a song, the app's media notification and the phone's lock screen show it: its title, its picture, which TV, and a line of where it is, with play, pause, back 10 s, forward 30 s and a drag along the line, each sent to the TV.
+
+- It follows the TV with the screen off, from any page of the app, and goes when the TV stops. A film in a TV set's own player (below) shows the same way.
+- Music the phone plays itself keeps the lock screen; the TV takes it back once that music is closed.
+- A phone's browser can't do this: a web page only gets lock-screen controls while it plays sound itself, and a silent track would stop the phone's own music. `tests/ui_lockscreen.py` checks it.
 
 - **Two phones** can drive the same TV; both see what it does.
 - **A computer's** arrow keys, Enter and Space work it too.

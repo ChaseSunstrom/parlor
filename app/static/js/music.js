@@ -29,11 +29,11 @@ function trackRow(t, i, { art = false, album = true } = {}) {
 function tile(kind, x, sub, downloadable = true) {
   const href = `#/${kind}/${esc(x.id)}`;
   const item = { kind, id: x.id, title: x.name, subtitle: sub, image: x.image };
-  return `<article class="tile ${kind}">
+  return `<article class="tile ${kind}${downloadable ? " has-more" : ""}">
     <div class="cover">
       <a href="${href}" tabindex="-1" aria-hidden="true">${img(x.image)}</a>
       ${downloadable ? dlButton(item, x.name) : ""}
-    </div>
+    </div>${downloadable ? ownMore(x.name) : ""}
     <a class="name" href="${href}">${esc(x.name)}</a>
     <span class="sub">${esc(sub)}</span>
   </article>`;

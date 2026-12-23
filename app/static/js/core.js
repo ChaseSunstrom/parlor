@@ -76,9 +76,13 @@ const ICON = {
   more: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="18.5" cy="12" r="1.9" fill="currentColor"/></svg>',
   grip: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   chev: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  find: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  start: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.6-5.7M4.5 4.5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  sort: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5v14m0 0L4 15.5M7.5 19 11 15.5M16.5 19V5m0 0L13 8.5M16.5 5 20 8.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  filter: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   offline: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 8.8a14 14 0 0 1 4.6-2.9M10.7 5.1A14 14 0 0 1 21.5 8.8M5.5 12.2a9.6 9.6 0 0 1 3.9-2.3M14.6 9.9a9.6 9.6 0 0 1 3.9 2.3M8.6 15.4a5 5 0 0 1 6.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.4" fill="currentColor"/><path d="M4 3.5 20 20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
 };
-const SPIN = '<svg class="spin" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="var(--accent)"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="var(--accent-ink)" stroke-opacity=".3"/><circle cx="16" cy="16" r="4.5" fill="var(--accent-ink)"/><circle cx="20" cy="9" r="1.6" fill="var(--accent-ink)" fill-opacity=".5"/></svg>';
+const SPIN = '<svg class="spin" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="var(--accent)"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="var(--on-accent)" stroke-opacity=".3"/><circle cx="16" cy="16" r="4.5" fill="var(--on-accent)"/><circle cx="20" cy="9" r="1.6" fill="var(--on-accent)" fill-opacity=".5"/></svg>';
 
 /* ---------- API ---------- */
 
@@ -129,7 +133,11 @@ async function api(path, options = {}, retried = false) {
     showGate();
     throw new Error("Sign in first");
   }
-  if (!res.ok) throw Object.assign(new Error(body.detail || `${res.status} ${res.statusText}`), { status: res.status });
+  if (!res.ok) { // {detail, code, do, retry, fields}: one shape for every route. code is what a page decides by, never the words
+    const fields = body.fields || (Array.isArray(body.detail) ? body.detail.map((x) => ({ field: x.loc?.[x.loc.length - 1], why: x.msg })) : []);
+    const said = typeof body.detail === "string" ? body.detail : fields.map((x) => `${x.field}: ${x.why}`).join(". ");
+    throw Object.assign(new Error(said || `${res.status} ${res.statusText}`), { status: res.status, code: body.code || "", do: body.do || "", retry: body.retry !== false, fields });
+  }
   return body;
 }
 const send = (method) => (path, body) => api(path, {
@@ -160,13 +168,14 @@ function setPref(key, value) { try { localStorage.setItem(prefKey(key), JSON.str
 
 // Draws a row from its last answer (this account, this device) at once, then loads the new one and draws again only if it
 // differs. A server that can't answer leaves what was drawn; with nothing drawn the error goes on.
+// load gets the last visit's rows too: what one service doesn't answer stays as it was, and isn't kept as empty
 async function lastThen(key, load, draw) {
   const k = `parlor:last:${ME?.id}:${key}`;
   let old = null;
   try { old = JSON.parse(localStorage.getItem(k)); } catch { /* nothing kept, or damaged */ }
   if (old) draw(old);
   let fresh;
-  try { fresh = await load(); } catch (err) {
+  try { fresh = await load(old); } catch (err) {
     if (old && (!err.status || err.status >= 500)) return; // no network, or the server's own trouble: what was drawn stays
     try { localStorage.removeItem(k); } catch { /* private mode */ } // signed out, locked or no longer allowed: not theirs to keep
     throw err;
@@ -223,50 +232,47 @@ const aurora = '<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></di
 /** a CSS url() for an image address: quotes and brackets can't end it early */
 const cssUrl = (u) => `url("${encodeURI(u || "").replace(/["'()\\]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())}")`;
 
-function hero({ kind, title, image, round, poster, tintColor, photo, backdrop, meta, blurb, tagline, action }) {
-  const style = `--tint:${tint(tintColor)}` + (photo || backdrop ? `;--photo:${cssUrl(photo || backdrop)}` : "");
-  const cls = photo ? " photo" : backdrop ? " backdrop" : "";
-  return `<header class="hero${cls}" style="${esc(style)}">
-    ${photo ? "" : img(image, `art${round ? " round" : ""}${poster ? " poster" : ""}`)}
-    <div>
-      <div class="kind">${esc(kind)}</div>
-      <h1 class="${title.length > 26 ? "long" : ""}">${esc(title)}</h1>
-      ${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ""}
-      <div class="meta">${meta}</div>
-      ${blurb ? `<p class="blurb">${esc(blurb)}</p>` : ""}
-      <div class="actions">${action}</div>
-    </div>
+/** the head of a page about one thing. A wide picture (photo, backdrop) runs behind the bar and fades into the page; with none, its own
+    (a cover, a book, a face) stands beside the name. action: buttons, or actBar(…) */
+function hero({ kind, title, image, round, poster, tintColor, photo, backdrop, meta, blurb, tagline, action = "", people }) {
+  const wide = photo || backdrop, style = `--tint:${tint(tintColor)}` + (wide ? `;--photo:${cssUrl(artUrl(wide))}` : "");
+  return `<header class="hero detail ${wide ? `pic ${photo ? "photo" : "backdrop"}` : "own"}${photo ? " bare" : ""}" style="${esc(style)}">
+    ${photo ? "" : image ? `<img class="art${round ? " round" : ""}${poster ? " poster" : ""}" src="${esc(artUrl(image))}" alt="" referrerpolicy="no-referrer">` : `<span class="art${round ? " round" : ""}${poster ? " poster" : ""}" style="position:relative;overflow:hidden">${noArt(title)}</span>`}
+    <div class="d-txt"><div class="kind">${esc(kind)}</div><h1 class="${title.length > 26 ? "long" : ""}">${esc(title)}</h1><div class="meta">${meta}</div></div>
+    <div class="d-more">${action.startsWith('<div class="actions') ? action : `<div class="actions">${action}</div>`}
+      ${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ""}${blurb ? `<p class="blurb">${esc(blurb)}</p><button class="more-txt" data-blurb hidden>More</button>` : ""}
+      ${people?.length ? `<p class="with">With ${esc(people.slice(0, 4).map((p) => p.name).join(", "))}</p>` : ""}</div>
   </header>`;
 }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-blurb]");
+  if (b) b.textContent = b.previousElementSibling.classList.toggle("open") ? "Less" : "More";
+});
 
 /* ---------- toast ---------- */
 
 const toastEl = $("#toast");
 let toastTimer;
-function toast(message, withView = false) {
+/** a line at the bottom for 4 seconds. act: true adds View (the downloads), or its own button: ["Undo", what it does] */
+let toastAct = null;
+function toast(message, act = false) {
   $("span", toastEl).textContent = message;
-  $("button", toastEl).hidden = !withView;
+  toastAct = act === true ? ["View", () => setDrawer(true)] : act;
+  $("button", toastEl).hidden = !toastAct;
+  if (toastAct) $("button", toastEl).textContent = toastAct[0];
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 4200);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), toastAct ? 7000 : 4200);
 }
-$("button", toastEl).addEventListener("click", () => setDrawer(true));
+$("button", toastEl).addEventListener("click", () => { toastEl.classList.remove("show"); toastAct?.[1](); });
 
 /* ---------- router ---------- */
 // #/<view>/<parts...>; each section registers its pages with page().
 
 const PAGES = {};
 const SECTIONS = {
-  home: "Search videos, movies, shows and music",
-  watch: "Search YouTube, or paste a link",
-  media: "A film, a show, an album, a game or a book to ask for",
-  music: "Artists, albums, songs, playlists or a Spotify link",
-  library: "Search your films, shows, music and books",
-  settings: "Search videos, movies, shows and music",
-  games: "Search videos, movies, shows and music",
-  musicreq: "A film, a show, an album, a game or a book to ask for",
-  gamereq: "A film, a show, an album, a game or a book to ask for",
-  bookreq: "A film, a show, an album, a game or a book to ask for",
+  home: "Search everything", watch: "YouTube, or paste a link", media: "What to ask for", music: "Music, or a Spotify link", library: "Search your library", // 26 letters at most: a phone shows them whole
+  settings: "Search everything", games: "Search everything", musicreq: "What to ask for", gamereq: "What to ask for", bookreq: "What to ask for",
 };
 const SEARCH = { home: "#/search/", watch: "#/yt/search/", media: "#/request/search/", music: "#/music/search/", library: "#/jf/search/", settings: "#/search/", games: "#/search/", musicreq: "#/request/search/", gamereq: "#/request/search/", bookreq: "#/request/search/" };  // one box for everything you can ask for
 let ticket = 0, current = "home";
@@ -280,6 +286,7 @@ const paint = (t, html) => {
   if (t !== ticket) return;
   stage.innerHTML = html;
   $("#pages").hidden = !html.includes(ROW);
+  barTitle(html);
   if (paint.t === t || keepScroll || document.body.classList.contains("tv") || html.includes('class="reader"')) return; // a page rises in once, as it first opens: not
   // as it redraws in place (keepScroll), not on a TV (its chip is slow), not a book's reader (fixed, and epub.js measures it at once)
   paint.t = t;
@@ -287,6 +294,20 @@ const paint = (t, html) => {
   void stage.offsetWidth;
   stage.classList.add("page-in");
 };
+/** what the bar says on a phone: the section where its row of pages shows, else the page's own name, which waits until a detail page's has gone under the bar */
+let barSpy = null;
+function barTitle(html = "") {
+  const h1 = $("h1:not(.tvh-hero h1)", stage), rows = !$("#pages").hidden, over = !rows && html.includes('class="hero detail');
+  document.body.classList.toggle("over", over);
+  document.body.classList.toggle("past", false);
+  $("#barTitle").textContent = rows ? NAV.find((g) => g.key === navAt(location.hash, current).group)?.label || "" : location.hash.length < 3 ? "Parlor" : h1?.textContent || SEARCHED();
+  barSpy?.disconnect();
+  if (over && h1) (barSpy = new IntersectionObserver(([e]) => document.body.classList.toggle("past", !e.isIntersecting && e.boundingClientRect.top < 200), { rootMargin: "-60px 0px 0px" })).observe(h1);
+  const more = $(".blurb + .more-txt", stage); // a long summary: four lines and the way to the rest
+  if (more) more.hidden = more.previousElementSibling.scrollHeight <= more.previousElementSibling.clientHeight + 2;
+}
+const SEARCHED = () => (/\/search\//.test(location.hash) ? "Search" : NAV.find((g) => g.key === navAt(location.hash, current).group)?.label || "");
+addEventListener("scroll", () => document.body.classList.toggle("scrolled", scrollY > 4), { passive: true });
 function page(name, fn, sectionName) { PAGES[name] = { fn, section: sectionName }; }
 function go(hash) {
   if (location.hash === hash) route();
@@ -346,7 +367,10 @@ document.addEventListener("click", (e) => {
   else miniOff();
 });
 document.addEventListener("click", (e) => { if (e.target.closest("[data-mini-ask]")) miniSmall(); });
-for (const k of ["play", "pause"]) document.addEventListener(k, (e) => { if (e.target === mini?.v) mini.box.classList.toggle("paused", k === "pause"); }, true);
+for (const k of ["play", "pause"]) document.addEventListener(k, (e) => {
+  if (e.target === mini?.v) mini.box.classList.toggle("paused", k === "pause");
+  else if (mini && k === "play" && e.target.closest?.("#view .player")) miniOff(); // a stream, a clip or a broadcast opened beside it: one plays at a time
+}, true);
 /** full screen in and out on the player's box, with a way out on it (the page's own buttons stay behind); an iPhone has only the video's own */
 function fullToggle(box, video) {
   if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});
@@ -369,29 +393,72 @@ async function route() {
   const [, view = "", ...rest] = location.hash.split("/");
   const parts = rest.map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
   const entry = PAGES[view] || PAGES[""];
+  const depth = history.state?.n;
+  if (depth !== hops || here !== location.hash) keepPlace();
+  place = depth != null && depth !== hops && places.get(depth)?.hash === location.hash ? places.get(depth) : null;
+  if (depth == null) for (const n of places.keys()) if (n > hops) places.delete(n); // a new way on: what lay ahead is gone
+  here = location.hash;
   current = entry.section;
   document.body.dataset.section = current;
+  if (history.state?.n == null) history.replaceState({ ...history.state, n: ++hops }, ""); else hops = history.state.n; // how deep in Parlor this page is: Back never leaves it
   drawNav();
   input.placeholder = SECTIONS[current] || SECTIONS.home;
   closeMenus();
+  if (TV_MODE && document.activeElement?.closest("#side")) document.activeElement.blur(); // chosen in the menu: the focus waits for the page, then lands in it
   document.querySelector("dialog[open]")?.close();  // Back with a question open: it goes with its page, unanswered
+  const finding = /\/search\//.test(location.hash);
   if (!(PAGES[view] && /search/.test(location.hash))) input.value = "";
+  if (finding || document.activeElement !== input) document.body.classList.toggle("searching", finding); // a phone's box covers the bar while there is something in it
   if (miniBack === location.hash) { miniBack = null; $("#pages").hidden = true; tvLand(); return; } // the small player came back: its page is already here
   miniBack = null;
-  stage.innerHTML = `<div class="note">${SPIN}</div>`;  // the row of pages stays as it was until the page itself paints
+  document.body.classList.remove("over", "past");
+  if (!keepScroll) stage.innerHTML = `<div class="note wait">${SPIN}</div>`;  // drawn again in place: what's there stays until the new is. The row of pages stays as it was until the page itself paints
   try {
     await entry.fn(t, parts);
+    if (t === ticket && place) backTo(t, place);
     if (t === ticket) tvLand(); // on a TV the focus is never left on nothing (tv.js)
-    if (!/\/search\//.test(location.hash) && !keepScroll) scrollTo(0, 0);
+    if (t === ticket && !place && !/\/search\//.test(location.hash) && !keepScroll) scrollTo(0, 0);
   } catch (e) {
     if (t === ticket) {
-      stage.innerHTML = `<div class="note"><strong>Couldn't load this</strong>${esc(e.message)}<br><button class="ghost" onclick="route()">Try again</button></div>`;
+      stage.innerHTML = errorBox(e);
       $("#pages").hidden = !navAt(location.hash, current).href;  // the page never said: its section's row shows on the section's own pages
+      barTitle();
     }
   }
   keepScroll = false;
 }
 let keepScroll = false;
+
+/* Back finds a page as it was left: how far down it was, how far along each of its rows, and on a TV the card the focus was on */
+history.scrollRestoration = "manual";
+const places = new Map(); // by how deep in Parlor the page is (history.state.n)
+let here = "", place = null; // the page on the screen; the place Back leads to, while its page is drawn (a long list asks for that much at once)
+function keepPlace() {
+  if (!here) return;
+  const at = (el) => [el.classList[0], [...stage.getElementsByClassName(el.classList[0])].indexOf(el)];
+  const to = document.body.classList.contains("tv") && stage.contains(document.activeElement) && document.activeElement.getAttribute("href");
+  places.set(hops, { hash: here, y: scrollY, cards: stage.getElementsByClassName("card").length,
+    rows: [...stage.querySelectorAll("div[class], ul[class]")].filter((el) => el.scrollLeft > 4).map((el) => [...at(el), el.scrollLeft]),
+    focus: to ? [to, [...stage.querySelectorAll(`[href="${CSS.escape(to)}"]`)].indexOf(document.activeElement)] : null });
+}
+/** its rows come one after another: it is tried again as the page grows, until all is back, a hand moves it, or 5 seconds have gone */
+function backTo(t, p) {
+  let rows = p.rows, focus = p.focus;
+  const stop = () => { grown.disconnect(); clearTimeout(late); for (const k of ["touchstart", "wheel", "keydown", "pointerdown"]) removeEventListener(k, stop, true); };
+  const put = () => {
+    if (t !== ticket) return stop();
+    rows = rows.filter(([cls, i, x]) => { const el = stage.getElementsByClassName(cls)[i]; if (el) el.scrollLeft = x; return !el || el.scrollLeft < x - 4; });
+    const card = focus && stage.querySelectorAll(`[href="${CSS.escape(focus[0])}"]`)[focus[1]];
+    if (card) { card.focus({ preventScroll: true }); focus = null; }
+    if (Math.abs(scrollY - p.y) > 2) scrollTo(0, p.y);
+    if (!rows.length && !focus && Math.abs(scrollY - p.y) <= 2) stop();
+  };
+  const grown = new MutationObserver(put), late = setTimeout(stop, 5000);
+  grown.observe(stage, { childList: true, subtree: true });
+  for (const k of ["touchstart", "wheel", "keydown", "pointerdown"]) addEventListener(k, stop, { capture: true, passive: true });
+  put();
+}
+
 let drawn = {};
 function drawNav() {
   const at = navAt(location.hash, current);
@@ -399,20 +466,37 @@ function drawNav() {
   put(".nav", tabsHtml(at));
   put("#side", sideHtml(at, document.body.classList.contains("tv") ? (location.hash.startsWith("#/tvsearch") ? "search" : "tv") : ""));
   put("#pages", subnavHtml(at));
-  $("#back").hidden = !!(at.href && !at.under || at.own || at.group === "home" && !location.hash.startsWith("#/search")); // pages inside a section get Back
+  $("#back").hidden = atRoot(at); // every page but a section's own has Back
+  const row = $("#pages .subnav"), on = row && $("[aria-current]", row);
+  if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  if (row) (row.onscroll = () => row.classList.toggle("more-right", row.scrollLeft + row.clientWidth < row.scrollWidth - 4))();
 }
-$("#back").addEventListener("click", () => (history.length > 1 ? history.back() : go("#/")));
+/** is this a page the menu itself leads to? Its order and filter (#/jf/films/Year/all) don't make it another page */
+function atRoot(at) {
+  const hash = ALIASES[location.hash] ?? location.hash;
+  if (at.under || /\/search\//.test(hash)) return false;
+  return hash === "#/" || at.own || at.href === hash || (/^#\/(jf\/(movies|shows|music|books)|requests)$/.test(at.href || "") && hash.startsWith(at.href + "/"));
+}
+let hops = 0; // pages opened in Parlor before this one, in this window
+/** Back: the page before, while it was Parlor's; opened straight from a link, up to the page it belongs to */
+function goBack() {
+  if ((history.state?.n || 0) > 1) return history.back();
+  const at = navAt(location.hash, current), up = at.href && at.href !== location.hash ? at.href : groupHref(NAV.find((g) => g.key === at.group) || NAV[0]);
+  go(up === location.hash ? "#/" : up);
+}
+$("#back").addEventListener("click", goBack);
 
 /* ---------- search box: searches the section you're in ---------- */
 
 let typing;
 input.addEventListener("input", () => {
   clearTimeout(typing);
-  const q = input.value.trim();
+  const q = input.value.trim(), found = /\/search\//.test(location.hash);
+  if (!q && found) typing = setTimeout(goBack, 450); // emptied: what was found goes too, back to the page it was asked from
   if (q.length < 2) return;
   typing = setTimeout(() => {
     const hash = SEARCH[current] + encodeURIComponent(q);
-    /\/search\//.test(location.hash) ? history.replaceState(null, "", hash) : history.pushState(null, "", hash);
+    found ? history.replaceState(history.state, "", hash) : history.pushState(null, "", hash);
     route();
   }, 450);
 });
@@ -422,7 +506,22 @@ $("#searchForm").addEventListener("submit", (e) => {
   const q = input.value.trim();
   if (q) go(SEARCH[current] + encodeURIComponent(q));
 });
+/* a keyboard that takes half the screen (the app's window shrinks with it): the bars along the bottom make room for the page */
+let tall = innerHeight, wide = innerWidth;
+addEventListener("resize", () => {
+  tall = innerWidth === wide ? Math.max(tall, innerHeight) : innerHeight;
+  wide = innerWidth;
+  document.body.classList.toggle("typing", innerWidth < 900 && innerHeight < tall - 150 && !!document.activeElement?.matches("input, textarea"));
+});
+$("#openSearch").addEventListener("click", () => { document.body.classList.add("searching"); input.focus(); });
+$("#closeSearch").addEventListener("click", () => {
+  document.body.classList.remove("searching");
+  input.value = "";
+  input.blur();
+  if (/\/search\//.test(location.hash)) goBack();
+});
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.activeElement === input) return $("#closeSearch").offsetParent ? $("#closeSearch").click() : input.blur();
   if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
     e.preventDefault();
     input.focus();
@@ -456,9 +555,10 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
 
-/** A small menu next to a button: items are [label, note, fn]. */
+/** A small menu next to a button (a sheet on a phone and a TV): items are [label, note, fn]. */
 function popover(anchor, title, items) {
   closeMenus();
+  if (innerWidth < 900 || document.body.classList.contains("tv")) return sheet({ title, items: items.map(([label, note, fn]) => ["", label, fn, false, note]) });
   const pop = document.createElement("div");
   pop.className = "popover";
   pop.innerHTML = `<strong>${esc(title)}</strong>` + items.map(([label, note], i) => `<button data-i="${i}">${esc(label)}<small>${esc(note || "")}</small></button>`).join("");
