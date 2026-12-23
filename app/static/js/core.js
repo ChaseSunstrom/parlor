@@ -473,7 +473,7 @@ function drawNav() {
   const at = navAt(location.hash, current);
   const put = (el, html) => { if (drawn[el] !== html) $(el).innerHTML = drawn[el] = html; }; // unchanged: keep focus where it is
   put(".nav", tabsHtml(at));
-  put("#side", sideHtml(at, document.body.classList.contains("tv") ? (location.hash.startsWith("#/tvsearch") ? "search" : "tv") : ""));
+  put("#side", sideHtml(at, document.body.classList.contains("tv") ? (/^#\/(tvsearch|search)/.test(location.hash) ? "search" : "tv") : ""));
   put("#pages", subnavHtml(at));
   $("#back").hidden = atRoot(at); // every page but a section's own has Back
   rowInView();

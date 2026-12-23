@@ -376,7 +376,7 @@ dialog.sheet p { margin: 6px 0 0; } dialog.sheet .dim { font-size: var(--t-s); }
   :is(.card, .pcard).has-more :is(.t, .name) { padding-right: 0; }
   :is(.card, .pcard).has-more > .card-more { top: auto; bottom: -13px; }
 }
-:is(.jgrid, .pgrid) > .has-more { align-self: start; }
+:is(.jgrid, .pgrid, .grid, .vgrid, .jstrip, .pstrip, .strip, .vstrip) > .has-more { align-self: start; }
 @media (hover: hover) { .card-more.own { display: none; } :is(.vcard, .pcard, .tile).has-more :is(.t, .s, .c, .name, .sub) { padding-right: 0; } .cover .dl { opacity: 0; transition: opacity .15s ease; } .cover:hover .dl, .cover .dl:focus-visible, .cover .dl.added { opacity: 1; } }
 .vmeta :is(.kept, .expires) { display: flex; align-items: center; gap: 4px; }
 .vmeta .kept .i { width: 14px; height: 14px; }
