@@ -415,6 +415,7 @@ async function boot() {
   keepMe();
   deviceEnroll(); // the Android app asks for its device token once (pwa.js)
   appUpdateCheck(); // ...and offers a newer build of itself
+  noticeBar(); // an admin hears what happened to the database (pwa.js)
   applyAccess();
   offRun(); // anything still being saved for offline carries on
   jfFlush(); // places in films made with no server, not sent yet

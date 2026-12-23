@@ -1,6 +1,7 @@
 """The database's WAL stays Parlor's while it runs, and a lost one is never silent. On 2026-12-23 a second process only looked
 at the database (`python -c "sqlite3.connect(...)"` in the container), and SQLite deleted the WAL under Parlor: every request
 failed for six hours while /api/health said healthy. Real processes, threads and files here."""
+import json
 import os
 import shutil
 import sqlite3
@@ -275,6 +276,21 @@ class Said(Place):
             for path in ("/api/me", "/api/auth/state", "/music/api/playlists", "/api/health"):
                 r = c.get(path)
                 self.assertEqual((r.status_code, r.json()["detail"]), (503, wal.STOPPED), path)
+
+    def test_the_notice_is_for_admins_and_goes_when_read(self):
+        core.db()
+        import auth
+        c, m = env.client(), env.client()
+        for who, name, is_admin in ((c, "keeper", True), (m, "guest", False)):
+            auth.create_user(name, "correct horse", is_admin)
+            self.assertEqual(who.post("/api/auth/login", json={"name": name, "password": "correct horse"}, headers=env.H).status_code, 200)
+        self.assertNotIn("notice", c.get("/api/me").json())
+        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "saved": True, "folder": ""}).encode())
+        self.assertIn("restarted itself", c.get("/api/me").json()["notice"])
+        self.assertNotIn("notice", m.get("/api/me").json())
+        self.assertEqual(m.delete("/api/settings/notice", headers=env.H).status_code, 403)
+        self.assertEqual(c.delete("/api/settings/notice", headers=env.H).status_code, 200)
+        self.assertNotIn("notice", c.get("/api/me").json())
 
     def test_the_look_is_every_few_seconds_and_outlives_a_failure(self):
         self.assertLessEqual(wal.LOOK, 10)

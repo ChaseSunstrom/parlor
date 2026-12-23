@@ -13,6 +13,7 @@ import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
+import core
 from core import (COOKIE, OLD_COOKIE, session_cookie, _digest, admin, check_password, db, drop_session, SESSION_DAYS, hash_password, me, new_session, one, rows, unpick,
                   set_cookie, set_setting, setting, valid_name, valid_password)
 import stack
@@ -292,7 +293,8 @@ def whoami(user=Depends(me)):
 
     mine = one("SELECT household, pin IS NOT NULL AS has_pin FROM users WHERE id = ?", user["id"])
     return {**user, "jellyfin": bool(user["jellyfin_id"]), "youtube_cookies": has_cookies(user["id"]), **acl.view(user),
-            "household": bool(mine["household"]), "has_pin": bool(mine["has_pin"])}
+            "household": bool(mine["household"]), "has_pin": bool(mine["has_pin"]),
+            **({"notice": said["text"]} if user["admin"] and (said := core.notice()) else {})}
 
 
 class PasswordChange(BaseModel):
@@ -473,6 +475,13 @@ def _url(value: str) -> str:
     if value and not value.startswith(("http://", "https://")):
         raise HTTPException(422, "Addresses start with http:// or https://")
     return value
+
+
+@router.delete("/settings/notice")
+def notice_seen(_=Depends(admin)):
+    """An admin read what happened to the database: it isn't said again."""
+    core.notice_seen()
+    return {"ok": True}
 
 
 @router.get("/settings")

@@ -21,6 +21,14 @@ function pwaUpdated() {
   $("#updateNow").addEventListener("click", () => location.reload());
 }
 
+/** what happened to Parlor's database, for an admin (ME.notice): it stays until they say they read it */
+function noticeBar() {
+  $("#noticeBar")?.remove();
+  if (!ME?.notice) return;
+  document.body.insertAdjacentHTML("beforeend", `<div class="updatebar notice" id="noticeBar" role="status"><span>${esc(ME.notice)}</span><button class="primary small">OK</button></div>`);
+  $("#noticeBar button").addEventListener("click", () => del("/api/settings/notice").then(() => { delete ME.notice; noticeBar(); }, (err) => toast(errSays(err))));
+}
+
 /* no network, or the server can't be reached (a phone away from home): a bar says so, Parlor opens on what this
    device has, and it checks every 10 s until the server answers again */
 const offLink = () => !document.body.classList.contains("tv"); // a TV keeps nothing on itself: there it only says so, and no arrow stops on it
