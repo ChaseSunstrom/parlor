@@ -182,7 +182,7 @@ class Tab:
 
 
 def adb(*args):
-    return subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", *args], capture_output=True, text=True).stdout
+    return subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", *args], capture_output=True, text=True, errors="replace").stdout
 
 
 try:
