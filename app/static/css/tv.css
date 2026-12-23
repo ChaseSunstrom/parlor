@@ -118,7 +118,7 @@ body.tv #view .player .overlay { z-index: 3; }
 body.tvopts .tvosd-hint, body.tvopts .tvosd-bot { opacity: 0; }
 body.tv #view .ptools { display: none; }
 /* the film's options, over its foot: a line of names, each with what it is set to (their own look: player.css) */
-body.tvopts #view .ptools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; margin: 0; padding: 20px 56px 36px; border: 0; background: none; }
+body.tvopts #view .ptools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; position: fixed; z-index: 41; left: 0; right: 0; bottom: 0; margin: 0; padding: 90px 56px 36px; border: 0; background: linear-gradient(transparent, rgb(0 0 0 / .9) 34%); }
 body.tvopts #view .ptools :is(select, .ghost, .act) { height: 52px; font-size: var(--t-s); }
 body.tvopts #view .ptools :is(select, .ghost, .act):not(:focus) { background-color: #2a2735; }
 body.tv #view .ptools :is([data-mini-ask], #theater, #fullscreen, #jfFull, .vol, .stat, .grow, .ontv) { display: none; } /* a mouse's: a film fills a TV already, and its remote has the volume */
@@ -181,7 +181,7 @@ body.tvdimmed .tvdim { opacity: .55; transition-duration: 3s; }
 .tvwho { position: fixed; inset: 0 0 0 var(--rail); display: grid; align-content: center; justify-items: center; gap: 36px; padding: 0 40px; }  /* fixed, not 100vh: a TV's root is zoomed */
 body.docked .tvwho { bottom: 76px; gap: 22px; }  /* a song's bar is up: the pad stays clear of it */
 .tvwho h1 { margin: 0; font-size: 52px; letter-spacing: -.02em; }
-.tvwho-people { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; }
+.tvwho-people { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 28px; }
 .tvwho-people[hidden], .tvwho-pin[hidden] { display: none; }
 .tvwho-people button { display: grid; justify-items: center; gap: 12px; width: 190px; padding: 24px 12px 16px; border: 0; border-radius: 28px; background: none; color: var(--text); font-size: 24px; transition: transform .18s ease; }
 .tvwho-people .avatar { font-size: 54px; }
@@ -207,7 +207,7 @@ body.tv .side .side-head.who .avatar { font-size: 16px; }
 body.docked .tvlink { bottom: 76px; }
 .tvlink-qr svg { max-width: 100%; }
 .tvlink-text { max-width: 620px; }
-.tvlink h1 { margin: 4px 0 14px; font-size: 48px; line-height: 1.05; letter-spacing: -.02em; }
+.tvlink h1 { text-wrap: balance; margin: 4px 0 14px; font-size: 48px; line-height: 1.05; letter-spacing: -.02em; }
 .tvlink p { margin: 0 0 8px; font-size: 21px; }
 .tvlink .tvcode { justify-content: flex-start; margin: 18px 0 14px; }
 .tvlink-qr { flex: none; width: 300px; margin: 0; padding: 14px; border-radius: 22px; box-shadow: 0 24px 60px rgb(0 0 0 / .45); }
