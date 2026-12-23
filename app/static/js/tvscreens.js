@@ -118,14 +118,14 @@ let tvDrops = null;
 const TV_DEL = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6h11a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-11L3 12zM11.5 9.5l5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const TV_ABC = "abcdefghijklmnopqrstuvwxyz1234567890";
 const TV_KEYS = { search: [...TV_ABC], abc: [...TV_ABC, ..."-.'@"], ABC: [...TV_ABC.toUpperCase(), ..."_,&!"], "#+=": [...`.,-_@:;/\\!?'"&+*=#%()[]{}<>|~^$€£§°\`•…¿¡`], 123: [..."1234567890"] };
-const tvKeys = (layer) => TV_KEYS[layer].map((k) => `<button data-k="${esc(k)}">${esc(k)}</button>`).join("");
+const tvKeyRow = (layer) => TV_KEYS[layer].map((k) => `<button data-k="${esc(k)}">${esc(k)}</button>`).join("");
 const TV_KINDS = [["Movie", "Films"], ["Series", "Shows"], ["Episode", "Episodes"], ["MusicAlbum", "Albums"], ["MusicArtist", "Artists"]];
 let tvSearchTimer = 0;
 async function showTvSearch(t, [q = ""]) {
   if (!onTv()) return go(`#/search/${encodeURIComponent(q)}`);
   paint(t, `<div class="tvsearch" id="tvSearch"><div class="tvkeys" data-column>
       <p class="tvq" id="tvq" aria-live="polite"></p>
-      <div class="tvkeygrid">${tvKeys("search")}
+      <div class="tvkeygrid">${tvKeyRow("search")}
         <button data-k=" " class="wide">space</button><button data-k="del" class="wide" aria-label="Delete">${TV_DEL}</button><button data-k="clear" class="wide">clear</button></div>
       <a class="ghost" id="tvSearchAll" href="#/search/">Search everything else</a></div>
     <div class="tvfound" id="tvFound" data-column></div></div>`);
@@ -185,7 +185,7 @@ function tvKeyboard(field) {
   const write = () => { field.value = text; field.dispatchEvent(new Event("input", { bubbles: true })); say(); };
   const keys = (at) => {
     $(".tvkeygrid", d).className = `tvkeygrid${number ? " few" : ""}`;
-    $(".tvkeygrid", d).innerHTML = tvKeys(layer) + (number ? "" : `<button data-k="layer" class="wide">${{ abc: "ABC", ABC: "#+=", "#+=": "abc" }[layer]}</button><button data-k=" " class="space">space</button>`)
+    $(".tvkeygrid", d).innerHTML = tvKeyRow(layer) + (number ? "" : `<button data-k="layer" class="wide">${{ abc: "ABC", ABC: "#+=", "#+=": "abc" }[layer]}</button><button data-k=" " class="space">space</button>`)
       + `<button data-k="del" class="wide" aria-label="Delete">${TV_DEL}</button><button data-k="done" class="wide done">Done</button>`;
     $(`[data-k="${at}"]`, d)?.focus();
   };

@@ -17,7 +17,7 @@ Parlor on a TV is made for a remote, and your phone can be the remote. This page
 ## Pairing a TV
 
 1. Open Parlor on the TV's browser at `http://your-server:8800/tv` (or install the Android app on an Android TV: it's in the TV's launcher and opens this way by itself; an LG added as a [TV set](#the-tv-set-itself-power-input-and-volume) opens it from **Open Parlor on it**). The TV shows an 8-character code.
-2. On your phone open **You → TVs**, type the code and a name under **Add a TV**, then press **Pair**. Or point the phone's camera at the square under the code: it opens Parlor at **You → TVs** with the code filled in (sign in first if the phone isn't).
+2. On your phone open **You → TVs → Add a TV**, type the code, and give the TV a name when it asks. Or point the phone's camera at the square under the code: it opens Parlor there with the code filled in (sign in first if the phone isn't).
 3. The TV signs itself in to your account.
 
 No password is typed on the TV, and the code works once, for five minutes.
@@ -27,26 +27,31 @@ No password is typed on the TV, and the code works once, for five minutes.
 Parlor on a TV is laid out for a couch and a remote: everything is bigger, there is no top bar, and nothing needs a mouse.
 
 - **Home** is one screen that never scrolls. The title the focus is on fills the top: its artwork, its name, the year, how long is left, what it's about. Under it are rows of posters: Continue watching, Next up, Ready for you (films and shows you requested that arrived in the last 30 days, newest first), My list (the films and shows you marked as favourites), what's new in each library, new from your subscriptions, Watch later, and the libraries.
-- **Arrows on Home**: Left and Right walk a row, Up and Down change rows. Each row remembers where you were in it. The selected poster lifts and glows; the rows slide under it, so it is always in the same place. A mouse or an LG Magic Remote's pointer moving over a poster takes the focus there too, without sliding the rows under it, and the arrows carry on from there.
+- **Arrows on Home**: Left and Right walk a row, Up and Down change rows. Each row remembers where you were in it. The selected poster lifts; the rows slide under it, so it is always in the same place. A mouse or an LG Magic Remote's pointer moving over a poster takes the focus there too, without sliding the rows under it, and the arrows carry on from there.
 - **OK and Back**: OK opens what's selected. Back returns to the very poster you opened it from; pressed again it goes to the first poster, then to the menu.
 - **The menu** is a rail on the left (Search, Home, Library, Watch, Music, Request, You), each with its name under it. Left from the first poster reaches it. It is always there and never opens over the page. A section's pages are the row of words beside its name, along the top of each of its pages.
 - **Who's watching**: with two or more people in [the household](accounts.md#the-household-and-profiles-on-a-tv), the TV asks who is watching each time it starts, and a round picture at the foot of the menu opens the same screen later. Pick a person with the arrows and OK; one with a PIN gets a number pad (a remote's own number keys work too). The TV then starts again at Home as them.
-- **Other pages**: the arrows move to the nearest thing in that direction, and what's selected has a bright ring. A row of cards always stands at the same height, with its name over it. When a page opens, the focus is already in it.
+- **Other pages**: Left and Right stay on their line, with the menu at its start and **See all** at the end of a row of cards; Up and Down go to the next line. What's selected has a bright ring. A row of cards always stands at the same height, with its name over it. When a page opens, the focus is already in it, and Back returns to what you opened, where it was.
+- **A song's bar** comes after the page's last line, on Home too: Down enters it, Up or Back leaves it.
+- **OK** on a list opens all its choices, on a text box a keyboard on the screen (a phone's typing and a real keyboard write in it too), and on a slider takes hold of it: Left and Right move it until OK or Back.
+- **What lies over a page** (a question, a list, the queue) keeps the arrows; Back closes it, one thing at a time.
 - **A film or a video fills the screen.** A strip shows its name and where it is for a few seconds, and for 10 seconds when you pause it, then gets out of the way; a paused film left for 5 minutes shows your pictures like any idle screen.
 
   | Key | What it does while a film plays |
   |---|---|
   | OK | Pause, play |
   | Left, Right | Back or on 10 seconds |
-  | Down | Sound, subtitles, quality, full screen, **Small** and the rest. OK on a list steps to its next choice; Up or Back returns to the film |
-  | Back | Leaves the film |
-
-  **Small**, in the options, keeps the film playing in the bottom-right corner while you go back to where you opened it; the arrows reach its buttons (back to full size, pause, close). Back alone always leaves the film.
+  | Down | The options: sound, subtitles, quality, chapters, what comes next. OK on one opens its list; Up or Back returns to the film |
+  | Back, Stop | Leaves the film for where you opened it from, also after three episodes in a row |
+  | Rewind, Fast forward | Back or on 30 seconds |
+  | Next, Previous | The next episode or video; the film from its start |
+  | Subtitles | Their list |
+  | 0 to 9 | That many tenths into the film: 5 is the middle |
 
   When **Skip intro** or **Up next** shows, OK presses it.
 - **A film that stutters**: the TV asks for a lighter stream by itself when it drops more than 15 in 100 frames for ten seconds, and says so. Quality in the options puts it back.
-- **Search** has a keyboard on the screen: pick letters with the arrows and OK, and what's in the library shows beside it as you go. **Search YouTube and everything else** under the keyboard takes the same words to the full search. Text typed on a phone's remote lands here too.
-- **Colour keys** on a remote that has them: red is Home, green is Search, yellow is the Library, blue is play or pause.
+- **Search** has a keyboard on the screen: pick letters with the arrows and OK, and what's in the library shows beside it as you go, a row for each kind. **Search everything else** under the keyboard takes the same words to the full search. Text typed on a phone's remote lands here too.
+- **More keys**, on a remote that has them: red is Home, green is Search, yellow is the Library, blue is play or pause; Channel up and down go four rows at once; Play with nothing playing starts what the page is for. LG's and Samsung's keys are known by their number too, as some sets send no name.
 - **Left alone for 5 minutes** with nothing playing on the screen, the TV shows your own films' and shows' pictures one after another, dimmed and slowly moving, with the title, the time and the date (or the song, when music plays) small in a corner that changes with each picture, so nothing burns in. Before Home has loaded once on that TV there are no pictures yet, and it goes dark with a dim clock that moves each minute. Any key wakes it and does nothing else.
 - **It looks after an OLED.** The clock, the rail and the other parts that never change drift a few pixels every 3 minutes, and a screen nobody has touched for 2 minutes dims; any key brightens it again. A film that is playing is never dimmed.
 
@@ -60,17 +65,17 @@ You find it in You → TVs → a TV. The app's shortcut **TV remote** (press and
 
 - **What the TV shows.** While something plays: its picture, its title, and a line you drag to jump (it moves by itself in between). With nothing playing: where the TV is and what its focus is on, so you can steer without looking up.
 - **The touchpad.** Swipe for an arrow. A short swipe is one step; a long one is a step for every 44 px, so one swipe walks along a row. Rest your thumb at the end of a swipe and it keeps going, quicker and quicker. Tap for OK. Tap an edge for one step that way, or hold the edge to keep going.
-- **Back** and **Home**.
-- **Play/pause**, back 10 s, forward 30 s, next song.
+- **Back**, **Home** and **Search**.
+- **Play/pause**, back 10 s, forward 30 s, next and previous (a song, or a film's next episode and its start).
 - **Volume**: mute, a slider, and − and + for one step.
-- **A box** that searches the library from the phone: tap a film or an episode and it plays on the TV. Tap a show and its seasons and episodes open on the phone, on the season of its next episode: the episode you tap plays on the TV, and **Open on the TV** opens the show's page there instead. While the TV has a text box of its own open (its search, a sign-in), the box is that box's keyboard, letter by letter. **Send** types it on the TV and presses Enter.
-- **More**: the film's own lists (sound, subtitles, quality), a sleep timer, in so many minutes or **When this ends** (the sound fades over the last half minute, what plays pauses with its place kept, the screen goes dark; at the end of an episode the next one doesn't start), **Continue on this phone** (the film opens here from where the TV was, and the TV pauses), **Stop**.
+- **Search** opens a box that searches the library from the phone: tap a film or an episode and it plays on the TV. Tap a show and its seasons and episodes open on the phone, on the season of its next episode: the episode you tap plays on the TV, and **Open on the TV** opens the show's page there instead. While the TV has a text box of its own open (its search, a sign-in), the button says **Type** and the box is that box's keyboard, letter by letter. **Send** types it on the TV and presses Enter.
+- **⋯**, beside the name: the film's own lists (sound, subtitles, quality), a sleep timer, in so many minutes or **When this ends** (the sound fades over the last half minute, what plays pauses with its place kept, the screen goes dark; at the end of an episode the next one doesn't start), **Continue on this phone** (the film opens here from where the TV was, and the TV pauses), **Stop**.
 
 Every key acts the moment it is touched, not when the finger lifts, and dips so your thumb knows. A press that did not reach the TV shakes, and a notice says why once, not for every press of a run. The first line says which it is: this device is offline, Parlor can't be reached, or the TV is off.
 
-With more than one TV, a list beside the name switches between them. With more than one person in the household, a round picture beside the name says who the TV is acting as; press it to change (see [accounts](accounts.md)).
+With more than one TV, a list in the first line switches between them. With more than one person in the household, a round picture beside the name says who the TV is acting as; press it to change (see [accounts](accounts.md)).
 
-**Keeping the remote.** When more than one person can work a TV, the remote shows **Keep the remote** under the name. Press it, and while you have it other people's phones can't press keys, play something on that TV or switch who's watching. Their remote says **<you> has the remote**, and their presses are refused with that notice.
+**Keeping the remote.** When more than one person can work a TV, the remote's **⋯** has **Keep the remote**. Press it, and while you have it other people's phones can't press keys, play something on that TV or switch who's watching. Their remote says **<you> has the remote**, and their presses are refused with that notice.
 
 - You let go with the same button (**You have the remote · let go**).
 - It lets go by itself after 15 minutes without a press from you, when you're taken off the TV, or when Parlor restarts.
@@ -132,7 +137,7 @@ The Android app on a TV signed in with a password (its own sign-in screen) count
 Anyone with an account in Parlor can work a TV that shows Parlor already, from their own phone, and be one of its people in **Who's watching**:
 
 1. On the TV open **You → Add a remote**, or **Add someone** in Who's watching. The TV shows a code and a square.
-2. On the phone point the camera at the square (it opens Parlor and asks to sign in if it isn't), or open **You → TVs** and enter the code under **Add a TV**.
+2. On the phone point the camera at the square (it opens Parlor and asks to sign in if it isn't), or open **You → TVs** and press **Add a TV** and enter the code.
 3. The phone asks **Add this account to *owner*'s TV "*name*"?** Say yes only to a TV in front of you. It then lands on that TV's remote.
 4. The TV shows the new person at once, with a fresh code for the next one.
 
@@ -142,7 +147,7 @@ The code works once, for five minutes, and a new one shows up by itself. That ac
 - The TV acts as them only when they pick themselves on their own phone's remote. Picking them on the TV's screen asks for their PIN, so without a PIN it can't be done there.
 - Their remote lists only them and the TV's owner, not the rest of the household.
 
-They take themselves off with **Remove** under **You → TVs**. The TV's owner sees them under that TV there, as **Also works it**, and takes anyone off with the **×** by their name. Unpairing the TV takes everyone off.
+They take themselves off with **⋯** beside the TV under **You → TVs**. The TV's owner takes anyone off there too, by name. Unpairing the TV takes everyone off.
 
 **Without the code, when the owner is an admin.** A TV paired with an admin's account can be given to anyone from the admin's phone or computer: **You → TVs**, under that TV, **Add a person**, pick the account, **Add**. They get the TV just as if they had scanned its square, and can pick themselves on it from their phone, so the TV acts as them and not as the admin. This is the way when the admin account isn't [in the household](accounts.md#the-household-and-profiles-on-a-tv): a TV paired by an account outside the household isn't shared with the household by itself. An owner who isn't an admin doesn't see the list of accounts and uses the code.
 
@@ -214,14 +219,14 @@ With more than one set you pick which goes with the TV, and the phone remembers.
 | Type | On the TV, once | Good to know |
 |---|---|---|
 | **Roku** | Settings → System → Advanced system settings → **Control by mobile apps** → Enabled (or Permissive) | No pairing. Power needs a Roku TV; a Roku stick has no power button to press. |
-| **LG (webOS)** | Press **Pair** in Parlor, then **Accept** on the TV's prompt within 30 seconds | Parlor keeps the key the TV gives it. To switch the TV on, type its MAC when adding it and turn on the TV's **Mobile TV On** / **Turn on via Wi-Fi** (wired is more reliable). |
-| **Samsung (Tizen)** | Press **Pair** in Parlor, then **Allow** on the TV's prompt | Parlor keeps the token. If the TV said no once: Settings → General → External Device Manager → Device Connection Manager → Device List. Switching on needs the MAC too. |
-| **Android TV / Google TV** | Developer options (press **Build** seven times in About) → **USB debugging** and **Network debugging** on; press **Test** in Parlor, then tick **Always allow from this computer** and **Allow** on the TV | Anyone on the network can ask an Android TV for a debugging connection: allow only Parlor's server, and never open port 5555 to the internet. Parlor keeps its adb key in its database, so a rebuilt container isn't asked about again. |
+| **LG (webOS)** | Press the set, then **Pair** in Parlor, then **Accept** on the TV's prompt within 30 seconds | Parlor keeps the key the TV gives it. To switch the TV on, type its MAC when adding it and turn on the TV's **Mobile TV On** / **Turn on via Wi-Fi** (wired is more reliable). |
+| **Samsung (Tizen)** | Press the set, then **Pair** in Parlor, then **Allow** on the TV's prompt | Parlor keeps the token. If the TV said no once: Settings → General → External Device Manager → Device Connection Manager → Device List. Switching on needs the MAC too. |
+| **Android TV / Google TV** | Developer options (press **Build** seven times in About) → **USB debugging** and **Network debugging** on; press the set, then **Test** in Parlor, then tick **Always allow from this computer** and **Allow** on the TV | Anyone on the network can ask an Android TV for a debugging connection: allow only Parlor's server, and never open port 5555 to the internet. Parlor keeps its adb key in its database, so a rebuilt container isn't asked about again. |
 | **HDMI-CEC adapter** | Nothing: it controls whatever is on the HDMI cable | The adapter is plugged into the server and passed into Parlor's container, e.g. `devices: ["/dev/ttyACM0:/dev/ttyACM0"]` for a USB adapter (`/dev/cec0` on a Raspberry Pi's own HDMI port). It has no address. **HDMI 1–4** tell the TV which of its ports to show. |
 
 When **Power** switches an LG on (its MAC set), a film Parlor had on it when it went off starts again from where the remote last saw it, once the TV's player answers (Parlor tries for 90 seconds). A film that had reached its end, or one sent meanwhile, is left alone; switching the TV off sends nothing.
 
-A set's name, address and MAC are changed in place with **Edit** beside it in **Settings → TVs → TV sets**: its pairing and who may use it stay (adding a MAC no longer means removing the set and pairing it again).
+A set's name, address and MAC are changed in place under **Settings → TVs → TV sets**: press the set, then **Name and address**. Its pairing and who may use it stay.
 
 ### Only your home network
 

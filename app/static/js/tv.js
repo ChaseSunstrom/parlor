@@ -194,9 +194,9 @@ function tvMediaKey(name) {
     return false;
   }
   const press = {
-    MediaPlayPause: () => (p ? tvDo({ cmd: "toggle" }) : tvStart()), MediaPlay: () => (p ? tvDo({ cmd: "play" }) : tvStart()), MediaPause: () => tvDo({ cmd: "pause" }),
+    MediaPlayPause: () => tvDo({ cmd: "toggle" }), MediaPlay: () => tvDo({ cmd: "play" }), MediaPause: () => tvDo({ cmd: "pause" }),
     MediaStop: () => (film ? tvBack() : tvDo({ cmd: "stop" })), MediaRewind: () => jump(-30), MediaFastForward: () => jump(30),
-    MediaTrackNext: () => (film ? tvNext() : tvDo({ cmd: "skip", by: 1 })), MediaTrackPrevious: () => (film ? tvDo({ cmd: "seek", to: 0 }) : tvDo({ cmd: "skip", by: -1 })),
+    MediaTrackNext: () => tvDo({ cmd: "skip", by: 1 }), MediaTrackPrevious: () => tvDo({ cmd: "skip", by: -1 }),
     ChannelUp: () => tvPage("up"), ChannelDown: () => tvPage("down"), Subtitle: () => film && tvSubtitles(),
   }[name];
   if (!press) return false;
@@ -249,7 +249,7 @@ async function showTvPair(error = "") {
   $("#gate").innerHTML = `<div class="gate tvpair">${aurora}<div class="gate-card">
       <div class="brand"><img src="logo.svg" alt=""><span>Parlor</span></div>
       <h1>Pair this TV</h1>
-      <p>On your phone or computer, open Parlor, go to <b>You → TVs</b>, enter this under <b>Add a TV</b> and press <b>Pair</b>:</p>
+      <p>On your phone or computer, open Parlor, go to <b>You → TVs</b>, press <b>Add a TV</b> and enter this:</p>
       <div class="tvcode" id="tvCode" role="img" aria-label="Pairing code ${esc(code.split("").join(" "))}">${esc(code.slice(0, 4))}<i></i>${esc(code.slice(4))}</div>
       ${got?.qr ? `<div class="tvqr" role="img" aria-label="The same code as a square to scan">${got.qr}</div><p class="dim">Or point your phone's camera at the square: it opens Parlor with the code filled in.</p>` : ""}
       <p class="dim" id="tvCodeNote">${error ? esc(error) : "The code works once, for five minutes. A new one shows up by itself."}</p>
@@ -359,11 +359,11 @@ function tvDo(m) {
       else if (m.key === "enter") tvOk(document.activeElement);
       else tvMove(m.key);
       break;
-    case "toggle": if (p) p.paused ? tvPlay(p) : p.pause(); break;
-    case "play": if (p) tvPlay(p); break;
+    case "toggle": if (!p) tvStart(); else p.paused ? tvPlay(p) : p.pause(); break;
+    case "play": p ? tvPlay(p) : tvStart(); break;
     case "pause": p?.pause(); break;
     case "seek": if (p) p.currentTime = Math.max(0, m.to ?? p.currentTime + (m.by || 0)); break;
-    case "skip": (m.by || 1) > 0 ? dockSkip() : dockBack(); break;
+    case "skip": if (!tvBox()) (m.by || 1) > 0 ? dockSkip() : dockBack(); else if ((m.by || 1) > 0) tvNext(); else p.currentTime = 0; break; // a film: the next episode, or its start
     case "volume": {
       const v = Math.min(1, Math.max(0, m.to ?? (p?.volume ?? dock.audio.volume) + (m.by || 0)));
       for (const el of new Set([p, dock.audio, dock.spare].filter(Boolean))) { el.volume = v; if (v > 0 && (m.by || 0) >= 0) el.muted = false; } // the dock's two players keep the same level; turning it up takes a mute off

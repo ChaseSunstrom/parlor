@@ -434,7 +434,7 @@ with sync_playwright() as pw:
         other.wait_for_function("byId('tvBar') && !byId('tvBar').hidden && byId('tvBar').textContent.includes('Dawn')", timeout=10000)
         other.click("#tvBar button")
         screen.wait_for_function("dock.audio.paused", timeout=5000)
-        other.wait_for_function("byId('tvBar').textContent.includes('paused')", timeout=5000)
+        other.wait_for_function("byId('tvBar').textContent.includes('Paused')", timeout=5000)
         other.screenshot(path=str(OUT / "remote-bar.png"))
         other.click("#tvBar button")
         screen.wait_for_function("!dock.audio.paused", timeout=5000)
