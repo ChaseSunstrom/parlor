@@ -301,7 +301,10 @@ def start():
         log.warning("Parlor is locked: open it in a browser and enter the passphrase")
         security.on_unlock = lambda: threading.Thread(target=start, daemon=True, name="start").start()
         return
-    core.db()  # creates the tables (and encrypts an old plain database once)
+    try:
+        core.db()  # creates the tables (and encrypts an old plain database once)
+    except wal.Stopped:  # every page says why; ending here would only start it again and again
+        return
     auth.purge()  # sessions nobody came back to
     vault.lock_down(core.DATA)
     private.sweep()  # what a crash mid-change left behind

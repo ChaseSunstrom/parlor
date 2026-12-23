@@ -255,6 +255,8 @@ def db() -> sqlite3.Connection:
     if conn is None or getattr(_local, "path", None) != path:
         path.parent.mkdir(parents=True, exist_ok=True)
         with wal.lock:  # one thread converts an old plain database; the others wait for it
+            if not wal.holds(path):
+                wal.check_start(path, vault.read)
             conn = _connect(path, 30)
             mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
             conn.row_factory = vault.row_type(conn)

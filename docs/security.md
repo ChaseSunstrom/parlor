@@ -45,6 +45,7 @@ Everything Parlor itself writes is encrypted at rest, all with one random 256-bi
     2. If the folder holds one `yeerr.db` and one `yeerr.db-wal`, try them first. They may be whole, and then nothing is missing. Move the `yeerr.db`, `yeerr.db-wal` and `yeerr.db-shm` of the data folder to another folder, and copy the two there: `cp recover-<date>-<time>/yeerr.db recover-<date>-<time>/yeerr.db-wal .`
     3. Start Parlor. If it is healthy (`docker ps`) and your things are there, you are done.
     4. If not, stop it again, remove those three files, and copy a night's one: `cp backups/yeerr-YYYY-MM-DD.db yeerr.db`. What changed since that night is then only in the `recover-` folder.
+  - **If `yeerr.db` is gone** and Parlor still has to tell you of copies, it doesn't start with an empty database: do the steps above. To begin anew on purpose, remove `db-notice.json` too.
   - **When the disk is full** Parlor can't save the files. Its log says so, and it tries again every half minute: make room, and don't restart it before.
   - **What it can't see:** a copy written over `yeerr.db` while Parlor runs (`cp`, not a move) keeps the same file. Parlor may write into it and damage it. Always stop Parlor before you put a database in its place.
 

@@ -47,6 +47,7 @@ SEE = "docs/security.md, “If the database's files are deleted or replaced”"
 STOPPED = {  # what people see on every page
     "mixed": f"Parlor stopped using its database so nothing gets damaged: another program changed the database's files while Parlor ran. An admin finds what to do in {SEE}.",
     "replaced": f"Parlor stopped using its database: another database was put in its place while Parlor ran. A restart carries on with that one; an admin finds more in {SEE}.",
+    "missing": f"Parlor doesn't start: its database is gone, and copies of it are kept. An admin finds what to do in {SEE}.",
     "often": f"Parlor stopped using its database: something keeps deleting the database's files. Everything is saved; an admin finds what to do in {SEE}.",
 }
 TOLD = {  # what an admin reads afterwards; {when}, {where}: the folders with the copies
@@ -113,8 +114,6 @@ def hold(path: Path, connect):
         place=place)
     _held[path] = h
     _lock(h)
-    for left in place.parent.glob("recover-*/check"):  # Parlor was killed while it looked through a copy
-        shutil.rmtree(left, ignore_errors=True)
 
 
 def holds(path: Path) -> bool:
@@ -367,6 +366,18 @@ def look(path: Path, connect, read, write):
         _tell(path, write, {"at": now, "what": what, "folders": kept, "times": times})
         stopped, saving = STOPPED[what], False
         log.error("Parlor stopped using its database (%s). Copies of what it had are in %s. See %s", what, folder, SEE)
+        raise Stopped(stopped)
+
+
+def check_start(path: Path, read):
+    """No database, but a notice nobody read says where copies of it are: an empty one would hide that, and offer the first visitor the
+    admin's account. So nothing is made in its place (Stopped)."""
+    global stopped
+    for left in Path(os.path.realpath(path)).parent.glob("recover-*/check"):  # Parlor was killed while it looked through a copy
+        shutil.rmtree(left, ignore_errors=True)
+    if not path.exists() and (folders := _note(path, read).get("folders")):
+        stopped = STOPPED["missing"]
+        log.error("%s isn't there, and copies of it are in %s: Parlor makes no new one. See %s", path.name, " and ".join(folders), SEE)
         raise Stopped(stopped)
 
 

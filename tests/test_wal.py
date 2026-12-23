@@ -522,12 +522,28 @@ setattr(owner, name, then_killed)
 core.wal_look()
 """)
                     self.assertEqual(out.returncode, 9, out.stderr[-1500:])
-                    if core.setting("a") != "1":
+                    if not self.db.exists():  # no empty database in its place, which would hide it all
+                        self.assertIsInstance(self.thread(core.db), wal.Stopped)
+                        self.assertFalse(self.db.exists())
+                    if wal.stopped or core.setting("a") != "1":
                         folder, = self.data.glob("recover-*")
                         self.assertIn(folder.name, core.notice().get("text", ""), "lost in silence")
                         if step not in ("folder", "copy 1"):
                             self.assertEqual(Unsure.rows_of(self, folder)["a"], "1")
                     self.assertEqual(list(self.data.glob("recover-*/check")), [])
+
+    def test_a_gone_database_with_copies_kept_is_no_first_start(self):
+        """an empty one would offer the admin's account to whoever comes first"""
+        vault.write(self.data / wal.NOTICE, json.dumps({"at": 1790000000, "what": "mixed", "folders": ["recover-old"], "times": []}).encode())
+        env.yeerr.start()  # it doesn't raise: the server would only start again and again
+        c = env.client()
+        for path in ("/api/auth/state", "/api/health"):
+            self.assertEqual((c.get(path).status_code, c.get(path).json()["detail"]), (503, wal.STOPPED["missing"]))
+        self.assertFalse(self.db.exists())
+        self.end()
+        (self.data / wal.NOTICE).unlink()  # on purpose, as the docs say
+        core.db()
+        self.assertTrue(self.db.exists())
 
     def test_something_that_keeps_deleting_them_ends_in_a_stop_not_in_a_loop(self):
         core.set_setting("a", "1")
