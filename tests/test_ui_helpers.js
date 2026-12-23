@@ -105,7 +105,7 @@ console.log("only Parlor's own files ok");
   for (const f of ["/a.jpg", "/c.jpg", "/d.jpg", "Plot A", "Plot C", "Plot D"]) assert.ok(on.includes(f), `on still shows ${f}: watched, started, or the one playing`);
   for (const f of ["/b.jpg", "Plot B"]) assert.ok(!on.includes(f), `on hides ${f}`);
   assert.ok(on.includes("Two"), "the name stays");
-  assert.ok(grab(js("settings.js"), 'check("pSpoilers"', ")").length > 10 && /keep\("#pSpoilers", "spoilers"/.test(js("settings.js")), "a setting turns it on");
+  assert.ok(/\["pSpoilers", "spoilers", /.test(js("settings.js")), "a setting turns it on");
   assert.strictEqual(require("vm").runInNewContext(`(() => { ${grab(core, "const PREF_DEFAULTS =", "};\n")} return PREF_DEFAULTS.spoilers; })()`), false, "off until asked");
   console.log("spoiler shield ok");
 }

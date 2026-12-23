@@ -35,10 +35,6 @@ const crow = (c, note) => `<li class="crow"><a href="#/channel/${esc(c.id)}">${f
 const lcard = (p) => card({ href: `#/ytlist/${esc(p.id)}`, shape: "wide", cls: "list", art: p.thumb, title: p.title || "Playlist", sub: p.channel || "", len: p.count ? plural(p.count, "video") : "Playlist" });
 const hideShorts = (items) => (pref("hideShorts") ? items.filter((v) => !v.short) : items);
 const vgrid = (items, opts) => (items.length ? `<div class="vgrid">${items.map((v) => vcard(v, opts)).join("")}</div>` : "");
-document.addEventListener("error", (e) => { // a picture that isn't there: the video's name stands in its place, as on any other card
-  const box = e.target.closest?.(".card.video .jart");
-  if (box && !box.querySelector(".noart")) box.insertAdjacentHTML("afterbegin", noArt(box.nextElementSibling?.textContent || ""));
-}, true);
 
 /* ---------- what a video's ⋯ offers ---------- */
 

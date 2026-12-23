@@ -46,6 +46,11 @@ def did(method, path):
     return any(a[0] == method and re.search(path, a[1]) for a in asked)
 
 
+def until(page, of, n):
+    """there are n of them, at the latest in five seconds (a busy machine)"""
+    page.wait_for_function("([of, n]) => document.querySelectorAll(of).length === n", arg=[of, n], timeout=5000)
+
+
 def go(page, address, wait):
     page.goto(base + address)
     page.wait_for_selector(wait, timeout=15000)
@@ -69,10 +74,11 @@ with sync_playwright() as pw:
         go(p, "/#/yt/later", "main article")
         n, name = p.locator("main article").count(), p.locator("main article .t").first.inner_text()
         more(p, "main article", "Watch later")
-        gone = p.locator("main article").count() == n - 1 and did("DELETE", "me/later/") and f"{n - 1} video" in p.inner_text("main")
+        until(p, "main article", n - 1)
+        gone = did("DELETE", "me/later/") and f"{n - 1} video" in p.inner_text("main")
         p.click("#toast button")
-        p.wait_for_timeout(400)
-        return gone and p.locator("main article").count() == n and p.locator("main article .t").first.inner_text() == name and did("POST", "me/later$") and f"{n} videos" in p.inner_text("main")
+        until(p, "main article", n)
+        return gone and p.locator("main article .t").first.inner_text() == name and did("POST", "me/later$") and f"{n} videos" in p.inner_text("main")
     check("Watch later: a video taken out leaves the page, and Undo puts it back where it was", later)
 
     def clear():
@@ -93,8 +99,8 @@ with sync_playwright() as pw:
         more(p, "[data-queue] article", "Delete the file")
         first = not did("DELETE", "yt/library/") and VIDEOS[0][0] in p.inner_text("dialog[open]")
         p.click("dialog[open] [data-yes]")
-        p.wait_for_timeout(400)
-        return first and did("DELETE", "yt/library/") and p.locator("[data-queue] article").count() == n - 1
+        until(p, "[data-queue] article", n - 1)
+        return first and did("DELETE", "yt/library/")
     check("Downloaded: a file goes only after a question that names it", delete)
 
     def download():
