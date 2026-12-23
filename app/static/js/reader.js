@@ -55,15 +55,16 @@ async function showJfRead(t, [id]) {
   await new Promise((ok) => { const seen = new ResizeObserver(() => { if (page.clientHeight > 100 || !page.isConnected) { seen.disconnect(); ok(); } }); seen.observe(page); }); // epub.js measures it once, so not before it is there
   if (t !== ticket) return;
   const book = (jfBook = ePub(buf));
+  const room = () => { const pad = getComputedStyle(page); return [page.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight), page.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom)]; };
   const rendition = book.renderTo(page, { width: "100%", height: "100%", flow: "paginated", spread: "auto", allowScriptedContent: false });
   const css = getComputedStyle(document.body);
   const bg = css.getPropertyValue("--bg").trim();
   rendition.themes.default({ html: { background: bg, "color-scheme": css.getPropertyValue("color-scheme").trim() || "dark" },
     body: { color: css.getPropertyValue("--text").trim(), background: bg, "font-family": "Georgia, 'Iowan Old Style', serif", "line-height": "1.65" },
     a: { color: css.getPropertyValue("--link").trim() }, "img, svg": { "max-width": "100%" } });
-  let size = pref("bookSize") || 100;
+  let size = pref("bookSize") || (isTv() && document.documentElement.dataset.old ? 150 : 100); // a TV's zoom doesn't reach into the book in an engine of 2022
   rendition.themes.fontSize(`${size}%`);
-  const resize = (d) => { size = Math.min(180, Math.max(70, size + d)); setPref("bookSize", size); rendition.themes.fontSize(`${size}%`); setTimeout(() => keep && t === ticket && rendition.display(keep), 80); };
+  const resize = (d) => { size = Math.min(200, Math.max(70, size + d)); setPref("bookSize", size); rendition.themes.fontSize(`${size}%`); setTimeout(() => keep && t === ticket && rendition.display(keep), 80); };
   /* The place is the one a person turned to (keep): a phone turned on its side and back shows other pages, and comes back to the very same line */
   let keep = pref(`book:${id}`) || "", turning = false;
   const turn = (d) => { turning = true; d < 0 ? rendition.prev() : rendition.next(); };
@@ -112,14 +113,13 @@ async function showJfRead(t, [id]) {
     if (loc.atEnd && !finished) { finished = true; post("/api/jf/progress", { id: x.id, played: true }).catch(() => {}); }
   });
   let again = 0, was = `${page.clientWidth} ${page.clientHeight}`;
-  const room = new ResizeObserver(() => { // a song's bar came or went under it
+  const grown = new ResizeObserver(() => { // a song's bar came or went under it
     const now = `${page.clientWidth} ${page.clientHeight}`;
     if (now === was || !page.clientHeight || jfBook !== book) return;
     was = now;
-    const pad = getComputedStyle(page);
-    rendition.resize(page.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight), page.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom));
+    rendition.resize(...room());
   });
-  room.observe(page);
+  grown.observe(page);
   rendition.on("resized", () => { clearTimeout(again); again = setTimeout(() => t === ticket && rendition.display(keep || undefined), 60); }); // epub.js empties the page as it measures again: also before the first one was there, which left it blank
   const parts = []; // the book's contents
   book.loaded.navigation.then((nav) => {

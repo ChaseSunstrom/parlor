@@ -66,8 +66,9 @@ def play(p):
 def end_clear(pg):
     """a long page scrolled to its end: its last row sits above the small player, where it can be clicked"""
     pg.evaluate("""document.querySelector('#view').insertAdjacentHTML('beforeend', '<div id="tall" style="height:2400px"></div><button id="lastRow">last</button>')""")
-    pg.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
-    pg.wait_for_timeout(300)
+    for _ in range(3):  # the page may still be on its way, and starts at its top when it is there
+        pg.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        pg.wait_for_timeout(300)
     got = pg.evaluate("""(() => { const r = document.querySelector('#lastRow').getBoundingClientRect(), bar = document.querySelector("#mini").getBoundingClientRect();
       return r.bottom <= bar.top || { row: Math.round(r.bottom), bar: Math.round(bar.top) }; })()""")
     pg.evaluate("document.querySelector('#tall').remove(); document.querySelector('#lastRow').remove(); scrollTo(0, 0)")
@@ -82,7 +83,7 @@ try:
         p.evaluate("go('#/jf')")
         p.wait_for_selector("#mini video", timeout=10000)
         p.wait_for_selector("#view .jcard, #view .jart", timeout=20000)
-        small = p.evaluate("""(() => { const m = document.querySelector('#mini .player').getBoundingClientRect();
+        small = p.evaluate("""(() => { const m = document.querySelector('#mini').getBoundingClientRect();
           return { same: document.querySelector('#mini video') === film, playing: !film.paused, alive: jfp !== null, page: !document.querySelector('#view #jfVideo'),
                    corner: m.right > innerWidth - 40 && m.bottom > innerHeight - 40 && m.width < innerWidth / 2 }; })()""")
         checks["a film left while it plays keeps playing small in the bottom-right corner, the same player, as the next page shows"] = all(small.values()) or small
