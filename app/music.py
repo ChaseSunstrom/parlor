@@ -930,6 +930,7 @@ class Watched:
         self.downloader = make()
         self.made_as = (SETTINGS["format"], SETTINGS["bitrate"])
         self.output = None  # the running job's output template; None is the usual one
+        self.swap = threading.Lock()  # a batch ending, and giving it up: one of the two closes its loop, whichever comes second
 
     def download_multiple_songs(self, songs):
         now = (SETTINGS["format"], SETTINGS["bitrate"])
@@ -949,7 +950,9 @@ class Watched:
                 out["results"] = downloader.download_multiple_songs(songs)
             except BaseException as exc:  # handed back to the caller below
                 out["error"] = exc
-            if self.downloader is not downloader:  # it hung and was replaced while it ran: its loop and threads go now
+            with self.swap:
+                out["over"], given_up = True, self.downloader is not downloader
+            if given_up:  # it hung and was replaced while it ran: its loop and threads go now
                 done_with(downloader)
 
         batch = threading.Thread(target=go, daemon=True, name="download-batch")
@@ -957,9 +960,15 @@ class Watched:
         batch.join(BATCH_LIMIT)
         if batch.is_alive():
             log.error("A batch of %d songs hung for %d min; starting a fresh downloader", len(songs), BATCH_LIMIT // 60)
-            if loop is not None:
-                loop.call_soon_threadsafe(loop.stop)  # ends the stuck run_until_complete
-            self.downloader = None
+            with self.swap:
+                over, self.downloader = out.get("over"), None
+            if over:  # it ended in this very moment, and didn't know it was given up
+                done_with(downloader)
+            elif loop is not None:
+                try:
+                    loop.call_soon_threadsafe(loop.stop)  # ends the stuck run_until_complete
+                except RuntimeError:  # it ended meanwhile, and closed it
+                    pass
             try:
                 self.downloader = self.make()
             except Exception:  # retried on the next batch

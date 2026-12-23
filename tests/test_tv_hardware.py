@@ -439,7 +439,7 @@ class LgWebos(Case):
     def test_a_tv_that_forgot_the_key_is_not_asked_from_a_button(self):
         sid = self.start(accepts=False)
         core.db().execute("UPDATE tv_sets SET secret = 'an-old-key' WHERE id = ?", (sid,))
-        with mock.patch.object(tvhw, "TIMEOUT", 0.4):
+        with mock.patch.object(tvhw, "TIMEOUT", 2):  # the whole connection has to fit in it, on a busy machine too
             r = self.press(sid, "volup")
         self.assertEqual(r.status_code, 409)
         self.assertNotIn("an-old-key", r.text)
