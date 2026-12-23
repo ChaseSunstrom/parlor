@@ -1,182 +1,157 @@
 /* Whole sets through Seerr: a film collection, a studio's films, a network's shows, a keyword's titles; and asking
    for everything that's missing at once. The server counts first, you confirm, and Downloads shows how it goes. */
 
-const SET_KIND = { collection: "Film collection", studio: "Studio", network: "Network", keyword: "Keyword" };
+const SET_KIND = { collection: "Film collection", studio: "Studio", network: "Network", keyword: "Theme" };
 const SET_ACTIVE = ["queued", "running"];
 const setHref = (kind, id) => `#/set/${esc(kind)}/${esc(id)}`;
 const setFilters = {}; // what you narrowed each set to, kept while the app is open
 const titlesOf = (n, media) => plural(n, media === "tv" ? "show" : "film");
 
-function setCard(a) {
-  return `<a class="pcard setcard" href="${setHref(a.kind, a.id)}">
-    <div class="poster">${a.poster ? `<img src="${esc(artUrl(a.poster))}" alt="" loading="lazy">` : `<span class="noart">${esc(a.name)}</span>`}
-      ${a.have ? `<span class="pill available"><span class="dot"></span>${a.have} in your library</span>` : ""}</div>
-    <span class="t">${esc(a.name)}</span></a>`;
-}
+const setCard = (a) => askTile({ href: setHref(a.kind, a.id), cls: "pcard setcard", art: a.poster, title: a.name, sub: a.have ? `${a.have} in your library` : "" });
 /* a studio's or network's logo, light on dark and dark on light */
-const setLogo = (a) => (a.logo ? `<picture><source media="(prefers-color-scheme: light)" srcset="${esc(a.logo_dark)}"><img src="${esc(a.logo)}" alt="${esc(a.name)}" loading="lazy"></picture>` : `<span>${esc(a.name)}</span>`);
+const setLogo = (a) => (a.logo ? `<picture>${onTv() ? "" : `<source media="(prefers-color-scheme: light)" srcset="${esc(artUrl(a.logo_dark))}">`}<img src="${esc(artUrl(a.logo))}" alt="${esc(a.name)}" loading="lazy"></picture>` : `<span>${esc(a.name)}</span>`);
 const logoTile = (a) => `<a class="logotile" href="${setHref(a.kind, a.id)}" title="${esc(a.name)}">${setLogo(a)}</a>`;
 const setChips = (list) => list.map((a) => `<a href="${setHref(a.kind, a.id)}">${esc(a.name)}</a>`).join("");
 
 async function showSets(t) {
-  const s = await checkSeerr();
-  if (s !== true && !s.connected) return notConnected(t, s.reason);
-  const head = `<section class="home">${aurora}<h1>Collections</h1>
-    <p>Whole franchises, a studio's films, a network's shows. Open one to see what you have and request the rest in one go.</p>${subnav()}
-    <form class="setfind" id="setFind" role="search"><input class="input" id="setQ" type="search" placeholder="Find a studio or a theme: heist, time travel, based on a novel…" aria-label="Find a studio or a theme"></form>
-    <nav class="chips" id="setFound" hidden></nav></section>`;
-  paint(t, `${head}<div class="wrap">${skeletons(8, "p", "pgrid")}</div>`);
+  const head = askPage("Collections");
+  if (!keepScroll) paint(t, `${head}<div class="wrap" aria-busy="true">${askWaits()}</div>`);
+  if (!(await seerrReady(t, "Collections"))) return;
   const d = await api("/api/seerr/sets");
-  if (t !== ticket) return;
-  const q = $("#setQ").value;
-  paint(t, `${head}<div class="wrap">
-      ${shelf("Franchises", d.franchises.length ? `<div class="pgrid">${d.franchises.map(setCard).join("")}</div>` : "")}
-      ${shelf("Studios", d.studios.length ? `<div class="logogrid">${d.studios.map(logoTile).join("")}</div>` : "")}
-      ${shelf("Networks", d.networks.length ? `<div class="logogrid">${d.networks.map(logoTile).join("")}</div>` : "")}
-    </div>`);
-  $("#setQ").value = q;
-  $("#setFind").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const text = $("#setQ").value.trim();
-    if (!text) return;
-    const r = await api(`/api/seerr/sets/search?q=${encodeURIComponent(text)}`).catch((err) => { toast(err.message); return null; });
-    const box = $("#setFound");
-    if (!r || !box) return;
-    box.hidden = false;
-    box.innerHTML = setChips([...r.studios, ...r.keywords]) || `<span class="dim">No studio or theme matches “${esc(text)}”.</span>`;
-  });
+  const strip = (items, tile) => (items.length ? `<div class="pstrip${tile === logoTile ? " logos" : ""}">${items.map(tile).join("")}</div>` : "");
+  const rows = shelf("Films that belong together", strip(d.franchises, setCard)) + shelf("Studios", strip(d.studios, logoTile)) + shelf("Networks", strip(d.networks, logoTile));
+  const find = onTv() ? "" : `<button class="ghost askfind" id="setFindOpen">${ICON.find}<span>Find a studio or a theme</span></button>`; // a theme is typed: not with a remote
+  paint(t, `${head}<div class="wrap">${rows ? find + rows : stateBox({ icon: ICON.shelf, title: "No collections yet", text: "They come from the films in your library.", action: find })}</div>`);
+  $("#setFindOpen")?.addEventListener("click", findSet);
+}
+/** a studio or a theme by its name */
+function findSet() {
+  const d = sheet({ label: "Find a studio or a theme", html: `<form id="setFind" role="search"><h2>Find a studio or a theme</h2>
+    <input class="input" id="setQ" type="search" placeholder="Heist, time travel, a studio" aria-label="A studio or a theme" enterkeyhint="search" autocomplete="off" required>
+    <nav class="chips wrapped" id="setFound" aria-live="polite"></nav></form>` });
+  $("#setQ").focus();
+  const box = $("#setFound", d);
+  let typed = 0, asked = "";
+  const look = async () => {
+    const text = $("#setQ", d).value.trim();
+    clearTimeout(typed);
+    if (!text || text === asked) return;
+    asked = text;
+    let html;
+    try { const r = await api(`/api/seerr/sets/search?q=${encodeURIComponent(text)}`); html = setChips([...r.studios, ...r.keywords]) || `<p class="dim">Nothing is called “${esc(text)}”.</p>`; } catch (err) { asked = ""; html = `<p class="dim">${esc(err.message)}</p>`; }
+    if (text === $("#setQ", d).value.trim()) box.innerHTML = html;
+  };
+  $("#setQ", d).addEventListener("input", () => { clearTimeout(typed); typed = setTimeout(look, 450); });
+  $("form", d).addEventListener("submit", (e) => { e.preventDefault(); look(); });
 }
 
+/* what a set is narrowed to: a decade, a rating, what's out. Chosen, never typed, so a remote can do it */
+const SET_YEARS = () => { const now = Math.floor(new Date().getFullYear() / 10) * 10; return [["", "Any year"], ...Array.from({ length: (now - 1970) / 10 + 1 }, (_, i) => [String(now - 10 * i), `${now - 10 * i}s`]), ["old", "Before 1970"]]; };
+const setSpan = (y) => (!y ? {} : y === "old" ? { year_to: 1969 } : { year_from: +y, year_to: +y + 9 });
+
 async function showSet(t, [kind, id]) {
-  const f = (setFilters[`${kind}/${id}`] ??= { media: "movie", year_from: "", year_to: "", rating: 0, released: true });
-  const body = () => ({ media: f.media, rating: +f.rating, released: f.released, ...(f.year_from ? { year_from: +f.year_from } : {}), ...(f.year_to ? { year_to: +f.year_to } : {}) });
+  const f = (setFilters[`${kind}/${id}`] ??= { media: "movie", years: "", rating: "0", released: true });
+  const body = () => ({ media: f.media, rating: +f.rating, released: f.released, ...setSpan(f.years) });
   const load = (page) => api(`/api/seerr/sets/${encodeURIComponent(kind)}/${encodeURIComponent(id)}?${new URLSearchParams({ ...body(), page })}`);
-  let d = await load(1), pageNo = 1;
-  const bar = `<form class="setbar" id="setBar">
-      ${kind === "keyword" ? `<label><span>Show</span><select class="input" name="media"><option value="movie">Films</option><option value="tv"${f.media === "tv" ? " selected" : ""}>Shows</option></select></label>` : ""}
-      <label><span>From</span><input class="input" name="year_from" type="number" inputmode="numeric" min="1870" max="2200" placeholder="year" value="${esc(f.year_from)}"></label>
-      <label><span>To</span><input class="input" name="year_to" type="number" inputmode="numeric" min="1870" max="2200" placeholder="year" value="${esc(f.year_to)}"></label>
-      <label><span>Rated</span><select class="input" name="rating">${[[0, "Any"], [6, "6 and up"], [7, "7 and up"], [8, "8 and up"]].map(([v, l]) => `<option value="${v}"${+f.rating === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="check"><input type="checkbox" name="released"${f.released ? " checked" : ""}> Only what's out</label>
-      <span class="grow"></span><strong id="setCount"></strong>
-      ${d.can_request ? `<button class="primary" type="button" id="askAll">Request all missing</button>` : `<small>Your account isn't linked to Seerr yet; ask an admin.</small>`}
-    </form>`;
-  const head = kind === "collection"
-    ? hero({ kind: SET_KIND[kind], title: d.name, backdrop: d.backdrop, image: d.poster, poster: true, meta: "", blurb: d.overview, action: "" })
-    : `<section class="home">${aurora}<div class="kind">${SET_KIND[kind] || ""}</div>${d.logo ? `<div class="setlogo">${setLogo(d)}</div><h1 class="sr">${esc(d.name)}</h1>` : `<h1>${esc(d.name)}</h1>`}</section>`;
-  paint(t, `${head}<div class="wrap">${bar}
-      <div class="pgrid" id="setGrid"></div>
-      <div class="actions" style="justify-content:center;margin-top:30px"><button class="ghost" id="setMore">Load more</button></div></div>`);
+  let [d] = await Promise.all([load(1), askAllowed()]), pageNo = 1, stop = () => {};
+  const action = actBar(d.can_request ? `<button class="primary" id="askAll">${ICON.plus}Request all that's missing</button>` : ASK_WHOM);
+  const head = d.logo ? `<section class="home sethead"><h1 class="sr">${esc(d.name)}</h1><div class="kind">${SET_KIND[kind] || ""}</div><div class="setlogo">${setLogo(d)}</div>${action}</section>`
+    : hero({ kind: SET_KIND[kind] || "", title: d.name, backdrop: d.backdrop, image: d.poster, poster: true, meta: "", blurb: d.overview, action });
+  paint(t, `${head}<div class="wrap">
+      <div class="picks"><span class="n" id="setCount" aria-live="polite"></span><button class="ghost setfilter" id="setFilter" aria-haspopup="dialog">${ICON.filter}<span></span></button></div>
+      <div class="pgrid" id="setGrid"></div><div class="sentinel" id="setEnd"></div></div>`);
   if (t !== ticket) return;
+  const cards = (items) => items.map((x) => pcard(x, false)).join("");
   const draw = () => {
-    $("#setGrid").innerHTML = d.items.map(pcard).join("") || `<div class="empty-state" style="grid-column:1/-1"><strong>Nothing fits</strong>Widen the years or the rating.</div>`;
+    stop();
+    $("#setGrid").innerHTML = cards(d.items);
+    $("#setEnd").innerHTML = d.items.length ? "" : stateBox({ icon: ICON.filter, title: "Nothing fits", text: "Widen the years or the rating." });
     $("#setCount").textContent = titlesOf(d.total, d.media);
-    $("#setMore").hidden = pageNo >= d.pages;
+    const n = [f.years, +f.rating, !f.released].filter(Boolean).length;
+    $("#setFilter span").textContent = n ? `Filter · ${n}` : "Filter";
+    if ($("#setShow")) $("#setShow").textContent = d.total ? `Show ${titlesOf(d.total, d.media)}` : "Nothing fits";
+    stop = pageNo < d.pages ? askMore(t, $("#setGrid"), $("#setEnd"), async () => (pageNo < d.pages ? cards((await load(++pageNo).catch((err) => { pageNo--; throw err; })).items) : "")) : () => {};
   };
   draw();
-  $("#setBar").addEventListener("change", async (e) => {
-    if (!e.target.reportValidity()) return;
-    f[e.target.name] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
-    try { d = await load(pageNo = 1); if (t === ticket) draw(); } catch (err) { toast(err.message); }
-  });
-  $("#setBar").addEventListener("submit", (e) => e.preventDefault());
-  $("#setMore").addEventListener("click", async (e) => {
-    e.target.disabled = true;
-    const next = await load(++pageNo).catch((err) => { toast(err.message); pageNo--; return null; });
-    e.target.disabled = false;
-    if (!next || t !== ticket) return;
-    $("#setGrid").insertAdjacentHTML("beforeend", next.items.map(pcard).join(""));
-    $("#setMore").hidden = pageNo >= next.pages;
+  $("#setFilter").addEventListener("click", () => {
+    const field = (name, label, options) => `<label class="field"><span>${label}</span><select class="input" name="${name}">${options.map(([v, l]) => `<option value="${v}"${String(f[name]) === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+    const box = sheet({ label: "Filter", html: `<form id="setBar"><h2>Filter</h2>${kind === "keyword" ? field("media", "Show", [["movie", "Films"], ["tv", "Shows"]]) : ""}
+      ${field("years", "Years", SET_YEARS())}${field("rating", "Rated", [["0", "Any"], ["6", "6 and up"], ["7", "7 and up"], ["8", "8 and up"]])}
+      <label class="check"><input type="checkbox" name="released"${f.released ? " checked" : ""}><span>Only what's out</span></label>
+      <div class="actions"><button class="primary" id="setShow">Show ${titlesOf(d.total, d.media)}</button></div></form>` });
+    let turn = 0;
+    $("form", box).addEventListener("change", async (e) => {
+      f[e.target.name] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+      const mine = ++turn;
+      try { const got = await load(1); if (t === ticket && mine === turn) { d = got; pageNo = 1; draw(); } } catch (err) { toast(err.message); }
+    });
+    $("form", box).addEventListener("submit", (e) => { e.preventDefault(); box.close(); });
   });
   $("#askAll")?.addEventListener("click", async (e) => {
-    e.target.disabled = true;
+    const b = e.currentTarget;
+    b.disabled = true;
     try { await askForSet(await post("/api/seerr/sets/plan", { kind, id: +id, ...body() }), d.media); } catch (err) { toast(err.message); }
-    e.target.disabled = false;
+    b.disabled = false;
   });
 }
 
 /* what would be requested, counted by the server; nothing is sent until you confirm */
 function askForSet(p, media) {
-  const LEFT = { there: "already in your library", partly: "partly there (pick seasons on their pages)", requested: "already requested", blocked: "blocked in Seerr" };
+  const LEFT = { there: "already in your library", partly: "partly there (choose seasons on their pages)", requested: "already requested", blocked: "blocked in Seerr" };
   const left = Object.entries(p.left_out).map(([k, n]) => `${n} ${LEFT[k] || k}`).join(" · ");
   if (!p.count) { toast(left ? `Nothing is missing from ${p.name}: ${left}` : `Nothing in ${p.name} fits`); return; }
-  const box = $("#setAsk");
-  box.innerHTML = `<form method="dialog">
+  const box = sheet({ id: "setAsk", label: `Request ${titlesOf(p.count, media)}`, html: `<form>
       <h2>Request ${titlesOf(p.count, media)}?</h2>
-      <p>Everything missing from <strong>${esc(p.name)}</strong>, requested as you, one at a time. Seerr's approval and limits apply to each.</p>
-      <ul class="asklist">${p.titles.map((x) => `<li>${img(x.poster)}<span>${esc(x.title)}</span><small>${esc(x.year || "")}</small></li>`).join("")}</ul>
-      ${left ? `<p class="dim">Left out: ${esc(left)}.</p>` : ""}
-      ${p.more ? `<p class="dim">This set is bigger than one go: these are the first ${p.count} missing. Narrow it by year or rating, or come back for the rest.</p>` : ""}
-      <div class="actions"><button class="primary" value="go">Request ${titlesOf(p.count, media)}</button><button class="ghost" value="" autofocus>Cancel</button></div>
-    </form>`;
-  box.returnValue = "";
-  box.showModal();
-  return new Promise((done) => box.addEventListener("close", async () => {
-    if (box.returnValue === "go") {
-      try {
-        await post("/api/seerr/sets/request", { plan: p.plan });
-        toast(`Requesting ${titlesOf(p.count, media)} from ${p.name}`, true);
-        pollSets(true);
-      } catch (err) { toast(err.message); }
-    }
-    done();
-  }, { once: true }));
+      <p class="dim">What's missing from ${esc(p.name)}.${left ? ` Left out: ${esc(left)}.` : ""}${p.more ? ` These are the first ${p.count}: come back for the rest, or filter by years.` : ""}</p>
+      <ul class="asklist">${p.titles.map((x) => `<li>${x.poster ? img(x.poster) : noPic(x.title)}<span>${esc(x.title)}</span><small>${esc(x.year || "")}</small></li>`).join("")}</ul>
+      <div class="actions askdo"><button type="button" class="ghost" data-no>Cancel</button><button class="primary">Request ${titlesOf(p.count, media)}</button></div>
+    </form>` });
+  $("[data-no]", box).addEventListener("click", () => box.close());
+  return new Promise((done) => {
+    let yes = false;
+    $("form", box).addEventListener("submit", (e) => { e.preventDefault(); yes = true; box.close(); });
+    box.addEventListener("close", async () => {
+      if (yes) {
+        try {
+          await post("/api/seerr/sets/request", { plan: p.plan });
+          toast(`Requesting ${titlesOf(p.count, media)} from ${p.name}`, true);
+          pollSets(true);
+        } catch (err) { toast(err.message); }
+      }
+      done();
+    }, { once: true });
+  });
 }
 
 /* ---------- in Downloads ---------- */
 
-let setJobs = [], setShape = "", setAt = 0;
-const setExpanded = new Set();
+let setJobs = [], setAt = 0;
 function setJobState(j) {
   if (SET_ACTIVE.includes(j.status)) return j.done ? `Requested ${j.requested} of ${j.total}${j.skipped ? `, ${j.skipped} already covered` : ""}` : "Waiting to start";
   const not = j.left + j.waiting;
   return [j.status === "stopped" && (j.note || "Stopped"), `${j.requested} requested`, j.skipped && `${j.skipped} already covered`, j.failed && `${j.failed} failed`, not && `${not} not asked for yet`].filter(Boolean).join(" · ");
 }
-function setJobItem(j) {
-  const active = SET_ACTIVE.includes(j.status), notes = j.titles.filter((x) => x.why), again = !active && j.failed + j.left + j.waiting > 0;
-  return `<li class="job set" data-k="${esc(j.id)}">
-    <div class="blank">${ICON.film}</div>
-    <div>
-      <strong><a href="${setHref(j.kind, j.set)}">${esc(j.name)}</a></strong>
-      <span class="sub">${esc(`Request all · ${plural(j.total, "title")}`)}</span>
-      ${active ? `<div class="meter"><i style="width:${(100 * j.done / j.total).toFixed(1)}%"></i></div>` : ""}
-      <span class="state ${j.status === "stopped" || j.failed ? "failed" : j.status === "done" ? "done" : ""}">${esc(setJobState(j))}</span>
-      ${notes.length ? `<details data-setjob="${esc(j.id)}"${setExpanded.has(j.id) ? " open" : ""}><summary>${plural(notes.length, "title")} not requested</summary>
-        <ol class="songs">${notes.map((x) => `<li class="${x.state === "failed" ? "failed" : ""}"><span><a href="#/${esc(x.type)}/${esc(x.id)}">${esc(x.title)}</a></span><span class="st">${esc(x.why)}</span></li>`).join("")}</ol></details>` : ""}
-    </div>
-    ${active ? `<button class="stop" data-setstop="${esc(j.id)}">Stop</button>`
-      : `<span class="job-actions">${again ? `<button class="stop retry" data-setretry="${esc(j.id)}">${j.status === "stopped" ? "Carry on" : "Retry"}</button>` : ""}
-          <button class="icon-btn" data-setstop="${esc(j.id)}" aria-label="Remove">${ICON.x}</button></span>`}
-  </li>`;
-}
+const setRow = (j) => {
+  const active = SET_ACTIVE.includes(j.status), notes = j.titles.filter((x) => x.why), again = !active && j.failed + j.left + j.waiting > 0, at = `/api/seerr/sets/jobs/${j.id}`, look = () => pollSets(true);
+  return { key: j.id, image: null, icon: ICON.shelf, title: j.name, href: setHref(j.kind, j.set), bad: j.status === "stopped" || j.failed > 0, done: j.status === "done" && !j.failed, state: setJobState(j), pct: active ? j.done / j.total : null,
+    end: [active ? "Stop" : "Remove", ICON.x, () => jobDo(del(at), "", look)],
+    more: again ? [[j.status === "stopped" ? "Carry on" : "Try again", "", () => jobDo(post(`${at}/retry`), "", look)], ["Remove from the list", "", () => jobDo(del(at), "", look)]] : null,
+    extra: notes.length ? { what: `${plural(notes.length, "title")} not requested`, html: notes.map((x) => `<li class="${x.state === "failed" ? "failed" : ""}"><span><a href="#/${esc(x.type)}/${esc(x.id)}">${esc(x.title)}</a></span><span class="st">${esc(x.why)}</span></li>`).join("") } : null };
+};
 function renderSets() {
-  $("#setHead").hidden = $("#setJobs").hidden = !setJobs.length;
-  const shape = JSON.stringify(setJobs);
-  if (shape !== setShape) { setShape = shape; $("#setJobs").innerHTML = setJobs.map(setJobItem).join(""); }
+  $("#setGroup").hidden = !setJobs.length;
+  drawJobs($("#setJobs"), setJobs.map(setRow));
 }
-// its own clock, like the *arr queue: quick while a set is going or the drawer is open, every half minute otherwise
+// its own clock, like the *arr queue: quick while a set is going or the panel is open, every half minute otherwise
 async function pollSets(now) {
-  if (ME?.sections?.media === false || document.hidden) return;
+  if (ME?.sections?.media === false || document.hidden || onTv()) return;
   const busy = setJobs.some((j) => SET_ACTIVE.includes(j.status));
-  if (!now && Date.now() - setAt < (busy ? 1500 : drawer.classList.contains("open") ? 4000 : 30000)) return;
+  if (!now && Date.now() - setAt < (busy ? 1500 : queueOpen() ? 4000 : 30000)) return;
   setAt = Date.now();
   try { setJobs = (await api("/api/seerr/sets/jobs")).jobs; } catch { return; }
   renderSets();
   drawCount();
 }
-$("#setJobs").addEventListener("toggle", (e) => {
-  const id = e.target.dataset.setjob;
-  if (id) e.target.open ? setExpanded.add(id) : setExpanded.delete(id);
-}, true);
-document.addEventListener("click", (e) => {
-  const stop = e.target.closest("[data-setstop]"), again = e.target.closest("[data-setretry]");
-  if (stop) { stop.disabled = true; del(`/api/seerr/sets/jobs/${stop.dataset.setstop}`).then(() => pollSets(true), (err) => { stop.disabled = false; toast(err.message); }); }
-  if (again) { again.disabled = true; post(`/api/seerr/sets/jobs/${again.dataset.setretry}/retry`).then(() => pollSets(true), (err) => { again.disabled = false; toast(err.message); }); }
-});
-$("#clearDone").addEventListener("click", async () => {
-  await Promise.all(setJobs.filter((j) => j.status === "done").map((j) => del(`/api/seerr/sets/jobs/${j.id}`).catch(() => {})));
-  pollSets(true);
-});
 setInterval(() => { if (ME) pollSets(); }, 1500);
 
 page("sets", showSets, "media");
