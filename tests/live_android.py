@@ -89,7 +89,8 @@ printf 'avd.ini.encoding=UTF-8\\npath=/tmp/avd/p.avd\\ntarget=android-34\\n' > /
 printf '%s\\n' image.sysdir.1=system-images/android-34/google_apis/x86_64/ abi.type=x86_64 hw.cpu.arch=x86_64 hw.cpu.ncore=2 \\
   hw.ramSize=2048 hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=440 hw.keyboard=yes hw.gpu.enabled=yes \\
   hw.gpu.mode=swiftshader_indirect disk.dataPartition.size=4G > /tmp/avd/p.avd/config.ini
-/opt/android-sdk/emulator/emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on \\
+# -HardwareDecoder: a film is decoded by Android itself; the emulator's own decoder now and then hangs the whole of it
+/opt/android-sdk/emulator/emulator -avd p -feature -HardwareDecoder -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on \\
   -memory 2048 -cores 2 -ports {CONSOLE},{CONSOLE + 1} > /tmp/emu.log 2>&1 &
 export ANDROID_SERIAL=emulator-{CONSOLE}
 adb wait-for-device
