@@ -129,12 +129,14 @@ console.log("only Parlor's own files ok");
     assert.strictEqual(JSON.stringify(sent), JSON.stringify([["/api/jf/progress", { id: "ab12", position: 0 }], "jfhome", "tvhome"]), "position 0, not 'watched', and the kept rows (the Library's and Home's) are dropped");
     assert.strictEqual(removed, 1, "the card goes");
   }).catch((err) => { console.error(err); process.exit(1); });
-  const home = js("home.js"), calls = [], tile = { dataset: { i: 0 }, closest: () => ({ dataset: { r: 0 } }) };
-  assert.ok(/row\.key === "continue" \? tvhTile\(x, i\)\.replace\(.*hhDrop\(x\)/.test(home), "Home's Continue watching tiles carry the x");
-  const ctx = { HH: { rows: [] }, del: (u) => (calls.push(u), Promise.resolve()), post: (u, b) => (calls.push([u, b]), Promise.resolve()), forgetLast() {}, route() {}, toast() {} };
-  require("vm").runInNewContext(grab(home, "function hhForget", "\n}\n") + "this.hhForget = hhForget;", ctx);
-  for (const x of [{ href: "#/watch/vid1", id: "vid1" }, { href: "#/jf/play/ab12", id: "ab12" }]) { ctx.HH.rows = [{ items: [x] }]; ctx.hhForget(tile); }
-  assert.strictEqual(JSON.stringify(calls), JSON.stringify(["/api/me/history/vid1", ["/api/jf/progress", { id: "ab12", position: 0 }]]), "from Home a video leaves the history and a film starts over");
+  const home = js("home.js"), tvhome = js("tvhome.js"), calls = [];
+  assert.ok(/more: \[tv \? "tvresume" : "jfresume", x\.id, x\.position\]/.test(tvhome) && /more: \["hhvideo", v\.id, v\.position/.test(tvhome), "Home's Continue watching offers what the Library's does, on a TV too");
+  let undo;
+  const ctx = { del: (u) => (calls.push(u), Promise.resolve()), post: (u, b) => (calls.push([u, b.video.id, b.position]), Promise.resolve()), forgetLast() {}, route() {}, toast: (_, act) => { undo = act; } };
+  require("vm").runInNewContext(grab(home, "const hhVideo =", ";\n") + grab(home, "function hhForget", "\n}\n") + "this.hhForget = hhForget;", ctx);
+  ctx.hhForget({ id: "vid1", title: "A" }, 300, { remove() {}, parentElement: { insertBefore() {} } }).then(() => undo[1]()).then(() => {
+    assert.strictEqual(JSON.stringify(calls), JSON.stringify(["/api/me/history/vid1", ["/api/me/history", "vid1", 300]]), "from Home a video leaves the history, and Undo puts it back where it was");
+  }).catch((err) => { console.error(err); process.exit(1); });
   assert.ok(grab(watch, "async function ytContinue", "\n}\n").includes("forget: true"), "and its own page");
   assert.ok(/forgetLast\("tvhome"\)/.test(watch), "a forgotten video leaves Home's kept rows too");
   console.log("continue watching ok");
