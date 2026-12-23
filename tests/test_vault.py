@@ -7,6 +7,7 @@ import os
 import sqlite3
 import stat
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -63,6 +64,28 @@ class Database(Place):
         with self.assertRaisesRegex(vault.WrongKey, "isn't in"):
             self.fresh()  # a lost key is said plainly, and no new key is made over its place
         self.assertFalse((self.keys / "db.key").exists())
+
+    @unittest.skipUnless(Path("/proc/locks").exists(), "needs Linux's list of locks")
+    def test_a_new_thread_s_connection_never_drops_the_locks_of_the_others(self):
+        """Each new thread's connection read the database file's first bytes. Closing that handle dropped every lock this
+        process held on the file (POSIX locks), so to another process nobody had the database open."""
+        def held(db):
+            ino = db.stat().st_ino
+            return [line for line in Path("/proc/locks").read_text().splitlines() if f":{ino} " in line]
+        for encrypt in ("1", "0"):
+            with self.subTest(encrypt=encrypt), mock.patch.dict(os.environ, {"ENCRYPT": encrypt}):
+                db = self.data / f"e{encrypt}" / "yeerr.db"
+                with mock.patch.object(core, "DATA", db.parent):
+                    first = self.fresh()
+                    first.execute("INSERT INTO settings(key, value) VALUES ('a', '1')")
+                    self.assertTrue(held(db), "SQLite holds a lock while the database is open")
+                    seen = []
+                    t = threading.Thread(target=lambda: seen.append(core.db().execute("SELECT count(*) FROM settings").fetchone()[0]))
+                    t.start()
+                    t.join()
+                    self.assertEqual(seen, [1])
+                    self.assertTrue(held(db), "the second thread's connection dropped the locks")
+                    self.assertEqual(core.wal_lost(), [])
 
     def test_an_old_plain_database_is_converted_once_with_a_backup(self):
         db = self.data / "yeerr.db"
