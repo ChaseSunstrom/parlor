@@ -40,7 +40,7 @@
 .fon .fctl, .fctl:has(:focus-visible) { opacity: 1; }
 .fon .fctl :is(button, .fline, input) { pointer-events: auto; }
 .player:has(> .overlay) :is(.fctl, .fspin) { display: none; }
-.player:not(.fon) { cursor: none; } .player:has(> .overlay), #mini .player { cursor: auto; }
+.player:has(.fctl):not(.fon) { cursor: none; } .player:has(> .overlay), #mini .player { cursor: auto; }
 .fb { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; transition: background-color .15s ease, transform .12s ease; }
 .fb .i { width: 26px; height: 26px; }
 .fb:active { transform: scale(.92); }

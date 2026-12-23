@@ -134,7 +134,7 @@ function setupPlayer(v, card, segments, at) {
   on(video, "seeking", () => { if (state.mode === "stream") audio.currentTime = video.currentTime; });
   on(video, "waiting", () => { if (state.mode === "stream") audio.pause(); });
   on(video, "playing", () => { if (state.mode === "stream") { sync(); if (audio.paused) audio.play().catch(() => {}); } });
-  on(video, "ratechange", () => { audio.playbackRate = video.playbackRate; setPref("speed", video.playbackRate); $("#speed").value = String(video.playbackRate); });
+  on(video, "ratechange", () => { audio.playbackRate = video.playbackRate; setPref("speed", video.playbackRate); $("#speed").innerHTML = SPEEDS(video.playbackRate); });
   on($("#speed"), "change", (e) => { video.playbackRate = +e.target.value; });
   on($("#chapterList"), "change", (e) => { video.currentTime = +e.target.value; });
   on(audio, "waiting", () => {

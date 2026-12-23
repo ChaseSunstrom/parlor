@@ -46,6 +46,7 @@ function seekLine(el, { len, now, to, show = () => {} }) {
     if (!held) return;
     held = false;
     el.classList.remove("held");
+    e.stopPropagation(); // two quick ones on the line are no double tap on the picture
     if (e.type === "pointerup") to(at(e));
     show(null);
     draw();
@@ -662,7 +663,7 @@ function dockKeys() {
 /* ---------- a film's own controls, over its picture (a TV has a strip of its own, tvscreens.js) ---------- */
 
 /** Parlor's controls on a .player box, the same for a film, a video and a saved one. A tap shows them, they go by themselves while it plays.
-    o: { title for full screen, tools: the box of its lists (Options), full(), next(): a video after this one, len(), live, mapped: its line is
+    o: { title for full screen, tools: the box of its lists (Options), full(), len(), live, mapped: its line is
     the seek map under the picture }. Returns { wake(), marks([[seconds, name]]), say(words): a flash in the middle } */
 function filmControls(box, video, { title = "", tools = null, full = () => fullToggle(box, video), len = () => (isFinite(video.duration) ? video.duration : 0), live = false, mapped = false } = {}) {
   video.controls = false;
@@ -774,7 +775,7 @@ function filmControls(box, video, { title = "", tools = null, full = () => fullT
 /** a list of choices (sound, subtitles, quality) with its name: <label class="popt">. A phone and a computer show it in Options, a TV in its strip */
 const popt = (id, name, options = "", hidden = false) => `<label class="popt"${hidden ? " hidden" : ""}><b>${name}</b><select id="${id}" aria-label="${name}"${hidden ? " hidden" : ""}>${options}</select></label>`;
 const poptShow = (sel, on) => { sel.hidden = sel.parentElement.hidden = !on; };
-const SPEEDS = (now = 1) => [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((x) => `<option value="${x}"${x === now ? " selected" : ""}>${x === 1 ? "Normal" : `${x}×`}</option>`).join("");
+const SPEEDS = (now = 1) => [...new Set([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, now])].sort((a, b) => a - b).map((x) => `<option value="${x}"${x === now ? " selected" : ""}>${x === 1 ? "Normal" : `${x}×`}</option>`).join("");
 /** what a film or a video can be set to: a line for each list with what it is now, which opens its choices; and its switches ([data-opt]) */
 function filmOptions(tools, anchor, title = "") {
   const wide = !phoneWide() && !isTv() && !document.fullscreenElement && anchor;
