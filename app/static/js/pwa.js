@@ -31,12 +31,14 @@ function serverGone() {
   pwaProbe ||= setInterval(pwaCheck, 10000);
   offSay();
 }
+/** what is the matter, in the bar and on the pages that say it: this device has no network, or Parlor's server doesn't answer */
+const offWhy = () => (navigator.onLine === false ? "You're offline" : "Can't reach Parlor");
 /** the bar's words: no network, or a server that doesn't answer. Not on Saved for offline, whose own head says it */
 function offSay() {
   const bar = $("#offBar"), at = location.hash.startsWith("#/offline");
   bar.hidden = at;
   if (offLink()) bar.href = "#/offline"; else bar.removeAttribute("href");
-  $("span", bar).textContent = navigator.onLine === false ? "You're offline" : "Can't reach Parlor";
+  $("span", bar).textContent = offWhy();
   $("small", bar).textContent = offLink() ? "What you saved here still plays" : "It tries again by itself";
 }
 addEventListener("hashchange", offSay);
@@ -78,7 +80,7 @@ function bootOffline() {
   document.body.dataset.offlineStart = "1";
   serverGone();
   if (!me?.id) {
-    $("#gate").innerHTML = gateCard(`<div class="gate-say off"><h1>${navigator.onLine === false ? "You're offline" : "Can't reach Parlor"}</h1>
+    $("#gate").innerHTML = gateCard(`<div class="gate-say off"><h1>${offWhy()}</h1>
       <p>${TV_MODE ? "It tries again by itself." : APPED ? `<strong>${esc(SERVER)}</strong> doesn't answer. It tries again by itself.` : "Sign in here once while online, and what you save on this device plays without it."}</p></div>
       <button class="primary" onclick="pwaCheck()">Try again</button>${APPED ? `<button class="ghost" id="changeServer">Use another Parlor</button>` : ""}`);
     return;
@@ -89,6 +91,7 @@ function bootOffline() {
   $("#account").textContent = (ME.name || "?").trim()[0].toUpperCase();
   dockRestore();
   if (!TV_MODE && !location.hash.startsWith("#/offline")) history.replaceState(null, "", "#/offline"); // a TV opens on Home as it last was, and on that for when it idles
+  offSay();
   route();
 }
 
@@ -152,7 +155,7 @@ document.addEventListener("click", (e) => {
     location.reload();
   };
   if (!ME) return change(); // nobody is signed in: nothing to lose
-  sheet({ title: "Connect to another Parlor?", items: [[ICON.door, "Sign out here and connect", change, true]] });
+  sure("Connect to another Parlor?", "This device is signed out here first.", "Sign out and connect", change);
 });
 
 /* ---------- Settings → This device ---------- */

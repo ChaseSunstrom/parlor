@@ -296,7 +296,7 @@ try:
     serving.join(15)
     tab.call("Page.reload")
     time.sleep(2)
-    tab.wait("[...document.querySelectorAll('h1')].some((h) => h.textContent.includes(\"You're offline\"))", 60)
+    tab.wait("[...document.querySelectorAll('h1')].some((h) => /You're offline|Can't reach Parlor/.test(h.textContent))", 60)
     tab.tap(".offalbum [data-off-play]")
     tab.wait("dock.audio.src.startsWith('blob:') && !dock.audio.paused && dock.audio.currentTime > 0.5")
     tab.shot("4-offline")

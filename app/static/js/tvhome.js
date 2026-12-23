@@ -5,7 +5,7 @@
    Focus is two numbers (which row, which tile), not "whatever is nearest": it can't get lost, each row remembers its
    place, and Back from a title returns to the tile it was opened from. Keys come from tvDo (tv.js) through tvScreenKey. */
 
-const TVH = { rows: [], r: 0, at: {}, ids: {}, shown: null, timer: 0, late: [] };
+const TVH = { rows: [], r: 0, at: {}, ids: {}, shown: null, timer: 0, late: [], untouched: true };
 const onTv = () => document.body.classList.contains("tv");
 const tvhSmall = (url) => (url || "").replace(/maxWidth=\d+/, "maxWidth=64"); // Jellyfin resizes it; stretched, it is the blur
 
@@ -28,7 +28,7 @@ function tvhFromYoutube(v) {
     id: v.id, title: v.title, sub: v.channel || "", line: [v.channel, when].filter(Boolean).join(" · "), kind: "Video", href: `#/watch/${esc(v.id)}`, img: artUrl(v.thumb || ytThumb(v.id)),
     back: thumb("hq720"), back2: thumb("mqdefault"), amb: thumb("default"),
     meta: [v.channel, v.duration ? runtimeText(v.duration) : "", when].filter(Boolean),
-    over: "", pct: v.position && v.duration ? Math.min(1, v.position / v.duration) : 0, go: v.position ? "Resume" : "Play", more: ["hhvideo", v.id], yt: v,
+    over: "", len: v.duration ? clock(v.duration) : "", pct: v.position && v.duration ? Math.min(1, v.position / v.duration) : 0, go: v.position ? "Resume" : "Play", more: ["hhvideo", v.id], yt: v,
   };
 }
 
@@ -130,7 +130,8 @@ function tvhDraw(rows) {
   $("#tvh").classList.remove("none");
   stack.innerHTML = rows.map((row, r) => `<section class="tvh-row" data-r="${r}" style="--accent:${row.accent}"><h2>${esc(row.title)}</h2>
     <div class="tvh-track ${row.shape}">${row.items.map(tvhTile).join("")}</div></section>`).join("");
-  const r = Math.max(0, rows.findIndex((row) => row.key === was));
+  if (TVH.untouched) { TVH.ids = {}; TVH.at = {}; } // nobody has chosen anything yet: the first title, also when a slow service brings a better one
+  const r = TVH.untouched ? 0 : Math.max(0, rows.findIndex((row) => row.key === was));
   const i = (key) => { const n = rows.find((row) => row.key === key).items.findIndex((x) => x.id === TVH.ids[key]); return n < 0 ? TVH.at[key] || 0 : n; }; // the same title, wherever it is now
   for (const row of rows) TVH.at[row.key] = i(row.key);
   $("#tvh").classList.add("still"); // placed, not slid there
@@ -218,6 +219,7 @@ const tvhBar = () => [...document.querySelectorAll("#mini button, #dock button")
 /** a key on the home screen; true when it was dealt with here */
 function tvhKey(key) {
   if (!$("#tvh") || tvScope()) return false; // a question or a sheet is up: the arrows are its own
+  TVH.untouched = false;
   const rows = TVH.rows, r = TVH.r, i = TVH.at[rows[r]?.key] || 0, rail = $("#side").contains(document.activeElement);
   if (rail) return key === "left" || ((key === "right" || key === "back") && rows.length ? (tvhFocus(r, i), true) : false); // nothing is left of the menu (a tile slid off the screen isn't); up and down walk the menu itself
   if (!rows.length) return key === "left" ? (tvhRail(), true) : false;
@@ -243,7 +245,9 @@ function tvhKey(key) {
 // a pointer (a mouse, an LG Magic Remote) moving over a poster takes the focus there; the rows stay put, so the poster under it stays the one it points at
 document.addEventListener("pointermove", (e) => {
   const tile = e.pointerType === "touch" ? null : e.target.closest?.("#tvhStack a.tvt");
-  if (tile && tile !== document.activeElement) tvhFocus(+tile.closest(".tvh-row").dataset.r, +tile.dataset.i, true, false);
+  if (!tile || tile === document.activeElement) return;
+  TVH.untouched = false;
+  tvhFocus(+tile.closest(".tvh-row").dataset.r, +tile.dataset.i, true, false);
 });
 
 // a tile that takes the focus any other way (the browser's own Tab, a screen reader) is slid into the frame like any other

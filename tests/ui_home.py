@@ -52,6 +52,24 @@ with sync_playwright() as pw:
         return b["y"] >= 0 and b["y"] + b["height"] <= 360
     check("on a phone lying down the Sign in button can be reached", reached)
 
+    def stays():
+        p.reload()  # the first answer is "sign in first", while the form is still on its way
+        p.wait_for_selector("#gateForm")
+        p.fill("#gName", "ma")
+        p.wait_for_timeout(11000)
+        return p.input_value("#gName") == "ma"
+    check("the sign-in form stays as it is while a name is typed", stays)
+
+    def not_ready():
+        p.context.route("**/api/me", lambda r: r.fulfill(status=503, json={"detail": "Parlor is still starting.", "code": "not_ready", "retry": True}))
+        p.reload()
+        p.wait_for_selector("#gate .gate-card >> text=still starting")
+        p.context.unroute("**/api/me")
+        p.click("#gate .primary")
+        p.wait_for_selector("#gateForm")
+        return True
+    check("a Parlor that is still starting says so, and goes on when it is ready", not_ready)
+
     def wrong():
         p.fill("#gName", "maya")
         p.fill("#gPw", "not the password")
@@ -103,13 +121,14 @@ with sync_playwright() as pw:
         row.scroll_into_view_if_needed()
         row.locator("[data-card-more]").click()
         p.click("dialog.sheet >> text=Remove from Continue watching")
+        p.locator(f"#hhRows .tvh-row >> nth=0 >> .t:text-is({json.dumps(name)})").wait_for(state="detached")
         p.wait_for_selector(".toast.show button:not([hidden])")
         first = p.locator("#hhRows .tvh-row").first
         gone = first.locator(f".t:text-is({json.dumps(name)})").count() == 0
         with p.expect_request(lambda r: r.url.endswith("/api/me/history") and r.method == "POST") as asked:
             p.click(".toast button")
-        p.wait_for_timeout(300)
-        return gone and asked.value.post_data_json["position"] > 0 and first.locator(f".t:text-is({json.dumps(name)})").count() == 1
+        first.locator(f".t:text-is({json.dumps(name)})").wait_for(state="attached")
+        return gone and asked.value.post_data_json["position"] > 0
     check("so does a video, and Undo puts its place back", video_undo)
 
     # ---------- search across everything

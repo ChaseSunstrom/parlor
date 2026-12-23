@@ -224,8 +224,9 @@ with sync_playwright() as pw:
     page.wait_for_function("offMine().some((e) => e.title === 'First Light' && e.error)", timeout=30000)
     broke = page.evaluate("offMine().find((e) => e.title === 'First Light')")
     page.goto(BASE + "/#/offline")
-    page.wait_for_selector("[data-off-retry]", timeout=30000)
-    page.click("[data-off-retry]")
+    page.wait_for_selector("[data-off]:has-text('First Light') .bad", timeout=30000)
+    page.click("[data-off]:has-text('First Light') [data-off-more]")
+    page.click("dialog.sheet >> text=Try saving again")
     album(page, "Harbor")
     menu(page, ".jtracks [data-local-more='1']", "save")
     page.goto(BASE + "/#/yt/downloads")
@@ -261,10 +262,10 @@ with sync_playwright() as pw:
     # no network: Parlor still opens, on its Offline page, with the queue in the dock; back online the bar goes
     ctx.set_offline(True)
     page.reload()
-    page.wait_for_selector("h1:has-text(\"You're offline\")", timeout=30000)
+    page.wait_for_selector("h1:has-text(\"Can't reach Parlor\"), h1:has-text(\"You're offline\")", timeout=30000)  # by what the browser knows of its network
     said_once = not page.is_visible(".offbar")  # the page's own head says it
-    page.evaluate("location.hash = '#/settings'")
-    page.wait_for_selector(".offbar:has-text(\"You're offline\")", state="visible", timeout=30000)
+    page.evaluate("location.hash = '#/you'")
+    page.wait_for_selector(".offbar", state="visible", timeout=30000)
     page.evaluate("location.hash = '#/offline'")
     page.wait_for_selector(".offalbum", timeout=30000)
     page.wait_for_timeout(500)

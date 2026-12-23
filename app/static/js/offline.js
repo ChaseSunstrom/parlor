@@ -158,7 +158,7 @@ const offWatch = (e) => (e.film ? `#/jf/play/${esc(e.jf)}` : `#/offline/v/${esc(
 async function showOffline(t, [sub, file] = []) {
   if (sub === "v" && file) return showOfflineVideo(t, file);
   const gone = document.body.classList.contains("offline");
-  const head = (more = "") => `<section class="home"><h1>${gone ? "You're offline" : "Saved for offline"}</h1>${more}</section>`;
+  const head = (more = "") => `<section class="home"><h1>${gone ? offWhy() : "Saved for offline"}</h1>${more}</section>`;
   if (!offWorks) {
     return paint(t, head() + stateBox({ icon: ICON.offline, title: SECURE ? "This browser can't save for offline" : "Saving needs a secure address",
       text: SECURE ? "Chrome, Edge, Firefox and Safari 16 and later can." : "Open Parlor at its https address, and films and music can be kept on this device.",
@@ -181,7 +181,7 @@ async function showOffline(t, [sub, file] = []) {
   const album = (list) => {
     const e = list[0], name = e.album || "Songs", cover = covers[e.image];
     return `<section class="offalbum"><div class="offhead"><span class="cover">${cover ? `<img src="${esc(cover)}" alt="">` : noArt(name)}</span>
-        <button class="what" data-off-open aria-expanded="${open}"><span class="title">${esc(name)}</span><span class="by">${esc([e.by, plural(list.length, "song"), bytes(list.reduce((n, x) => n + (x.have || 0), 0))].filter(Boolean).join(" · "))}</span></button>
+        <button class="what" data-off-open aria-expanded="${open}"><span class="title">${esc(name)}</span><span class="by">${esc([e.by, plural(list.length, "song")].filter(Boolean).join(" · "))}</span></button>
         <button class="ghost-round" data-off-album="${esc(e.file)}" aria-label="Play ${esc(name)}">${ICON.play}</button>
         <button class="icon-btn" data-off-more="${esc(list.map((x) => x.file).join(","))}" aria-label="More for ${esc(name)}" aria-haspopup="dialog">${ICON.more}</button></div>
       <ol class="rows offsongs"${open ? "" : " hidden"}>${list.map(songRow).join("")}</ol></section>`;
@@ -240,10 +240,10 @@ document.addEventListener("click", (ev) => {
     fold.setAttribute("aria-expanded", String(!list.hidden));
   } else if (more) {
     const files = more.dataset.offMore.split(","), box = more.closest(".row, .offhead");
-    sheet({ title: $(".title", box).textContent, image: $("img", more.closest(".offalbum, .row"))?.src, items: offMore(files) });
+    sheet({ title: $(".title", box).textContent, image: $("img:not(.broke)", more.closest(".offalbum, .row"))?.src, items: offMore(files) });
   } else if (on("[data-off-all]")) {
     const mine = offMine();
-    sheet({ title: "Remove everything saved on this device?", items: [[ICON.trash, `Remove ${plural(mine.length, "item")}`, () => offGone(mine.map((e) => e.file)), true, bytes(mine.reduce((n, e) => n + (e.have || 0), 0))]] });
+    sure("Remove everything saved here?", `${plural(mine.length, "item")}, ${bytes(mine.reduce((n, e) => n + (e.have || 0), 0)) || "0 MB"}. They stay on the server.`, "Remove all", () => offGone(mine.map((e) => e.file)));
   }
 });
 

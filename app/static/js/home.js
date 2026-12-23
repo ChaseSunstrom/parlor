@@ -31,7 +31,7 @@ async function hhLoad(was) {
 }
 
 /** one title: the card every page has (ui.js), which the hero and the arrow keys know by its .tvt and number */
-const hhCard = (x, i, shape) => card({ href: x.href, shape, art: x.img, title: x.title, sub: x.line, pct: x.pct, more: x.more, play: x.go !== "Open" })
+const hhCard = (x, i, shape) => card({ href: x.href, shape, art: x.img, title: x.title, sub: x.line, pct: x.pct, len: x.len, more: x.more, play: x.go !== "Open" })
   .replace('<a class="card-a"', () => `<a class="card-a tvt" data-i="${i}" tabindex="${i ? -1 : 0}" aria-label="${esc(x.title)}"`);
 const hhItem = (tile) => HH.rows[tile?.closest(".tvh-row")?.dataset.r]?.items[tile.dataset.i];
 
@@ -95,7 +95,7 @@ function hhForget(v, at, box) {
     if (!box) return route(); // a TV: Home is drawn again, the focus on the title that took its place
     const before = box.nextElementSibling, row = box.parentElement;
     box.remove();
-    toast("Removed from Continue watching", ["Undo", () => post("/api/me/history", { video: hhVideo(v), position: at }).then(() => { forget(); row.insertBefore(box, before); }, (err) => toast(err.message))]);
+    toast("Removed from Continue watching", ["Undo", () => post("/api/me/history", { video: hhVideo(v), position: at }).then(() => { forget(); if (row.isConnected) row.insertBefore(box, before); else if (location.hash.length < 3) route(); }, (err) => toast(err.message))]);
   }, (err) => toast(err.message));
 }
 
@@ -177,7 +177,7 @@ async function showYou(t) {
 /** signing out is asked for: on a TV it also means pairing again */
 function askSignOut() {
   const out = () => deviceForget().then(() => post("/api/auth/logout")).finally(() => location.reload());
-  sheet({ title: onTv() ? "Sign out? This TV must be paired again." : `Sign ${ME?.name || ""} out of this device?`, items: [...(onTv() ? [[ICON.ok, "Stay signed in", () => {}]] : []), [ICON.door, "Sign out", out, true]] });
+  sure("Sign out?", onTv() ? "This TV must be paired again to come back." : `${ME?.name || "You"} signs in again with a password to come back.`, "Sign out", out);
 }
 document.addEventListener("click", (e) => { if (e.target.closest("[data-sign-out]")) askSignOut(); });
 
@@ -261,7 +261,7 @@ function saDraw(again) {
     if (el.classList.contains("first")) first = false;
   }
   $('#saKinds [data-sa=""]').setAttribute("aria-pressed", String(!SA.kind));
-  $("#saNone").innerHTML = failed ? errorBox(Object.values(SA.got)[0].err) : any ? "" : stateBox({ icon: ICON.find, title: `Nothing is called “${SA.q}”`, text: "Try fewer words, or another spelling." });
+  $("#saNone").innerHTML = failed ? errorBox({ message: `${lateWho(SA.kinds.map(([, , who]) => who))} didn't answer.`, do: "Try again in a moment.", offline: SA.got[SA.kinds[0][0]].err.offline }) : any ? "" : stateBox({ icon: ICON.find, title: `Nothing is called “${SA.q}”`, text: "Try fewer words, or another spelling." });
   if (!onTv()) return;
   const card = $("#view .card-a, #view .vcard a, #view .pcard a, #view .tile a"), at = document.activeElement;
   if (card || !any) $("#saKinds").hidden = !any;
@@ -393,9 +393,9 @@ async function boot() {
     ME = await api("/api/me");
   } catch (err) {
     if (err.offline) bootOffline(); // no network, or no server: what this device has (pwa.js)
-    else if (!$("#gate .gate-card")) { // api() shows the sign-in and the locked screen; anything else is Parlor's own trouble (it may still be starting)
-      $("#gate").innerHTML = gateCard(`<div class="gate-say"><h1>Parlor isn't ready</h1><p>${esc([err.message, err.do].filter(Boolean).join(" "))} It tries again by itself.</p></div><button class="primary" onclick="gateDone()">Try again</button>`);
-      bootAgain = setTimeout(gateDone, 10000);
+    else if (!/^(Sign in first|Parlor is locked)$/.test(err.message)) { // api() is putting those two screens up itself; anything else is Parlor's own trouble (it may still be starting)
+      $("#gate").innerHTML = gateCard(`<div class="gate-say again"><h1>Parlor isn't ready</h1><p>${esc([err.message, err.do].filter(Boolean).join(" "))} It tries again by itself.</p></div><button class="primary" onclick="gateDone()">Try again</button>`);
+      bootAgain = setTimeout(() => $("#gate .again") && gateDone(), 10000);
     }
     return;
   }
