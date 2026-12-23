@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 OUT = rs.OUT
-TILES = ".pcard .poster, .vcard .vthumb, .jcard .jart, .tile .cover img, .gcard .gart"  # each kind of card's art
+TILES = ".pcard .poster, .vcard .vthumb, .jcard .jart, .tile .cover, .gcard .gart"  # each kind of card's art
 WIDTHS = {"desk": (1366, 900, False), "tablet": (820, 1180, False), "phone": (390, 844, True)}
 THUMB = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'><defs><linearGradient id='g' x2='1' y2='1'><stop stop-color='%s'/>"
          "<stop offset='1' stop-color='%s'/></linearGradient></defs><rect width='16' height='9' fill='url(#g)'/></svg>")
@@ -51,7 +51,7 @@ if not PAGES:
 # what the browser reads off a page: its width, its rows of links to other pages, and links the sidebar shows too
 LOOK = """() => {
   const seen = (e) => !!e.offsetParent && getComputedStyle(e).visibility !== "hidden";
-  const rows = [...document.querySelectorAll("main nav.chips")].filter(seen).filter((n) => !n.closest("dialog, .hero"));
+  const rows = [...document.querySelectorAll("main nav:is(.chips, .subnav)")].filter(seen).filter((n) => !n.closest("dialog, .hero"));
   const side = [...document.querySelectorAll("#side a")].filter(seen).map((a) => a.getAttribute("href"));
   return { wide: document.documentElement.scrollWidth > innerWidth + 1,
            rows: rows.map((n) => [...n.querySelectorAll("a")].map((a) => a.textContent.trim()).join(" | ")).filter(Boolean),
@@ -134,19 +134,19 @@ def main():
                         bad.append(f"{label} {name}: {len(saw['rows'])} rows of page links: {saw['rows']}")
                     if saw["twice"]:
                         bad.append(f"{label} {name}: links the sidebar already shows: {saw['twice']}")
-                    # the TV's look (T-0203): a page rises in; tick boxes are switches; the phone's tab bar floats; a tile lifts and
+                    # the TV's look (T-0203): a page rises in; tick boxes are switches; the phone's tab bar stands on the edge; a tile lifts and
                     # glows under the pointer; under reduced motion none of it moves
                     look = p.evaluate("""() => { const box = [...document.querySelectorAll('main .check input[type=checkbox], main .field input[type=checkbox]')]
                         .filter((b) => b.offsetParent).find((b) => getComputedStyle(b).appearance !== 'none' || Math.abs(b.getBoundingClientRect().width - 42) > 1);
                       return { rose: document.querySelector('#view').classList.contains('page-in'),
                                box: box && { look: getComputedStyle(box).appearance, w: box.getBoundingClientRect().width, in: box.closest('[class]').className },
-                               bar: parseFloat(getComputedStyle(document.querySelector('.nav')).borderTopLeftRadius) }; }""")
+                               bar: (({ left, right, bottom, height }) => [left, innerWidth - right, Math.round(innerHeight - bottom), height >= 56])(document.querySelector('.nav').getBoundingClientRect()) }; }""")
                     if not look["rose"]:
                         bad.append(f"{label} {name}: the page didn't rise in")
                     if look["box"]:  # every one on the page
                         bad.append(f"{label} {name}: a tick box isn't a switch: {look['box']}")
-                    if mobile and look["bar"] < 16:
-                        bad.append(f"{label} {name}: the tab bar doesn't float (radius {look['bar']})")
+                    if mobile and look["bar"] != [0, 0, 0, True]:  # DESIGN: anchored to the edge, so nothing shows through around it
+                        bad.append(f"{label} {name}: the tab bar doesn't stand on the bottom edge, side to side: {look['bar']}")
                     tile = p.locator(TILES).first
                     if not mobile and tile.count() and tile.is_visible():
                         tile.hover()

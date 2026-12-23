@@ -157,7 +157,7 @@ try:
             page.wait_for_selector(".shelf-head h2:has-text('New in Films')", timeout=30000)
             page.wait_for_timeout(800)
             page.screenshot(path=str(OUT / "live-home.png"))
-            checks["the home lists Jellyfin's libraries"] = page.locator(".jcard a.t:has-text('Night Train')").count() > 0
+            checks["the home lists Jellyfin's libraries"] = page.locator(".jcard a:has-text('Night Train')").count() > 0
 
             def play(item, past, seek=None):
                 page.goto(BASE + f"/#/jf/play/{item}")

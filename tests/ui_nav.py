@@ -126,7 +126,7 @@ with sync_playwright() as p:
             page.click("#side a.side-head:has-text('Library')")
             page.wait_for_function("location.hash === '#/jf'")
             page.wait_for_selector("#side a[href='#/games']")
-            checks["desk: Library lists Games with its other pages"] = side()[1:8] == ["Library", "Home", "Films", "Shows", "Music", "Books", "Games"]
+            checks["desk: Library lists Games with its other pages"] = side()[1:8] == ["Library", "All", "Films", "Shows", "Music", "Books", "Games"]
             page.click("#side a[href='#/games']")
             page.wait_for_selector("#g-pc")
             checks["desk: Games is one page with its three parts"] = page.locator("#g-steam, #g-retro, #g-pc").count() == 3 and page.get_attribute("#side a[href='#/games']", "aria-current") == "page"
@@ -141,8 +141,8 @@ with sync_playwright() as p:
                                                                               and page.evaluate("document.querySelector('#pages').getBoundingClientRect().top < document.querySelector('main h1').getBoundingClientRect().top"))
             page.screenshot(path=str(OUT / f"request-{label}.png"))
             opened(page, "#/games", "#g-pc")
-            checks[f"{label}: Games shows the Library's row, with Games lit, and no second row"] = (page.get_attribute("main .chips a[href='#/games']", "aria-current") == "page"
-                                                                                               and page.locator("main nav.chips:visible").count() == 1)
+            checks[f"{label}: Games shows the Library's row, with Games lit, and no second row"] = (page.get_attribute("main .subnav a[href='#/games']", "aria-current") == "page"
+                                                                                               and page.locator("main nav:is(.chips, .subnav):visible").count() == 1)
             page.screenshot(path=str(OUT / f"games-{label}.png"))
             opened(page, f"#/movie/{fake.collection[0]['id']}", ".hero")
             checks[f"{label}: a film's own page has no row of pages"] = page.locator("#pages").is_hidden()

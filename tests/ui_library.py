@@ -99,7 +99,7 @@ with sync_playwright() as p:
         page.goto(BASE + "/#/jf/movies/Nonsense/nope")
         page.wait_for_selector(".jgrid .jcard", timeout=30000)
         checks["an order or filter there isn't falls back to A–Z, All"] = page.eval_on_selector_all("select[data-go]", "els => els.map(e => e.selectedOptions[0].textContent)") == ["A–Z", "All"]
-        page.click(".jcard a.t:has-text('Night Train')")
+        page.click(".jcard a:has-text('Night Train')")
         page.wait_for_selector(".hero .primary", timeout=30000)
         settle(page)
         checks["metadata from Jellyfin is shown as text, never run"] = page.evaluate("window.__pwned === undefined") and "<img src=x" in page.inner_text(".hero .meta")
@@ -124,11 +124,11 @@ with sync_playwright() as p:
 
         # a show: its season, then an episode
         page.goto(BASE + f"/#/jf/item/{SERIES}")
-        page.wait_for_selector(".jstrip .jcard a.t:has-text('Season 1')", timeout=30000)
+        page.wait_for_selector(".jstrip .jcard a:has-text('Season 1')", timeout=30000)
         # the show's page has an episode list of its own (Next up, one row): the season's answer is held back a moment
         # here, so a check that counts before the season's page is painted fails every time, not now and then
         page.route("**/api/jf/**", lambda r: (time.sleep(0.5), r.continue_()))
-        page.click(".jstrip .jcard a.t:has-text('Season 1')")
+        page.click(".jstrip .jcard a:has-text('Season 1')")
         page.wait_for_selector("h2:has-text('Episodes') + .eps li", timeout=30000)  # the season's list, not the show's Next up
         page.unroute("**/api/jf/**")
         checks["the show lists its season and episodes"] = page.locator(".eps li").count() == 2

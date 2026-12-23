@@ -5,7 +5,7 @@ const assert = require("assert");
 
 const js = (f) => fs.readFileSync(path.join(__dirname, "..", "app", "static", "js", f), "utf8");
 const grab = (src, start, end) => src.slice(src.indexOf(start), src.indexOf(end, src.indexOf(start)) + end.length);
-const core = js("core.js"), watch = js("watch.js");
+const core = js("core.js"), watch = js("watch.js") + js("ytplay.js");
 // run just those helpers, from the app's own source, in a sandbox
 const { esc, cssUrl, linkify } = require("vm").runInNewContext(`(() => { ${grab(core, "const ESC =", ";\n")} ${grab(core, "const esc =", ";\n")}
   ${grab(core, "const cssUrl =", ";\n")} ${grab(watch, "function linkify(", "\n}\n")} return { esc, cssUrl, linkify }; })()`);
@@ -43,9 +43,11 @@ console.log("scripts load together ok");
 // nothing from another site: a stylesheet in the head holds every script after it, so a TV with no internet sat on a
 // blank page while it waited for Google's font
 const page = fs.readFileSync(path.join(__dirname, "..", "app", "static", "index.html"), "utf8");
-const css = fs.readFileSync(path.join(__dirname, "..", "app", "static", "app.css"), "utf8");
+const sheets = [...page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]); // one for the tokens, one a concern
+assert.ok(sheets.length > 3 && sheets[0] === "app.css" && sheets.at(-1) === "css/tv.css", sheets);
+const css = sheets.map((f) => fs.readFileSync(path.join(__dirname, "..", "app", "static", f), "utf8")).join("\n");
 assert.deepStrictEqual([...page.matchAll(/(?:src|href)="((?:https?:)?\/\/[^"]*)"/g)].map((m) => m[1]), [], "index.html loads only Parlor's own files");
-assert.deepStrictEqual([...css.matchAll(/(?:@import|url\()\s*["']?((?:https?:)?\/\/[^"')]*)/g)].map((m) => m[1]), [], "app.css loads only Parlor's own files");
+assert.deepStrictEqual([...css.matchAll(/(?:@import|url\()\s*["']?((?:https?:)?\/\/[^"')]*)/g)].map((m) => m[1]), [], "the stylesheets load only Parlor's own files");
 for (const m of css.matchAll(/url\("(vendor\/[^"]+)"\)/g)) assert.ok(fs.existsSync(path.join(__dirname, "..", "app", "static", m[1])), m[1]);
 console.log("only Parlor's own files ok");
 
@@ -61,7 +63,7 @@ console.log("only Parlor's own files ok");
   assert.strictEqual(segmentAt(undefined, 40), null);
   assert.strictEqual(SKIP_LABEL.intro, "Skip intro");
   assert.strictEqual(SKIP_LABEL.outro, "Skip credits");
-  assert.ok(grab(js("library.js"), 'id="jfSkip"', ">").includes("hidden"), "the film player has the button, hidden until a segment");
+  assert.ok(grab(js("play.js"), 'id="jfSkip"', ">").includes("hidden"), "the film player has the button, hidden until a segment");
   console.log("skip intro ok");
 }
 
@@ -88,14 +90,14 @@ console.log("only Parlor's own files ok");
   r = rig(); r.tap(250, 1000); r.tap(250, 1100); r.on.dblclick({ timeStamp: 1150 });
   assert.deepStrictEqual(r.calls, ["full"], "the click the browser adds after a double-tap doesn't toggle it back");
   r.on.dblclick({ timeStamp: 9000 }); assert.deepStrictEqual(r.calls, ["full", "full"], "a mouse double-click: full screen");
-  assert.ok(grab(js("library.js"), "doubleTap(", ")").includes("box"), "the film player uses it");
+  assert.ok(grab(js("play.js"), "doubleTap(", ")").includes("box"), "the film player uses it");
   console.log("double tap ok");
 }
 
 // Spoiler shield: with it on, an episode you haven't watched shows no still and no summary; with it off, or once watched, it does
 {
-  const rows = (spoilers) => require("vm").runInNewContext(`(() => { ${grab(js("library.js"), "function episodeRows(", "\n}\n")} return episodeRows; })()`,
-    { esc, ICON: { play: "", ok: "" }, runtimeText: () => "", left: () => "", pref: (k) => (k === "spoilers" ? spoilers : undefined) });
+  const rows = (spoilers) => require("vm").runInNewContext(`(() => { ${grab(js("item.js"), "function episodeRows(", "\n}\n")} return episodeRows; })()`,
+    { esc, hueOf: () => 0, ICON: { play: "", ok: "" }, runtimeText: () => "", left: () => "", pref: (k) => (k === "spoilers" ? spoilers : undefined) });
   const eps = [{ id: "a", name: "One", image: "/a.jpg", overview: "Plot A", played: true }, { id: "b", name: "Two", image: "/b.jpg", overview: "Plot B" },
     { id: "c", name: "Three", image: "/c.jpg", overview: "Plot C", position: 60, runtime: 600 }, { id: "d", name: "Four", image: "/d.jpg", overview: "Plot D" }];
   const off = rows(false)(eps, "d"), on = rows(true)(eps, "d");
@@ -103,7 +105,7 @@ console.log("only Parlor's own files ok");
   for (const f of ["/a.jpg", "/c.jpg", "/d.jpg", "Plot A", "Plot C", "Plot D"]) assert.ok(on.includes(f), `on still shows ${f}: watched, started, or the one playing`);
   for (const f of ["/b.jpg", "Plot B"]) assert.ok(!on.includes(f), `on hides ${f}`);
   assert.ok(on.includes("Two"), "the name stays");
-  assert.ok(grab(js("home.js"), 'check("pSpoilers"', ")").length > 10 && /keep\("#pSpoilers", "spoilers"/.test(js("home.js")), "a setting turns it on");
+  assert.ok(grab(js("settings.js"), 'check("pSpoilers"', ")").length > 10 && /keep\("#pSpoilers", "spoilers"/.test(js("settings.js")), "a setting turns it on");
   assert.strictEqual(require("vm").runInNewContext(`(() => { ${grab(core, "const PREF_DEFAULTS =", "};\n")} return PREF_DEFAULTS.spoilers; })()`), false, "off until asked");
   console.log("spoiler shield ok");
 }
@@ -111,19 +113,18 @@ console.log("only Parlor's own files ok");
 // Continue watching: one title goes without leaving the library. A film or episode in Jellyfin goes back to the start, a video loses its history row
 {
   const lib = js("library.js");
-  const jcard = require("vm").runInNewContext(`(() => { ${grab(lib, "function jcard(", "\n}\n")} return jcard; })()`,
+  const jcard = require("vm").runInNewContext(`(() => { ${grab(js("ui.js"), "const hueOf =", ";\n")} ${grab(js("ui.js"), "const noArt =", ";\n")} ${grab(js("ui.js"), "function card(", "\n}\n")} ${grab(lib, "function jcard(", "\n}\n")} return jcard; })()`,
     { esc, ICON: { ok: "", play: "", x: "x" }, SQUARE: new Set(), VIDEO: new Set(["Movie"]), jhref: () => "#/x", jsub: () => "" });
   const film = { id: "ab12", type: "Movie", name: "Heat", position: 60, runtime: 600 };
-  assert.ok(jcard(film, { wide: true, drop: true }).includes('data-jf-drop="ab12"'), "a Continue watching card has the button");
-  assert.ok(!jcard(film, { wide: true }).includes("data-jf-drop"), "other cards don't");
+  assert.ok(jcard(film, { wide: true, drop: true }).includes('data-card-more="[&quot;jfresume&quot;,&quot;ab12&quot;,60]"'), "a Continue watching card has its ⋯: from the start, watched, remove");
+  assert.ok(!jcard(film, { wide: true }).includes("data-card-more"), "other cards don't");
   assert.ok(grab(lib, 'shelf("Continue watching"', ")").includes("drop: true"), "the library's Continue watching asks for it");
   const sent = [];
-  let click, removed = 0, toasted = "";
-  require("vm").runInNewContext(grab(lib, "/* Continue watching: the x", "\n});\n"), {
-    document: { addEventListener: (_, f) => { click = f; } }, post: (url, body) => { sent.push([url, body]); return Promise.resolve({}); }, forgetLast: (k) => sent.push(k), toast: (m) => { toasted = m; } });
-  const b = { dataset: { jfDrop: "ab12" }, closest: () => ({ remove: () => { removed++; } }) };
-  click({ preventDefault() {}, target: { closest: (sel) => (sel === "[data-jf-drop]" ? b : null) } });
-  click({ preventDefault() {}, target: { closest: () => null } });
+  let removed = 0, toasted = "";
+  const { CARD_MORE } = require("vm").runInNewContext(`const CARD_MORE = {}; ${grab(lib, "CARD_MORE.jfresume =", "\n];\n")} ${grab(lib, "function jfDrop(", "\n}\n")} ({ CARD_MORE })`, {
+    ICON: {}, go: () => {}, post: (url, body) => { sent.push([url, body]); return Promise.resolve({}); }, forgetLast: (k) => sent.push(k), toast: (m) => { toasted = m; } });
+  const offered = CARD_MORE.jfresume("ab12", { remove: () => { removed++; } });
+  offered.find(([, label]) => /^Remove/.test(label))[2]();
   Promise.resolve().then(() => Promise.resolve()).then(() => {
     assert.strictEqual(JSON.stringify(sent), JSON.stringify([["/api/jf/progress", { id: "ab12", position: 0 }], "jfhome", "tvhome"]), "position 0, not 'watched', and the kept rows (the Library's and Home's) are dropped");
     assert.strictEqual(removed, 1, "the card goes");
@@ -200,7 +201,7 @@ console.log("only Parlor's own files ok");
   assert.deepStrictEqual({ ...handler({ video: ytVideo })({ castYt: "dQw4w9WgXcQ" }) }, { kind: "yt", id: "dQw4w9WgXcQ", start: 1234.5 });
   assert.ok(ytVideo.paused);
   assert.deepStrictEqual({ ...handler({ jfVideo: video(0) })({ castJf: "ab12" }) }, { kind: "jf", id: "ab12" }, "a player still loading: where it was left, not 0:00");
-  assert.ok(grab(js("library.js"), '<div class="ptools">', "</div>").includes('tvButton("data-cast-jf", x.id)'), "the film player has the button");
+  assert.ok(grab(js("play.js"), '<div class="ptools">', "</div>").includes('tvButton("data-cast-jf", x.id)'), "the film player has the button");
   console.log("on TV from a player ok");
 }
 

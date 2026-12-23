@@ -91,8 +91,9 @@ try:
         checks["during an ad: never fetched, the hold card shows, then it's back"] = not ad_fetched
         p.screenshot(path=str(OUT / "twitch.png"))
         # a past broadcast and a clip
+        p.evaluate("document.querySelector('#video').dataset.live = 1")  # the stream's own box still plays for a moment: wait for the broadcast's
         p.click("text=Last night's runs")
-        p.wait_for_function(playing, timeout=30000)
+        p.wait_for_function(f"!document.querySelector('#video')?.dataset.live && {playing}", timeout=30000)
         checks["a past broadcast plays, without the LIVE badge"] = p.locator(".livebadge").count() == 0
         p.goto(BASE + "/#/live/tw/speedy/clip/BigMoment-abc")
         p.wait_for_function("(() => { const v = document.querySelector('#video'); return v && v.currentTime > 0.5; })()", timeout=20000)

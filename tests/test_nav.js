@@ -7,7 +7,7 @@ const vm = require("vm");
 const dir = path.join(__dirname, "..", "app", "static", "js");
 const src = (f) => fs.readFileSync(path.join(dir, f), "utf8");
 const load = (extra = "") => vm.runInNewContext(`${src("nav.js")}\n${extra}\n({ NAV, navAt, sideHtml, tabsHtml, subnavHtml, youHtml })`,
-  { ICON: new Proxy({}, { get: (_, k) => `<i data-icon="${String(k)}"></i>` }), esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
+  { ICON: new Proxy({}, { get: (_, k) => `<i data-icon="${String(k)}"></i>` }), tvMe: null, esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
 const { NAV, navAt, sideHtml, tabsHtml, subnavHtml, youHtml } = load();
 
 // every link in the nav opens a real page
@@ -46,7 +46,7 @@ const pagesOf = (key) => Array.from(NAV.find((g) => g.key === key).pages, ([labe
 assert.deepStrictEqual(Array.from(NAV, (g) => g.label), ["Home", "Library", "Watch", "Music", "Request", "You"]);
 assert.deepStrictEqual(pagesOf("media"), ["Browse", "Your requests"]);
 assert.deepStrictEqual([pagesOf("watch"), pagesOf("music")], [["For you", "Subscriptions", "Live"], ["Discover", "Your library"]]);
-assert.deepStrictEqual(pagesOf("library"), ["Home", "Films", "Shows", "Music", "Books", "Games"]);
+assert.deepStrictEqual(pagesOf("library"), ["All", "Films", "Shows", "Music", "Books", "Games"]);
 assert.ok(NAV.reduce((n, g) => n + (g.pages || []).length, 0) <= 20, "the menu stays short: twenty pages at most");
 assert.deepStrictEqual(at("#/gamereq/game/620", "gamereq"), ["media", "#/request"], "asking for a game is under Request");
 assert.ok(!NAV.find((g) => g.key === "music").pages.some(([, href]) => href === "#/lidarr"));
