@@ -644,7 +644,7 @@ function queueMenu(anchor, items) {
 function nearBy(d, anchor) {
   const r = anchor.getBoundingClientRect();
   d.classList.add("near");
-  d.style.left = `${Math.max(12, Math.min(r.right - d.offsetWidth, innerWidth - d.offsetWidth - 12))}px`;
+  d.style.left = `${r.left + d.offsetWidth < innerWidth - 12 ? r.left : Math.max(12, Math.min(r.right, innerWidth - 12) - d.offsetWidth)}px`;
   d.style.top = `${r.bottom + 6 + d.offsetHeight > innerHeight - 12 ? Math.max(12, r.top - d.offsetHeight - 6) : r.bottom + 6}px`;
 }
 
@@ -750,7 +750,7 @@ function filmControls(box, video, { title = "", tools = null, full = () => fullT
     if (!finger) return toggle(), wake();
     if (e.timeStamp - tapped < 320) return void (tapped = e.timeStamp); // half of a double tap
     tapped = e.timeStamp;
-    box.classList.contains("fon") ? rest() : wake();
+    box.classList.contains("fon") ? box.classList.remove("fon") : wake();
   });
   box.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") wake(); });
   box.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") rest(); });
@@ -796,6 +796,15 @@ function filmOptions(tools, anchor, title = "") {
     ...$$("[data-opt]", tools).filter((x) => !x.hidden).map((x) => [FICON.none, x.textContent.trim(), () => x.click(), false, x.hasAttribute("aria-pressed") ? (x.getAttribute("aria-pressed") === "true" ? "On" : "Off") : ""]),
   ]).classList.add("bare");
 }
+
+/** the next episode takes this one's place in the history: Back leads to where the evening began, not through every episode of it */
+const onward = (hash) => location.replace(hash);
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-onward]");
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  onward(a.getAttribute("href"));
+});
 
 /** a player's one row of tiles. A phone shows five at most: what comes after the fourth is behind More, whose lines press the tiles */
 const tileRow = (tiles) => actBar("", [...tiles.filter(Boolean), act(ICON.more, "More", { attrs: 'data-tiles-more aria-haspopup="dialog"' })]).replace('class="acts5"', 'class="acts5 tiles"');

@@ -20,6 +20,7 @@ async function showJfRead(t, [id]) {
     <div class="rstage"><button class="rturn prev" id="rPrev" aria-label="Previous page">${FICON.left}</button><div class="rpage" id="rPage">${inside}</div><button class="rturn next" id="rNext" aria-label="Next page">${ICON.chev}</button></div>
     <div class="rline"><i id="rLine"></i></div></div>`;
   const show = (inside) => {
+    stage.classList.remove("page-in"); // a page still rising in would hold the reader (it is fixed) to itself: no height, and a blank book
     paint(t, frame(inside));
     $("#rClose").addEventListener("click", () => ((history.state?.n || 0) > 1 ? history.back() : go(`#/jf/item/${x.id}`)));
   };
@@ -51,6 +52,8 @@ async function showJfRead(t, [id]) {
   await loadScript("vendor/epub.min.js");
   if (t !== ticket) return;
   page.innerHTML = "";
+  await new Promise((ok) => { const seen = new ResizeObserver(() => { if (page.clientHeight > 100 || !page.isConnected) { seen.disconnect(); ok(); } }); seen.observe(page); }); // epub.js measures it once, so not before it is there
+  if (t !== ticket) return;
   const book = (jfBook = ePub(buf));
   const rendition = book.renderTo(page, { width: "100%", height: "100%", flow: "paginated", spread: "auto", allowScriptedContent: false });
   const css = getComputedStyle(document.body);
@@ -82,7 +85,9 @@ async function showJfRead(t, [id]) {
   };
   addEventListener("keydown", keys, true);
   document.addEventListener("parlor:key", tvKey);
-  jfBookKeys = () => { removeEventListener("keydown", keys, true); document.removeEventListener("parlor:key", tvKey); };
+  const light = matchMedia("(prefers-color-scheme: light)"), dress = () => t === ticket && route(); // day turns to night while you read: the page follows, at the same line
+  light.addEventListener("change", dress);
+  jfBookKeys = () => { light.removeEventListener("change", dress); removeEventListener("keydown", keys, true); document.removeEventListener("parlor:key", tvKey); };
   rendition.on("keydown", keys);
   // a finger: a swipe turns, and so does a tap in the outer thirds; in the middle it does nothing (a link or a chosen word is never a turn)
   let x0 = null, y0 = 0, swiped = 0;
@@ -106,8 +111,16 @@ async function showJfRead(t, [id]) {
     if (pct != null) { setPref(`book:${id}:pct`, pct); $("#rAt").textContent = `${pct}%`; $("#rLine").style.width = `${pct}%`; }
     if (loc.atEnd && !finished) { finished = true; post("/api/jf/progress", { id: x.id, played: true }).catch(() => {}); }
   });
-  let again = 0;
-  rendition.on("resized", () => { clearTimeout(again); again = setTimeout(() => keep && t === ticket && rendition.display(keep), 60); });
+  let again = 0, was = `${page.clientWidth} ${page.clientHeight}`;
+  const room = new ResizeObserver(() => { // a song's bar came or went under it
+    const now = `${page.clientWidth} ${page.clientHeight}`;
+    if (now === was || !page.clientHeight || jfBook !== book) return;
+    was = now;
+    const pad = getComputedStyle(page);
+    rendition.resize(page.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight), page.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom));
+  });
+  room.observe(page);
+  rendition.on("resized", () => { clearTimeout(again); again = setTimeout(() => t === ticket && rendition.display(keep || undefined), 60); }); // epub.js empties the page as it measures again: also before the first one was there, which left it blank
   const parts = []; // the book's contents
   book.loaded.navigation.then((nav) => {
     const walk = (items, depth) => items.forEach((i) => { parts.push([i.href, i.label.trim(), depth]); walk(i.subitems || [], depth + 1); });

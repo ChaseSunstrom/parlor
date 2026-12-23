@@ -123,12 +123,14 @@ html.android-pip .fctl { display: none; }
 .vinfo .facts { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 0 0 var(--s4); overflow: hidden; color: var(--dim); font-size: .9375rem; }
 .vinfo .facts > span { position: relative; left: -18px; padding-left: 18px; } .vinfo .facts > span::before { content: "·"; position: absolute; left: 7px; } /* a line never starts with a dot: the first one lies outside */
 .vinfo .facts > span:has(> .stat:empty) { display: none; }
+@media (max-width: 899px) { .vinfo .facts > span:has(#stat) { display: none; } } /* what a video plays at is in its Options */
 .vinfo .facts b { color: var(--text); font-weight: 600; }
 .vinfo .blurb, .vinfo .jover { margin: var(--s4) 0 0; max-width: 72ch; font-size: .9375rem; line-height: 1.5; color: color-mix(in oklab, var(--text) 88%, var(--dim)); }
 .vinfo .blurb:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .vinfo .more-txt { margin: 0; }
 .vinfo .actbar { margin: 0; }
 .tiles [data-tiles-more] { display: none; }
+@media (max-width: 379px) { body:not(.tv) .actbar .tiles { gap: var(--s1); } } /* so "Download" shows whole at 360 */
 @media (max-width: 899px) { body:not(.tv) .tiles .behind { display: none; } body:not(.tv) .tiles [data-tiles-more].needed { display: inline-flex; } }
 @media (min-width: 900px) { .vinfo .actbar { display: flex; flex-wrap: wrap; gap: var(--s2); } }
 .jwatch .wrap0 { margin-top: var(--s5); }
@@ -169,7 +171,8 @@ html.android-pip .fctl { display: none; }
 .comments ul { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 14px; }
 
 @media (max-width: 899px) { /* a phone: the picture from edge to edge, right under the bar, and it stays there while the page goes by */
-  body:not(.tv) :is(.jwatch, .watch) { display: block; padding: 0 var(--gutter); }
+  body:not(.tv) :is(.jwatch, .watch) { padding: 0 var(--gutter); }
+  body:not(.tv) :is(.jwatch, .watch:not(.twatch)) { display: block; }
   body:not(.tv) .wmain { display: contents; }
   body:not(.tv) :is(.jwatch, .watch) .player-wrap { position: sticky; z-index: 5; top: calc(var(--bar-h) + var(--safe-t)); margin: 0 calc(-1 * var(--gutter)); background: var(--bg); }
   body:not(.tv) .player:not(:fullscreen), body:not(.tv) .player-wrap .player:not(:fullscreen), .seekmap { border-radius: 0; }
@@ -379,6 +382,5 @@ body.tv .rturn { pointer-events: none; visibility: hidden; } body.tv .rstage { g
 .twatch.withchat { grid-template-columns: minmax(0, 1fr) 340px; grid-template-areas: "p c" "i c"; }
 .livefull { border: 0; border-radius: 6px; padding: 3px 6px; color: #fff; background: rgb(20 20 24 / .7); cursor: pointer; display: grid; place-items: center; }
 .livefull .i { width: 16px; height: 16px; }
-#twFollow { align-items: end; }
 @media (pointer: coarse) { .livebadge, .livefull, .lowlat { min-height: 40px; } }
 .islive .livefull { display: none; } /* the controls have it */

@@ -90,7 +90,7 @@ console.log("only Parlor's own files ok");
   r = rig(); r.tap(250, 1000); r.tap(250, 1100); r.on.dblclick({ timeStamp: 1150 });
   assert.deepStrictEqual(r.calls, ["full"], "the click the browser adds after a double-tap doesn't toggle it back");
   r.on.dblclick({ timeStamp: 9000 }); assert.deepStrictEqual(r.calls, ["full", "full"], "a mouse double-click: full screen");
-  assert.ok(grab(js("play.js"), "doubleTap(", ")").includes("box"), "the film player uses it");
+  assert.ok(grab(js("player.js"), "function filmControls(", "return { wake, say").includes("doubleTap(box"), "every film's controls use it");
   console.log("double tap ok");
 }
 
@@ -201,7 +201,7 @@ console.log("only Parlor's own files ok");
   assert.deepStrictEqual({ ...handler({ video: ytVideo })({ castYt: "dQw4w9WgXcQ" }) }, { kind: "yt", id: "dQw4w9WgXcQ", start: 1234.5 });
   assert.ok(ytVideo.paused);
   assert.deepStrictEqual({ ...handler({ jfVideo: video(0) })({ castJf: "ab12" }) }, { kind: "jf", id: "ab12" }, "a player still loading: where it was left, not 0:00");
-  assert.ok(grab(js("play.js"), '<div class="ptools">', "</div>").includes('tvButton("data-cast-jf", x.id)'), "the film player has the button");
+  assert.ok(grab(js("play.js"), "${tileRow([", "])}").includes('tvButton("data-cast-jf", x.id)'), "the film player has the button");
   console.log("on TV from a player ok");
 }
 

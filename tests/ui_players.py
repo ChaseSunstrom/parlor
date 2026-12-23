@@ -34,6 +34,7 @@ core.db()
 auth.create_user("boss", PASSWORD, True)
 jfs.point(core)
 yt.video_info = lambda vid, user_id=None, fresh=False: {**fakes.INFO, "chapters": [{"start_time": 0, "end_time": 300, "title": "One"}, {"start_time": 300, "end_time": 600, "title": "Two"}]}
+yt.related = lambda vid: [{"id": f"nextvideo0{i}", "title": f"The next one, number {i}", "channel": "A channel", "channel_id": fakes.INFO["channel_id"], "duration": 90, "type": "video"} for i in range(3)]
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     PORT = s.getsockname()[1]
@@ -59,7 +60,8 @@ def screen(b, width, height, touch=True, tv=False):
     p.click("#gateForm .primary")
     p.wait_for_selector("#gateForm", state="detached", timeout=30000)
     if tv:
-        p.evaluate("document.body.classList.add('tv'); document.documentElement.classList.add('tv'); tvFit()")
+        p.goto(BASE + "/tv")  # its own keys (tv.js) are there at this address only
+        p.wait_for_selector("body.tv #side", timeout=20000)
     return p
 
 
@@ -303,6 +305,17 @@ def video(b):
         p.wait_for_selector(".tiles [data-yt-later].on", timeout=5000)
         return p.inner_text(".tiles [data-yt-later]") == "Saved"
     check("Later is one tile and says when it is saved", later)
+
+    def next_one():
+        p.wait_for_selector("#aside .upcard", timeout=10000)
+        p.evaluate("document.querySelector('#video').dispatchEvent(new Event('ended'))")
+        p.wait_for_selector("#autoplay .primary", timeout=3000)
+        p.screenshot(path=str(OUT / "video-next.png"))
+        said = p.inner_text("#autoplay")
+        p.click("#autoplay [data-cancel-next]")
+        p.wait_for_timeout(6000)
+        return "number 0" in said and p.evaluate("location.hash").endswith(fakes.VID) or said
+    check("a video's end names the next one, and Stay here stays", next_one)
     p.context.close()
 
 
@@ -333,8 +346,10 @@ def book(b):
 
     def turned():
         for _ in range(3):
-            p.touchscreen.tap(330, 500)
+            p.evaluate("jfBook.rendition.next()")
             p.wait_for_timeout(500)
+        p.touchscreen.tap(330, 500)
+        p.wait_for_timeout(500)
         a = here()
         for _ in range(2):
             p.set_viewport_size({"width": 844, "height": 390})
@@ -497,6 +512,9 @@ try:
             try:
                 part(b)
             except Exception as err:  # noqa: BLE001  (the rest is still looked at)
+                for i, c in enumerate(b.contexts):
+                    c.pages[-1].screenshot(path=str(OUT / f"stopped-{name}-{i}.png"))
+                    print(c.pages[-1].evaluate("[location.hash, document.querySelector('#view').innerHTML.slice(0, 600)]"))
                 checks[f"{name} got to its end"] = str(err).splitlines()[0][:200]
         b.close()
 finally:

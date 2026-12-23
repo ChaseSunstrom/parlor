@@ -397,7 +397,7 @@ function upNext(now) {
   box.classList.add("asks");
   if (isTv()) $("#autoplay .primary").focus({ preventScroll: true });
   clearTimeout(autoplayTimer);
-  const tick = () => { if (!$("#upCount")) return; if (--n <= 0) return go(`#/watch/${next}`); $("#upCount").textContent = n; autoplayTimer = setTimeout(tick, 1000); };
+  const tick = () => { if (!$("#upCount")) return; if (--n <= 0) return onward(`#/watch/${next}`); $("#upCount").textContent = n; autoplayTimer = setTimeout(tick, 1000); };
   if (auto) autoplayTimer = setTimeout(tick, 1000);
   $("[data-cancel-next]").addEventListener("click", () => { clearTimeout(autoplayTimer); $("#autoplay")?.remove(); box.classList.remove("asks"); if (!auto && player) { player.video.currentTime = 0; player.video.play().catch(() => {}); } });
 }

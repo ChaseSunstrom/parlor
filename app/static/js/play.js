@@ -115,13 +115,13 @@ async function showJfPlay(t, [id, from]) {
       ${popt("jfAudio", "Sound", "", true)}${popt("jfSubs", "Subtitles", "", true)}
       ${popt("jfQuality", "Quality", `<option value="">Original quality</option><option value="20000000">High · 20 Mbps</option><option value="8000000">Good · 8 Mbps</option><option value="4000000">Medium · 4 Mbps</option><option value="1500000">Low · 1.5 Mbps</option>`)}
       ${popt("jfSpeed", "Speed", SPEEDS())}${popt("jfChapters", "Chapters", "", true)}
-      ${next ? `<a class="act" href="${goNext}">${ICON.next}<span>Next episode</span></a>` : ""}
+      ${next ? `<a class="act" href="${goNext}" data-onward>${ICON.next}<span>Next episode</span></a>` : ""}
       ${after.length || like.length ? `<div class="pnext">${(after.length ? after : like).slice(0, 4).map((y) => card({ href: after.length ? `#/jf/play/${esc(y.id)}/start` : `#/jf/item/${esc(y.id)}`, shape: "wide", art: after.length && pref("spoilers") ? "" : y.backdrop || y.image, title: ep && after.length ? `${epCode(y)} · ${y.name}` : y.name, sub: ep && after.length ? (y.runtime ? runtimeText(y.runtime) : "") : String(y.year || "") })).join("")}</div>` : ""}
     </div>
     <div class="vinfo"><h1>${esc(title)}</h1>
       <p class="facts">${[ep ? `<b>${esc(x.name)}</b>` : "", esc(x.year || ""), x.runtime ? runtimeText(x.runtime) : "", '<span class="stat" id="jfStat"></span>'].filter(Boolean).map((f) => `<span>${f}</span>`).join("")}</p>
       ${tileRow([act(FICON.tune, "Options", { attrs: 'data-jf-options data-pop aria-haspopup="dialog"' }), tvButton("data-cast-jf", x.id),
-        act(ICON.mini, "Small", { attrs: 'data-mini-ask title="Small, and look around (I)"' }), next && act(ICON.next, "Next", { href: goNext, attrs: 'title="Next episode (N)"' }),
+        act(ICON.mini, "Small", { attrs: 'data-mini-ask title="Small, and look around (I)"' }), next && act(ICON.next, "Next", { href: goNext, attrs: 'data-onward title="Next episode (N)"' }),
         toggles(x), act(ICON.film, ep ? "The show" : "About it", { href: about })])}
       ${x.overview ? `<p class="blurb">${esc(x.overview)}</p><button class="more-txt" data-blurb hidden>More</button>` : ""}</div>
     ${below}
@@ -144,7 +144,7 @@ async function showJfPlay(t, [id, from]) {
     if (isTv()) ($(".primary", $("#jfOverlay")) || $("button, a[href]", $("#jfOverlay")))?.focus({ preventScroll: true });
   };
   const ctl = filmControls(box, video, { title, tools, full: () => full(), len: () => (isFinite(video.duration) && video.duration > 0 ? video.duration : s.p?.runtime || 0) });
-  filmSession(video, { title, artist: ep ? x.name : x.year ? String(x.year) : "", image: x.image, next: next ? () => go(`#/jf/play/${next.id}/start`) : null });
+  filmSession(video, { title, artist: ep ? x.name : x.year ? String(x.year) : "", image: x.image, next: next ? () => onward(`#/jf/play/${next.id}/start`) : null });
 
   s.fail = (why) => {
     if (s !== jfp) return;
@@ -220,6 +220,7 @@ async function showJfPlay(t, [id, from]) {
     showSubs();
     video.addEventListener("loadedmetadata", () => {
       overlay("");
+      s.failedAt = undefined;
       ctl.marks(p.chapters.length > 1 ? p.chapters.map((c) => [c.start, c.name || ""]) : []);
       video.playbackRate = +$("#jfSpeed").value;
       if (p.position > 1 && Math.abs(video.currentTime - p.position) > 2 && video.duration > p.position) video.currentTime = p.position;
@@ -236,7 +237,7 @@ async function showJfPlay(t, [id, from]) {
     showSubs();
   });
   $("#jfAudio").addEventListener("change", (e) => { s.want.audio_index = +e.target.value; load({ start: video.currentTime }); });
-  $("#jfQuality").addEventListener("change", (e) => { s.want.max_bitrate = +e.target.value || undefined; load({ start: s.failedAt ?? video.currentTime }); s.failedAt = undefined; });
+  $("#jfQuality").addEventListener("change", (e) => { s.want.max_bitrate = +e.target.value || undefined; load({ start: s.failedAt ?? video.currentTime }); });
   $("#jfSpeed").addEventListener("change", (e) => { video.playbackRate = +e.target.value; });
   $("#jfChapters").addEventListener("change", (e) => { video.currentTime = +e.target.value; });
   const full = () => fullToggle(box, video);
@@ -273,9 +274,9 @@ async function showJfPlay(t, [id, from]) {
       const auto = pref("autoplay");
       let n = 8;
       overlay(`${next.image && !pref("spoilers") ? `<img class="nextart" src="${esc(next.image)}" alt="">` : ""}<p>Up next</p><strong>${esc(epCode(next))} · ${esc(next.name)}</strong>
-        <div class="actions"><a class="primary" href="${goNext}">${ICON.play}Play now${auto ? `<span class="count" id="jfCount">${n}</span>` : ""}</a><button class="ghost" id="jfStay">Stay here</button></div>`, "upnow");
+        <div class="actions"><a class="primary" href="${goNext}" data-onward>${ICON.play}Play now${auto ? `<span class="count" id="jfCount">${n}</span>` : ""}</a><button class="ghost" id="jfStay">Stay here</button></div>`, "upnow");
       if (!auto) return;
-      const tick = () => { if (s !== jfp || !$("#jfCount")) return; if (--n <= 0) return go(`#/jf/play/${next.id}/start`); $("#jfCount").textContent = n; s.countdown = setTimeout(tick, 1000); };
+      const tick = () => { if (s !== jfp || !$("#jfCount")) return; if (--n <= 0) return onward(`#/jf/play/${next.id}/start`); $("#jfCount").textContent = n; s.countdown = setTimeout(tick, 1000); };
       s.countdown = setTimeout(tick, 1000);
       return;
     }
@@ -289,7 +290,7 @@ async function showJfPlay(t, [id, from]) {
     if (e.key === " " && document.activeElement.matches("button, a, summary")) return; // the space bar presses what has the focus
     const toggle = () => (video.paused ? video.play() : video.pause());
     const act = { " ": toggle, k: toggle, ArrowLeft: () => (video.currentTime -= 10), ArrowRight: () => (video.currentTime += 10), j: () => (video.currentTime -= 10), l: () => (video.currentTime += 10),
-      f: full, i: miniSmall, m: () => { video.muted = !video.muted; }, N: () => next && go(`#/jf/play/${next.id}/start`) }[e.key];
+      f: full, i: miniSmall, m: () => { video.muted = !video.muted; }, N: () => next && onward(`#/jf/play/${next.id}/start`) }[e.key];
     if (act) { e.preventDefault(); act(); ctl.wake(); }
   };
   document.addEventListener("keydown", s.keys);
