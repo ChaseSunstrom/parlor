@@ -166,7 +166,7 @@ with sync_playwright() as p:
         checks["the book opens and turns a page"] = True
         settle(page)
         page.screenshot(path=str(OUT / "reader-desk.png"))
-        page.click(".rbar a.ghost")
+        page.click("#rClose")
 
         # a song from the music folder plays in the dock
         page.goto(BASE + "/#/library")

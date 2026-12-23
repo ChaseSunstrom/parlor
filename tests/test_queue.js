@@ -12,13 +12,16 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "app", "static", "js", "p
 function page(storage = new Map(), me = { id: 7 }) {
   const events = []; // media events arrive later, as in a browser
   class El {
-    constructor(id) { Object.assign(this, { id, attrs: {}, style: {}, listeners: {}, innerHTML: "", textContent: "", hidden: true, value: 0, disabled: false }); }
+    constructor(id) { Object.assign(this, { id, attrs: {}, style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, listeners: {}, innerHTML: "", textContent: "", hidden: true, value: 0, disabled: false }); }
     setAttribute(k, v) { this.attrs[k] = String(v); }
     getAttribute(k) { return this.attrs[k] ?? null; }
     hasAttribute(k) { return k in this.attrs; }
     removeAttribute(k) { delete this.attrs[k]; }
     addEventListener(t, f, o) { const w = o?.once ? (e) => { this.listeners[t] = this.listeners[t].filter((g) => g !== w); f(e); } : f; (this.listeners[t] ||= []).push(w); }
     removeEventListener() {}
+    querySelector() { return null; }
+    querySelectorAll() { return []; }
+    insertAdjacentHTML() {}
     emit(type) { for (const f of [...(this.listeners[type] || [])]) f({ target: this }); }
     focus() {}
     scrollIntoView() {}
@@ -38,7 +41,7 @@ function page(storage = new Map(), me = { id: 7 }) {
     esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`),
     clock: (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`,
     plural: (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`,
-    $: () => null, toast: (m) => toasts.push(m), addEventListener() {}, innerWidth: 1000, innerHeight: 800,
+    $: () => null, $$: () => [], hueOf: () => 0, screen: {}, api: (p, o) => ctx.post(p, JSON.parse(o.body)), toast: (m) => toasts.push(m), addEventListener() {}, innerWidth: 1000, innerHeight: 800,
     // what's saved on this device (offline.js): key -> blob: address
     saved: {}, offWorks: true, offSave() {},
     offFind: (x) => (ctx.saved[x.jf ? `jf:${x.jf}` : x.src] ? { key: x.jf ? `jf:${x.jf}` : x.src } : null),
@@ -49,7 +52,7 @@ function page(storage = new Map(), me = { id: 7 }) {
     playback: (id, body) => Promise.resolve({ url: `/api/jf/stream/${id}`, position: body.start ?? 0, runtime: 200 }),
     post(p, b) { posts.push([p, b]); const m = p.match(/^\/api\/jf\/playback\/(.+)$/); return m ? ctx.playback(m[1], b) : Promise.resolve({}); },
     document: {
-      body: { insertAdjacentHTML() {}, classList: { add: (...c) => c.forEach((x) => body.add(x)), remove: (...c) => c.forEach((x) => body.delete(x)), toggle: (c, on) => (on ? body.add(c) : body.delete(c)) }, append() {} },
+      body: { insertAdjacentHTML() {}, classList: { add: (...c) => c.forEach((x) => body.add(x)), remove: (...c) => c.forEach((x) => body.delete(x)), toggle: (c, on) => (on ? body.add(c) : body.delete(c)), contains: (c) => body.has(c) }, append() {} },
       getElementById: (id) => (els[id] ||= new El(id)), querySelectorAll: () => [], addEventListener() {}, createElement: () => new El(),
     },
   };
