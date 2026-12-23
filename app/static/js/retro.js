@@ -10,6 +10,28 @@
     EJS_threads: game.threads, EJS_startOnLoaded: true, EJS_color: "#e8a33d", EJS_Buttons: { netplay: false },
     EJS_disableDatabases: true, // nothing kept in this browser: saves are Parlor's
   });
+  /* the way out: 44 px for a thumb. On a TV there is no pointer to press it with, so the remote's Back is it (games.js says this is a TV):
+     the save goes up first, then the page before, where the focus is still on the game */
+  let tv = false;
+  try { tv = sessionStorage.getItem("parlor:tv") === "1"; } catch { /* no storage */ }
+  const out = document.querySelector(".back");
+  Object.assign(out.style, { minHeight: "44px", boxSizing: "border-box", display: "inline-flex", alignItems: "center", padding: "0 16px", fontWeight: "600" });
+  out.textContent = tv ? "Back leaves the game" : "Leave the game";
+  const leave = async () => {
+    await Promise.race([Promise.resolve().then(keepSram).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    if (history.length > 1 && (tv || document.referrer.startsWith(`${location.origin}/`))) history.back(); // came from Parlor: the page as it was left
+    else location.href = `${tv ? "/tv" : "/"}#/games`;
+  };
+  out.addEventListener("click", (e) => { if (!e.ctrlKey && !e.metaKey) { e.preventDefault(); leave(); } });
+  if (tv) {
+    setTimeout(() => { out.style.visibility = "hidden"; }, 8000); // read, and out of the picture
+    addEventListener("keydown", (e) => {
+      if (!["Escape", "BrowserBack", "GoBack", "Backspace"].includes(e.key) && ![461, 10009].includes(e.keyCode)) return; // LG's and Samsung's Back come as a number
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      leave();
+    }, true);
+  }
   const say = (text) => window.EJS_emulator?.displayMessage?.(text);
   const put = (slot, bytes) => fetch(`${game.save}/${slot}`, { method: "PUT", headers: H, body: bytes });
   /** a save's bytes, or null when there's none yet; anything else (no network, Parlor locked) throws */

@@ -36,10 +36,10 @@ with sync_playwright() as pw:
     print("list:", was, "->", p.evaluate("scrollY"), name)
     checks["Back in a long list: the same film where it was"] = abs(p.evaluate("scrollY") - was) < 3 and p.locator(".jgrid .card").nth(130).is_visible()
     depth = p.evaluate("history.length")
-    p.select_option("select[aria-label=Sort]", index=1)
-    p.wait_for_timeout(700)
-    p.select_option("select[aria-label=Sort]", index=2)
-    p.wait_for_timeout(700)
+    for order in ("Recently added", "Year"):  # under a finger the list's order is a sheet
+        p.locator("[data-pick][aria-label^=Sort]").tap()
+        p.locator(f"dialog.sheet[open] button:has-text('{order}')").tap()
+        p.wait_for_timeout(700)
     checks["an order tried is no page in the history"] = p.evaluate("history.length") == depth and "/jf/movies/" in p.url
 
     p.goto(base + "/#/jf")

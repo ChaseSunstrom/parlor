@@ -170,8 +170,8 @@ with sync_playwright() as p:
 
         # a song from the music folder plays in the dock
         page.goto(BASE + "/#/library")
-        page.wait_for_selector(".tile a.name:has-text('Shore')", timeout=60000)
-        page.click(".tile a.name:has-text('Shore')")
+        page.wait_for_selector("#shelf .card a:has-text('Shore')", timeout=60000)
+        page.click("#shelf .card a:has-text('Shore')")
         page.wait_for_selector("[data-local-play]", timeout=30000)
         page.click(".hero [data-local-play]")
         page.wait_for_function("!dock.audio.paused && dock.audio.currentTime > 0.5 && dock.audio.src.includes('/api/jf/music/')", timeout=30000)
