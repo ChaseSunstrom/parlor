@@ -5,6 +5,7 @@ MODE turns the same pages empty, failing or slow. Nothing here is a real title, 
 import json
 import random
 import re
+import threading
 import time
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -14,7 +15,7 @@ from jf_standin import T, hid
 
 NOW = time.time()
 DAY = 86400
-MODE = {"now": "rich"}  # rich | empty | error | slow
+MODE: dict = {}  # each browser's thread -> rich | empty | error | slow
 
 FILMS = """Night Train|The Extraordinary and Mostly True Life of Cordelia Vane|M|Salt|Seventh Harbour|Överlevarna|Paper Lanterns|Quiet Engines|Winter Orchard|Glass Meridian
 A Small Weather|Copper Bay|The Long Lamp|Ostfriesland: A Winter Among the Tidal Flats|2:47|Hollow|The Cartographer's Daughter|Low Tide|The Man Who Repaired Bridges|Kestrel
@@ -266,7 +267,7 @@ def picture_for(url):
 
 def answer(route):
     """every request the page makes, in the browser: outside services answered here, Parlor's own passed on"""
-    url, mode = route.request.url, MODE["now"]
+    url, mode = route.request.url, MODE.get(threading.get_ident(), "rich")
     u = urlparse(url)
     own = u.hostname == "127.0.0.1"
     if not own or u.path.startswith("/api/art") or "/library/cover" in u.path:
