@@ -257,6 +257,7 @@ let toastTimer;
 /** a line at the bottom for 4 seconds. act: true adds View (the downloads), or its own button: ["Undo", what it does] */
 let toastAct = null;
 function toast(message, act = false) {
+  ($$("dialog[open]").pop() || document.body).append(toastEl); // a sheet lies over everything outside it: said in there, it is seen
   $("span", toastEl).textContent = message;
   toastAct = act === true ? ["View", () => setDrawer(true)] : act;
   $("button", toastEl).hidden = !toastAct;
@@ -265,6 +266,7 @@ function toast(message, act = false) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove("show"), toastAct ? 7000 : 4200);
 }
+document.addEventListener("close", (e) => { if (e.target.contains(toastEl)) document.body.append(toastEl); }, true); // and it outlives the sheet
 $("button", toastEl).addEventListener("click", () => { toastEl.classList.remove("show"); toastAct?.[1](); });
 
 /* ---------- router ---------- */

@@ -77,6 +77,7 @@ def opened(page, hash_, wait="main h1"):
     page.goto(BASE + "/" + hash_)
     page.wait_for_selector(wait, timeout=30000)
     page.wait_for_function("h => location.hash === h", arg=hash_)
+    page.wait_for_selector("#view [aria-busy=true]", state="detached", timeout=30000)  # its name may stand over the shapes of what comes
     time.sleep(0.3)
     return page.inner_text("main")
 
@@ -156,7 +157,7 @@ with sync_playwright() as p:
         text = opened(page, "#/requests/music", ".mreqs li")
         checks[f"{label}: Music alone"] = "Paper Boats" in text and FILM not in text
         text = opened(page, "#/requests/mine/all", ".reqs li")
-        checks[f"{label}: Films & shows alone, with its filters"] = FILM in text and "Paper Boats" not in text and "Waiting for approval" in text
+        checks[f"{label}: Films & shows alone, with its filters"] = FILM in text and "Paper Boats" not in text and "Waiting for approval" in text + "".join(x.get_attribute("data-pick") for x in page.locator("[data-pick]").all())  # under 900 px the choices are in a sheet
         for old in OLD:
             text = opened(page, old, "main a[href='#/sets']" if old == "#/media" else "main h1")
             checks[f"{label}: {old} still opens"] = "Couldn't load this" not in text and len(text.strip()) > 20

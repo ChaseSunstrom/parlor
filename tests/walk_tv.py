@@ -550,7 +550,7 @@ def look_at(s, name, hash_):
     # Back: open something two thirds down the page, come back
     s.open(hash_)
     s.js(LOOK)
-    pick = s.js("""() => { const l = [...document.querySelectorAll('#view a[href^="#/"]')].filter((a) => tvShown(a) && a.tabIndex >= -0 && a.matches(TV_FOCUSABLE) && !/jf\\/play|\\/watch\\//.test(a.getAttribute('href')));
+    pick = s.js("""() => { const l = [...document.querySelectorAll('#view a[href^="#/"]')].filter((a) => tvShown(a) && a.tabIndex >= -0 && a.matches(TV_FOCUSABLE) && !a.matches('[data-swap]') && !/jf\\/play|\\/watch\\//.test(a.getAttribute('href')));
         const e = l[Math.floor(l.length * .66)]; if (!e) return null; e.focus(); e.scrollIntoView({ block: 'nearest' }); return [__w.name(e), scrollY, l.length]; }""")
     if pick:
         s.press("Enter")
