@@ -139,7 +139,7 @@ async function showRemote(t, id, everyone) {
   paint(t, `<div class="wrap remote" id="remote" data-tv="${id}">
     <header class="rhead"><h1 id="rName">${esc(tvKnown.find((x) => x.id === id)?.name || "TV")}</h1>
       <span class="dot" id="rDot"></span><span class="rsaid"><span id="rStatus">Connecting…</span><span class="dim" id="rAs"></span></span>
-      <span class="pick" id="rOthers" hidden><select id="rTvs" aria-label="Another TV"></select></span><button class="who" id="rWho" hidden></button>
+      <span class="rothers" id="rOthers" title="Another TV" hidden>${ICON.screen}<select id="rTvs" aria-label="Another TV"></select></span><button class="who" id="rWho" hidden></button>
       <button class="icon-btn" id="rMoreOpen" aria-haspopup="dialog" aria-label="More for this TV">${ICON.more}</button></header>
     <div class="rnow" id="rNow" aria-live="polite"><img id="rArt" alt="" hidden>
       <div class="rtitle"><small class="dim" id="rWhere"></small><b id="rTitle">Nothing playing</b><span class="dim" id="rBy"></span></div>
@@ -206,12 +206,12 @@ async function showRemote(t, id, everyone) {
     $("#remote").classList.toggle("idle", !s.title);
     if (s.lag != null) { r.lag = s.lag; r.ack = s.ack; } // the last press the TV answered: its number, and the time from the server to the TV's frame and back
     $("#rStatus").textContent = !navigator.onLine ? "This device is offline" : r.lost ? "Can't reach Parlor: trying again…" : !x ? (r.heard ? "Not paired any more" : "Connecting…")
-      : !on ? "Off, or not showing Parlor" : !s.page ? "On, starting" : r.lag > 400 ? "On, slow to answer" : "On";
+      : !on ? "Off" : !s.page ? "On, starting" : r.lag > 400 ? "On, slow to answer" : "On";
     $("#rAs").textContent = on && !r.lost && r.as ? ` · ${r.as} is watching` : "";
     $("#rLag").textContent = r.lag == null ? "" : `It answers in ${r.lag < 1000 ? `${r.lag} ms` : `${(r.lag / 1000).toFixed(1)} s`}.`;
     $("#rWhere").textContent = !on ? "" : s.title ? (s.waiting ? "Loading…" : s.playing ? "Playing" : "Paused") : `On its screen: ${tvPlace(at)}`;
     $("#rTitle").textContent = on || s.title ? s.title || f?.title || "Nothing playing" : "";
-    $("#rBy").textContent = !on && x ? "It comes back here by itself when it shows Parlor again." : s.by || (f && f.kind) || "";
+    $("#rBy").textContent = !on && x ? "It is off, or not showing Parlor. It comes back here by itself." : s.by || (f && f.kind) || "";
     $("#rLine").hidden = !s.title;
     const art = tvOwn(s.title ? s.image : f?.image), img = $("#rArt");
     if (img.dataset.src !== art) { img.dataset.src = art; img.hidden = !art; if (art) img.src = art; }
@@ -219,6 +219,7 @@ async function showRemote(t, id, everyone) {
     $("#rWarn").textContent = s.blocked ? "The TV's browser is holding this back until a key is pressed on the TV itself. A browser left running as a TV needs --autoplay-policy=no-user-gesture-required."
       : s.muted ? "The sound is muted on the TV's page: press + to turn it on."
       : s.silent ? "The TV plays this without sound: its browser can't play this sound track, or it has none. A film's other sound track, or Parlor's Quality menu (it converts), may play." : "";
+    $("#remote").classList.toggle("warns", !$("#rWarn").hidden);
     $("#rToggle").innerHTML = s.playing ? ICON.pause : ICON.play;
     $("#rToggle").setAttribute("aria-label", s.playing ? "Pause" : "Play");
     const volume = Math.round((s.volume ?? 1) * 100);

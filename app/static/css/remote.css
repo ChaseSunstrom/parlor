@@ -33,13 +33,16 @@
 
 /* ---------- the remote: one screen, whatever the phone: its parts keep their size and the pad takes the rest, up to a third of the height.
    What plays keeps its height too, playing or not: nothing moves under the thumb */
-.remote { display: grid; grid-template: "head" 44px "now" 116px "warn" auto "pad" minmax(150px, 34dvh) "keys" auto "play" auto "vol" auto / minmax(0, 1fr); align-content: space-between; gap: 10px; box-sizing: border-box; max-width: 492px;
-  height: calc(100dvh - var(--bar-h) - var(--safe-t) - var(--stack)); min-height: 520px; margin: 0 auto calc(-1 * var(--s6)); padding-block: 4px 12px; }
+.remote { display: grid; grid-template: "head" 44px "now" 116px "warn" auto "pad" minmax(128px, 34dvh) "keys" auto "play" auto "vol" auto / minmax(0, 1fr); align-content: space-between; gap: 10px; box-sizing: border-box; max-width: 492px;
+  height: calc(100dvh - var(--bar-h) - var(--safe-t) - var(--stack)); min-height: 528px; margin: 0 auto calc(-1 * var(--s6)); padding-block: 4px 12px; }
 .remote > .rhead { grid-area: head; } .remote > .rnow { grid-area: now; } .remote > .rwarn { grid-area: warn; } .remote > .pad { grid-area: pad; } .remote > .rkeys { grid-area: keys; } .remote > .rplay { grid-area: play; } .remote > .rvol { grid-area: vol; }
+.remote.warns { grid-template-rows: 44px 100px auto minmax(128px, 34dvh) auto auto auto; gap: 8px; min-height: 560px; }
 .rhead { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .rhead h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* the bar says it */
 .rsaid { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-s); font-weight: 600; } .rsaid .dim { font-weight: 500; }
-.rhead .pick { max-width: 132px; } .rhead .pick select { padding-left: 14px; } .rhead .icon-btn { margin-right: -10px; }
+.rothers { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; } .rothers[hidden] { display: none; } /* the other TVs: a list under an icon */
+.rothers select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .rothers select option { background: var(--raise); color: var(--text); } .rothers:focus-within { outline: 3px solid var(--accent); outline-offset: -2px; }
+.rhead .icon-btn { margin-right: -10px; }
 .rhead .dot { flex: none; margin: 0 4px 0 2px; }
 .who .avatar { font-size: .875rem; }
 .remote [data-r], .remote .pad { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }  /* a press acts at the touch: it is never the start of a scroll */
@@ -108,12 +111,13 @@
 .rnow #hwLine { height: 14px; border-radius: 7px; cursor: pointer; }  /* pressed to jump: big enough for a thumb */
 /* a phone on its side: the pad at the right, the rest at the left; and a computer: under its name */
 @media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) {
-  .remote { grid-template: "head pad" 44px "now pad" auto "warn pad" auto "play pad" auto "vol keys" 48px / minmax(0, 1fr) minmax(0, 1fr); gap: 6px 20px; max-width: none; min-height: 0; padding-block: 2px 8px; }
+  .remote, .remote.warns { grid-template: "head pad" 44px "now pad" auto "warn pad" auto "play pad" auto "vol keys" 48px / minmax(0, 1fr) minmax(0, 1fr); gap: 6px 20px; max-width: none; min-height: 0; padding-block: 2px 8px; }
   .remote > .rnow { padding-block: 6px; }
 }
 @media (min-width: 900px) {
   .remote { height: auto; min-height: 0; grid-template-rows: auto 124px auto 280px auto auto auto; align-content: start; padding-block: 32px; gap: 14px; }
-  .rhead h1 { position: static; width: auto; height: auto; clip-path: none; font-size: var(--t-2xl); line-height: 1.2; text-overflow: ellipsis; } .rhead .dot { margin-left: 8px; }
+  .rhead h1 { position: static; width: auto; height: auto; clip-path: none; font-size: var(--t-2xl); line-height: 1.2; text-overflow: ellipsis; } .rhead .dot { margin-left: 8px; } .rsaid { flex: 1 0 120px; }
+  .remote.warns { grid-template-rows: auto 124px auto 280px auto auto auto; }
 }
 /* Who's watching, on a phone */
 .whos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--s2); margin-top: var(--s4); }
