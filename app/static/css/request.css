@@ -1,9 +1,8 @@
 /* Request: what it adds to the shared parts: a card's word, the lines that say why, seasons, requests, collections, the downloads panel, torrents */
 
-/* ---------- a card of something to ask for: one word on its picture, on a ground that is dark in both themes */
-.jart .pill { position: absolute; z-index: 1; left: 6px; top: 6px; max-width: calc(100% - 12px); height: 22px; padding: 0 8px; border-radius: 6px; background: rgb(12 10 18 / .82); color: #d8d3e2; overflow: hidden; }
-.jart .pill:is(.available, .completed) { color: #8bd5a6; } .jart .pill:is(.partial, .processing, .approved) { color: #8ec5ff; } .jart .pill:is(.pending, .requested) { color: #ffb547; } .jart .pill:is(.declined, .failed, .blocked, .deleted) { color: #ff8f85; }
-.jart .pill .dot { flex: none; }
+/* ---------- a card of something to ask for: the word on its picture has the state's colour, on a ground that is dark in both themes */
+.card:is([data-st="available"], [data-st="completed"]) .tag { color: #8bd5a6; } .card:is([data-st="partial"], [data-st="processing"], [data-st="approved"]) .tag { color: #8ec5ff; }
+.card:is([data-st="pending"], [data-st="requested"]) .tag { color: #ffb547; } .card:is([data-st="declined"], [data-st="failed"], [data-st="blocked"], [data-st="deleted"]) .tag { color: #ff8f85; }
 .askskel { display: block; width: 9em; height: 16px; margin: 0; }
 .pcard.round > .card-more { top: calc(100cqw - 2px); }
 /* a line in the place of what can't be there: why, and what to do */
@@ -33,7 +32,7 @@ label.season { cursor: pointer; }
 .season .t { display: block; font-weight: 600; line-height: 1.3; } .season .s { display: block; margin-top: 2px; color: var(--dim); font-size: var(--t-s); line-height: 1.35; }
 .season .switch { margin: 0 4px; }
 .spic { position: relative; display: grid; place-items: center; flex: none; overflow: hidden; background: var(--sunk); color: var(--dim); }
-.spic .noart { align-items: center; justify-content: center; padding: 3px; font-size: .625rem; line-height: 1.15; text-align: center; }
+.spic .noart, body.tv .spic .noart { align-items: center; justify-content: center; padding: 0; font-size: 1rem; text-align: center; }
 /* seasons chosen: the button stands over the bars wherever the page is */
 .askbar { position: fixed; z-index: 14; left: 0; right: 0; bottom: var(--stack); padding: var(--s5) var(--edge) var(--s3); background: linear-gradient(transparent, var(--bg) 45%); pointer-events: none; animation: rise .2s ease; }
 .askbar .primary { width: 100%; pointer-events: auto; }
@@ -50,19 +49,21 @@ body:has(.askbar:not([hidden])) main { padding-bottom: calc(var(--stack) + 96px)
 
 /* ---------- requests, of every kind: a picture, what it is, one status; what to do about it at the end */
 .reqs { list-style: none; margin: 0; padding: 0; }
-.reqs li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; min-height: 88px; padding: 7px 0; }
+.reqs li { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; min-height: 88px; padding: 7px 0; }
 .reqs li > :is(img, .spic, .blank, .skel) { width: 52px; height: 74px; border-radius: 6px; object-fit: cover; background: var(--sunk); aspect-ratio: auto; }
 .reqs li.square { min-height: 68px; grid-template-columns: 56px minmax(0, 1fr) auto; } .reqs li.square > :is(img, .spic, .blank, .skel) { width: 56px; height: 56px; }
 .reqs li.artist > :is(img, .spic) { border-radius: 50%; }
 .reqs .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-weight: 600; line-height: 1.3; }
+.reqs a.t::after { content: ""; position: absolute; inset: 0; } /* the whole row leads there; what is at its end lies over it */
+.reqs a.t:hover { text-decoration: none; }
 .reqs .s { display: block; margin-top: 2px; color: var(--dim); font-size: var(--t-s); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .reqs .how { display: flex; align-items: center; gap: var(--s2); margin-top: 3px; font-size: var(--t-s); }
 .reqs .how .pill { height: auto; padding: 0; background: none; font-size: var(--t-s); font-weight: 600; white-space: normal; }
 .reqs .via { color: var(--dim); }
 .reqs .why { margin: 3px 0 0; max-width: 70ch; color: var(--dim); font-size: var(--t-s); line-height: 1.4; overflow-wrap: anywhere; }
-.reqs .acts { display: flex; align-items: center; gap: 2px; margin-right: -10px; } .reqs .acts > :is(.primary, .ghost):last-child { margin-right: 10px; }
+.reqs .acts { position: relative; z-index: 1; display: flex; align-items: center; gap: 2px; margin-right: -10px; } .reqs .acts > :is(.primary, .ghost):last-child { margin-right: 10px; }
 .reqs .acts .primary.small { padding: 0 16px; }
-.people-asked li { min-height: 60px; grid-template-columns: 40px minmax(0, 1fr) auto; } .people-asked .avatar { width: 40px; height: 40px; }
+.people-asked li { min-height: 60px; grid-template-columns: 40px minmax(0, 1fr) auto; } .people-asked .acts { margin: 0; } .people-asked .avatar { width: 40px; height: 40px; }
 .greqs.here li { grid-template-columns: minmax(0, 1fr) auto; min-height: 56px; } .greqs.here li > :is(img, .spic, .blank), .greqs.here :is(.t, .s) { display: none; }
 @media (min-width: 900px) { .reqs { max-width: 860px; } .reqs.musics { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 0 var(--s6); max-width: none; } }
 /* to pick from, in a sheet: a whole name to read */
@@ -70,9 +71,6 @@ body:has(.askbar:not([hidden])) main { padding-bottom: calc(var(--stack) + 96px)
 .mpick img, .mpick .blank { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; background: var(--sunk); }
 .mpick b { display: block; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; } .mpick small { display: block; margin-top: 2px; }
 .sheet-list .sure-one { display: flex; align-items: center; gap: 4px; color: var(--ok); font-weight: 600; } .sheet-list .sure-one .i { width: 16px; height: 16px; color: inherit; }
-/* a question before what can't be taken back */
-.sure .actions { justify-content: flex-end; } .primary.danger { background: var(--bad); color: var(--bg); }
-
 /* ---------- whole collections */
 .logotile { display: grid; place-items: center; aspect-ratio: 16 / 9; padding: 12px 18px; border-radius: var(--r-m); background: var(--raise); font-weight: 600; font-size: var(--t-s); line-height: 1.25; text-align: center; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--line) 60%, transparent); transition: background-color .15s ease; }
 .logotile > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
@@ -126,12 +124,14 @@ body:not(.tv) dialog.sheet.queue::before { flex: none; margin-bottom: 0; }
 /* torrents: the same rows, a page of them */
 .torrent, .jobs li.job:not([data-k]) { grid-template-columns: minmax(0, 1fr) 44px; }
 #torList { max-width: 1000px; } #torFindBox { display: block; max-width: 480px; margin-bottom: var(--s2); } #torFindBox[hidden] { display: none; }
+.tor-top { flex-wrap: wrap; } .tor-top .n { flex: 1 1 100%; } .tor-top .pick { flex: none; margin-right: auto; }
+@media (min-width: 900px) { .tor-top { max-width: 1000px; flex-wrap: nowrap; } .tor-top .n { flex: 1 1 auto; } .tor-top .pick { margin: 0; } }
+#torLimits .check small { display: block; }
 #torError[hidden] { display: none; }
 
 /* ---------- on a TV: a row's words and its button are a stop each; the ring round the words has room */
 body.tv .reqs { max-width: 980px; } body.tv .reqs li { min-height: 96px; }
 body.tv .reqs a.t { margin: -4px -8px; padding: 4px 8px; border-radius: 8px; font-size: var(--t-m); } body.tv .reqs .icon-btn { width: 52px; height: 52px; background: var(--tone); color: var(--text); } body.tv .reqs .acts { margin: 0; gap: 14px; padding-right: 8px; }
-body.tv .jart .pill { height: 26px; font-size: 15px; }
 body.tv .askfind { width: auto; min-height: 56px; margin: 14px 0; padding: 0 28px 0 22px; color: var(--text); }
 body.tv .askmiss, body.tv .askwhom { font-size: var(--t-m); min-height: 64px; } body.tv .askwhom { width: fit-content; }
 body.tv .season { grid-template-columns: 52px minmax(0, 1fr) auto; min-height: 88px; padding: 6px 12px; border-radius: 12px; } body.tv .season > :is(img, .spic) { width: 52px; height: 76px; }

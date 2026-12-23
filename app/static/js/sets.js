@@ -76,7 +76,7 @@ async function showSet(t, [kind, id]) {
   $("#setFilter").addEventListener("click", () => {
     const field = (name, label, options) => `<label class="field"><span>${label}</span><select class="input" name="${name}">${options.map(([v, l]) => `<option value="${v}"${String(f[name]) === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
     const box = sheet({ label: "Filter", html: `<form id="setBar"><h2>Filter</h2>${kind === "keyword" ? field("media", "Show", [["movie", "Films"], ["tv", "Shows"]]) : ""}
-      ${field("years", "From", SET_YEARS())}${field("rating", "Rated", [["0", "Any"], ["6", "6 and up"], ["7", "7 and up"], ["8", "8 and up"]])}
+      ${field("years", "Years", SET_YEARS())}${field("rating", "Rated", [["0", "Any"], ["6", "6 and up"], ["7", "7 and up"], ["8", "8 and up"]])}
       <label class="check"><input type="checkbox" name="released"${f.released ? " checked" : ""}><span>Only what's out</span></label>
       <div class="actions"><button class="primary" id="setShow">Show ${titlesOf(d.total, d.media)}</button></div></form>` });
     let turn = 0;
@@ -103,7 +103,7 @@ function askForSet(p, media) {
   const box = sheet({ id: "setAsk", label: `Request ${titlesOf(p.count, media)}`, html: `<form>
       <h2>Request ${titlesOf(p.count, media)}?</h2>
       <p class="dim">What's missing from ${esc(p.name)}.${left ? ` Left out: ${esc(left)}.` : ""}${p.more ? ` These are the first ${p.count}: come back for the rest, or filter by years.` : ""}</p>
-      <ul class="asklist">${p.titles.map((x) => `<li>${x.poster ? img(x.poster) : `<span class="spic">${noArt(x.title)}</span>`}<span>${esc(x.title)}</span><small>${esc(x.year || "")}</small></li>`).join("")}</ul>
+      <ul class="asklist">${p.titles.map((x) => `<li>${x.poster ? img(x.poster) : noPic(x.title)}<span>${esc(x.title)}</span><small>${esc(x.year || "")}</small></li>`).join("")}</ul>
       <div class="actions askdo"><button type="button" class="ghost" data-no>Cancel</button><button class="primary">Request ${titlesOf(p.count, media)}</button></div>
     </form>` });
   $("[data-no]", box).addEventListener("click", () => box.close());

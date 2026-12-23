@@ -39,6 +39,8 @@ $("#openQueue").addEventListener("click", () => setDrawer(!queueOpen()));
 $("#closeQueue").addEventListener("click", () => setDrawer(false));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && queueOpen() && !queueBox.matches(":modal") && !$("dialog.sheet[open], .popover")) setDrawer(false); }); // a modal one has its own
 
+const etaText = (s) => (s >= 86400 ? `${Math.round(s / 86400)}d left` : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m left` : s >= 60 ? `${Math.round(s / 60)}m left` : `${Math.max(0, Math.round(s))}s left`);
+
 /* ---------- one row for every download ---------- */
 
 /** r: key, image, wide (a video's shape), title, href, state (one line: how far, then what it is), bad, done, pct (null: no bar; true: no telling how far),
@@ -47,7 +49,7 @@ const jobEnds = new WeakMap(); // a row -> what the button at its end does
 function jobHtml(r) {
   const name = `<strong title="${esc(r.title)}">${r.href ? `<a href="${esc(r.href)}">${esc(r.title)}</a>` : esc(r.title)}</strong>`;
   const end = r.more?.length ? `<button class="icon-btn" data-job-end aria-haspopup="menu" data-pop aria-label="More for ${esc(r.title)}">${ICON.more}</button>` : r.end ? `<button class="icon-btn" data-job-end aria-label="${esc(`${r.end[0]}: ${r.title}`)}" title="${esc(r.end[0])}">${r.end[1]}</button>` : "";
-  return `<li class="job${r.wide ? " wide" : ""}${r.cls ? ` ${r.cls}` : ""}" data-k="${esc(r.key)}">${r.image === undefined ? "" : r.image ? img(r.image) : `<span class="spic">${r.icon || noArt(r.title)}</span>`}
+  return `<li class="job${r.wide ? " wide" : ""}${r.cls ? ` ${r.cls}` : ""}" data-k="${esc(r.key)}">${r.image === undefined ? "" : r.image ? img(r.image) : r.icon ? `<span class="spic">${r.icon}</span>` : noPic(r.title)}
     <div>${name}${r.pct == null ? "" : `<div class="meter${r.pct === true ? " unknown" : ""}"><i></i></div>`}<span class="state${r.bad ? " failed" : r.done ? " done" : ""}"></span></div>
     ${end}${r.extra ? `<details><summary></summary><ol class="songs"></ol></details>` : ""}</li>`;
 }
@@ -143,7 +145,7 @@ function videoState(j) {
   if (j.status === "waiting") return j.error || "Waiting";
   if (j.stop) return "Stopping…";
   if (j.status === "downloading") {
-    const parts = [j.progress != null ? `${Math.floor(j.progress)}%` : "Starting", j.size && bytes(j.size), j.speed && `${bytes(j.speed)}/s`, j.eta != null && `${clock(j.eta)} left`];
+    const parts = [j.progress != null ? `${Math.floor(j.progress)}%` : "Starting", j.eta != null && etaText(j.eta), j.speed && `${bytes(j.speed)}/s`, j.size && bytes(j.size)];
     return parts.filter(Boolean).join(" · ");
   }
   if (j.status === "processing") return `${STEP[j.step] || "Finishing up"}…`;
@@ -168,7 +170,7 @@ let arrJobs = [], arrErrors = [], arrAt = 0, arrBusy = false;
 
 function arrState(x) {
   if (x.state === "downloading") {
-    return [`${Math.floor(100 * x.progress)}%`, x.left && `${bytes(x.left)} left`, x.eta != null && `${clock(x.eta)} to go`].filter(Boolean).join(" · ");
+    return [`${Math.floor(100 * x.progress)}%`, x.eta != null && etaText(x.eta), x.left && `${bytes(x.left)} to go`].filter(Boolean).join(" · ");
   }
   return { importing: "Moving into your library…", queued: "Waiting to start", paused: "Paused in qBittorrent",
     stuck: x.why || "Stuck: open its app to see why", failed: `Failed${x.why ? `: ${x.why}` : ""}` }[x.state] || x.state;

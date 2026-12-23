@@ -11,12 +11,11 @@ const T_MATCH = { all: () => true, active: (t) => /DL$|^downloading$/.test(t.sta
   seeding: (t) => /UP$|^uploading$/.test(t.state) && !paused(t.state), paused: (t) => paused(t.state), errors: (t) => ["error", "missingFiles"].includes(t.state) };
 const tor = { rid: 0, list: {}, server: {}, cats: [], filter: "all", find: "" };
 const rate = (n) => (n ? `${bytes(n)}/s` : "idle");
-const etaText = (s) => (s >= 86400 ? `${Math.round(s / 86400)} d left` : s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m left` : s >= 60 ? `${Math.round(s / 60)}m left` : `${Math.round(s)}s left`);
 const torDo = (action, hashes, extra = {}, said = "") => post(`/api/qbit/torrents/${action}`, { hashes, ...extra }).then(() => { tor.rid = 0; if (said) toast(said); }, (err) => toast(err.message));
 
 function torrentRow([hash, t]) {
   const pct = Math.floor((t.progress || 0) * 1000) / 10, off = paused(t.state), bad = ["error", "missingFiles"].includes(t.state), one = [hash];
-  const live = [t.progress < 1 && t.dlspeed && `↓ ${bytes(t.dlspeed)}/s`, t.upspeed && `↑ ${bytes(t.upspeed)}/s`, t.eta > 0 && t.eta < 8640000 && t.progress < 1 && !off && !bad && etaText(t.eta)];
+  const live = off || bad ? [] : t.progress < 1 ? [t.dlspeed && `↓ ${bytes(t.dlspeed)}/s`, t.eta > 0 && t.eta < 8640000 && etaText(t.eta)] : [t.upspeed && `↑ ${bytes(t.upspeed)}/s`];
   return { key: hash, cls: "torrent", title: t.name, bad, done: t.progress >= 1, pct: t.progress < 1 ? t.progress : null,
     state: [`${T_STATE[t.state] || t.state}${t.progress < 1 ? ` ${pct}%` : ""}`, ...live, bytes(t.size || 0), t.category, t.progress >= 1 && t.ratio != null && `ratio ${(+t.ratio).toFixed(1)}`].filter(Boolean).join(" · "),
     more: [

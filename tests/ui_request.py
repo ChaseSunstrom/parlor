@@ -80,8 +80,8 @@ with sync_playwright() as pw:
 
     def card_words():
         opened(p, "#/media", ".pstrip .card")
-        cut = p.evaluate("[...document.querySelectorAll('#view .pill')].filter((e) => { const b = e.closest('.jart, .poster'); return b && e.getBoundingClientRect().right > b.getBoundingClientRect().right; }).length")
-        return cut == 0 and p.locator("#view .pill").count() > 3 and p.locator("#view .poster .req").count() == 0
+        cut = p.evaluate("[...document.querySelectorAll('#view .tag')].filter((e) => { const b = e.closest('.jart, .poster'); return b && e.getBoundingClientRect().right > b.getBoundingClientRect().right; }).length")
+        return cut == 0 and p.locator("#view .tag").count() > 3 and p.locator("#view .poster .req").count() == 0
     check("one word on a picture, never cut by its edge, and no button on it", card_words)
 
     def first_screen():
@@ -186,7 +186,7 @@ with sync_playwright() as pw:
     def seasons():
         opened(p, "#/tv/1002", "#seasons li")
         free = p.locator("#seasons input:not([disabled])")
-        free.first.check(force=True)
+        free.first.evaluate("(e) => e.click()")
         p.wait_for_timeout(400)
         p.evaluate("scrollTo(0, 0)")
         p.wait_for_timeout(300)
@@ -213,10 +213,10 @@ with sync_playwright() as pw:
     def own_question():
         opened(p, "#/requests", ".reqs li")
         p.locator("#gameReqs li button[aria-haspopup=dialog]").last.tap()
-        p.locator("dialog.sheet button", has_text="Cancel").first.tap()
+        p.locator("dialog.sheet button", has_text="Remove the request").first.tap()
         p.wait_for_selector("dialog.sheet[open] h2")
         return not asked_by_browser and "?" in p.inner_text("dialog.sheet[open] h2")
-    check("a request is cancelled from its ⋯, with a question of Parlor's own", own_question)
+    check("a request is taken back from its ⋯, with a question of Parlor's own", own_question)
 
     def one_status():
         opened(p, "#/requests", ".reqs li")

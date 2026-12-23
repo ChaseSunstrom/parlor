@@ -8,24 +8,15 @@ const pill = (st, text) => `<span class="pill ${esc(st)}"><span class="dot"></sp
 const runtime = (m) => (m ? (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`) : "");
 let seerrOk = null; // null: unknown yet
 
-/** a question before something that can't be taken back: Cancel, and a button that says what goes. field: { label, type, min } asks for a word with it, handed to run */
-function sure(title, text, yes, run, { danger = true, field = null } = {}) {
-  const d = sheet({ label: title, id: "sureSheet", html: `<form class="sure"><h2>${esc(title)}</h2>${text ? `<p class="dim">${esc(text)}</p>` : ""}
-    ${field ? `<label class="field"><span>${esc(field.label)}</span><input name="word" type="${field.type || "text"}" minlength="${field.min || 1}" autocomplete="${field.type === "password" ? "new-password" : "off"}" required></label>` : ""}
-    <div class="actions"><button type="button" class="ghost" data-no>Cancel</button><button class="primary small${danger ? " danger" : ""}" data-yes>${esc(yes)}</button></div></form>` });
-  $("[data-no]", d).addEventListener("click", () => d.close());
-  $("form", d).addEventListener("submit", (e) => { e.preventDefault(); const word = e.target.word?.value; d.close(); run(word); });
-  return d;
-}
-
 /* ---------- what all of Request is drawn with (ask.js and sets.js too) ---------- */
 
 /** a card of something to ask for: one word on its picture says how far it is; asking for it is in its ⋯ */
 function askTile({ state = "", said = "", data = "", href = "", ...c }) {
-  return card({ cls: "pcard", href, ...c }).replace("<article", () => `<article ${data}`).replace('<span class="jart">', () => `<span class="jart">${state ? pill(state, said) : ""}`).replace(' href=""', "");
+  return card({ cls: "pcard", tag: state ? said || STATUS_LABEL[state] || state : "", href, ...c }).replace("<article", () => `<article ${data}${state ? ` data-st="${esc(state)}"` : ""}`).replace(' href=""', "");
 }
-const pstrip = (items, mixed = true) => (items?.length ? `<div class="pstrip">${items.map((x) => pcard(x, mixed)).join("")}</div>` : "");
-const pgrid = (items, mixed = true) => (items?.length ? `<div class="pgrid">${items.map((x) => pcard(x, mixed)).join("")}</div>` : "");
+const pcards = (items, mixed = true) => (items || []).filter((x) => x.type !== "person").map((x) => pcard(x, mixed)).join(""); // Seerr's trending has people in it too
+const pstrip = (items, mixed) => grid(pcards(items, mixed), "pstrip");
+const pgrid = (items, mixed) => grid(pcards(items, mixed), "pgrid");
 /** a page of Request: its name (a phone's bar says it, with Back) */
 const askPage = (title) => `<section class="home"><h1>${esc(title)}</h1></section>`;
 /** rows of cards on their way, in their own shape */
@@ -77,16 +68,20 @@ const ASK_WHOM = `<p class="askwhom">${ICON.lock}<span>You can look around, but 
 function pcard(x, mixed = true) {
   const st = statusOf(x), kind = x.type === "tv" ? "Show" : "Film";
   return askTile({ href: `#/${esc(x.type)}/${esc(x.id)}`, art: x.poster, title: x.title, state: st || "", data: `data-media="${esc(x.type)}/${esc(x.id)}"`,
-    sub: (x.role ? [x.year, x.role] : mixed ? [kind, x.year] : [x.year, x.rating && `★ ${x.rating}`]).filter(Boolean).join(" · "),
+    sub: (x.role ? [x.year, x.role] : mixed ? [`${kind} ${x.year || ""}`.trim()] : [x.year, x.rating && `★ ${x.rating}`]).filter(Boolean).join(" · "),
     more: canAskFor(st) && mayAsk !== false ? ["ask", { type: x.type, id: x.id, title: x.title }] : null });
 }
 CARD_MORE.ask = (m) => [
-  ...(m.type === "tv" ? [[ICON.plus, "Request every season", () => request(m, "all")], [ICON.queue, "Choose seasons…", () => { seasonsFor = m.id; go(`#/tv/${m.id}`); }]] : [[ICON.plus, "Request", () => request(m)]]),
+  ...(m.type === "tv" ? [[ICON.plus, "Request every season", () => request(m, "all")], [ICON.shelf, "Choose seasons…", () => { seasonsFor = m.id; go(`#/tv/${m.id}`); }]] : [[ICON.plus, "Request", () => request(m)]]),
   [m.type === "tv" ? ICON.tv : ICON.film, "About it", () => go(`#/${m.type}/${m.id}`)],
 ];
 let seasonsFor = null; // a show whose page is opened to choose seasons on
 
 const letters = (name) => { const w = String(name).trim().split(/\s+/); return ((w[0]?.[0] || "?") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase(); };
+/** the small picture of a row whose title has none: its letters, on its own colour */
+const noPic = (name) => `<span class="spic"><span class="noart" style="--h:${hueOf(name)}">${esc(letters(name))}</span></span>`;
+/** a TV's focus starts on the first thing to look at, not on the "See all" over it */
+const tvFirst = (sel = ".card-a") => { if (onTv() && [document.body, null].includes(document.activeElement)) $(sel, stage)?.focus({ preventScroll: true }); };
 /** people, each the way to what else they are in: a face, or their letters */
 const askPeople = (list) => (list?.length ? `<div class="people">${list.map((p) => `<a class="person" href="#/person/${esc(p.id)}">${p.photo ? img(p.photo) : `<span class="face" style="--h:${hueOf(p.name)}" aria-hidden="true">${esc(letters(p.name))}</span>`}
   <span class="t">${esc(p.name)}</span><span class="s">${esc(p.role || (p.known_for || []).join(", "))}</span></a>`).join("")}</div>` : "");
@@ -140,8 +135,10 @@ async function showMedia(t, [what = "", ...rest]) {
   const d = await api("/api/seerr/discover"), failed = d.failed || [];
   const rows = MEDIA_ROWS.map(([key, title, mixed]) => shelf(title, pstrip(d[key], !!mixed) || (failed.includes(key) ? askMiss("This row") : ""), `#/media/more/${key}`));
   paint(t, `${askPage("Films & shows")}<div class="wrap">${mayAsk === false ? ASK_WHOM : ""}
-      ${rows.some(Boolean) ? `${rows[0]}<div id="arrShelves"></div><div id="setShelf"></div>${rows.slice(1).join("")}`
-        : stateBox({ icon: ICON.film, title: "Nothing to look through just now", text: "Seerr sent no lists. Searching works.", action: askFind("Find a film or a show") })}</div>`);
+      ${rows[0]}<div id="arrShelves"></div><div id="setShelf"></div>${rows.slice(1).join("")}
+      ${rows.some(Boolean) ? "" : stateBox({ icon: ICON.film, title: "Nothing to look through just now", text: "Seerr sent no lists. Searching works.", action: askFind("Find a film or a show") })}</div>`);
+  if (t !== ticket) return;
+  tvFirst();
   arrShelves(t);
   // whole sets to ask for at once: a row of franchises, or at least the way to Collections
   api("/api/seerr/sets").catch(() => ({ franchises: [] })).then((s) => { const box = $("#setShelf"); if (box && t === ticket) box.innerHTML = s.franchises.length
@@ -155,9 +152,11 @@ async function showMore(t, which) {
   const [, title = "Discover", mixed] = MEDIA_ROWS.find(([key]) => key === which) || [], load = (page) => api(`/api/seerr/discover/${encodeURIComponent(which)}?page=${page}`);
   if (!keepScroll) paint(t, `${askPage(title)}<div class="wrap" aria-busy="true">${skeletons(12, "p", "pgrid")}</div>`);
   const [r] = await Promise.all([load(1), askAllowed()]);
-  paint(t, `${askPage(title)}<div class="wrap"><div class="pgrid" id="more">${r.items.map((x) => pcard(x, !!mixed)).join("")}</div><div class="sentinel" id="moreEnd"></div></div>`);
+  paint(t, `${askPage(title)}<div class="wrap"><div class="pgrid" id="more">${pcards(r.items, !!mixed)}</div><div class="sentinel" id="moreEnd"></div></div>`);
   let at = 1;
-  if (t === ticket) askMore(t, $("#more"), $("#moreEnd"), async () => (await load(++at)).items.map((x) => pcard(x, !!mixed)).join(""));
+  if (t !== ticket) return;
+  tvFirst();
+  askMore(t, $("#more"), $("#moreEnd"), async () => pcards((await load(at + 1).then((more) => { at++; return more; })).items, !!mixed));
 }
 
 async function showMediaSearch(t, q) {
@@ -167,6 +166,7 @@ async function showMediaSearch(t, q) {
   const people = r.items.filter((x) => x.type === "person"), titles = r.items.filter((x) => x.type !== "person");
   const html = shelf("Films and shows", pgrid(titles)) + shelf("People", askPeople(people));
   paint(t, html ? `<div class="wrap">${html}</div>` : stateBox({ icon: ICON.find, title: `Nothing is called “${q}”`, text: "Try the original title, or fewer words." }));
+  tvFirst();
 }
 
 /** who made it, in one line: each role once, however many share it */
@@ -186,12 +186,12 @@ async function showTitle(t, kind, [id]) {
   const action = actBar(main, [
     x.trailer && act(ICON.play, "Trailer", { href: `#/watch/${esc(x.trailer.id)}` }),
     play && canAsk && act(ICON.plus, "Request", { attrs: `data-request="${m}" title="${askWords}"` }),
-    !film && x.seasons.length > 0 && act(ICON.queue, "Seasons", { attrs: "data-seasons" }),
+    !film && x.seasons.length > 0 && act(ICON.shelf, "Seasons", { attrs: "data-seasons" }),
     outside && canAsk && act(ICON.out, "Library", { href: esc(x.url), attrs: 'target="_blank" rel="noopener noreferrer" title="Watch in your library"' }),
   ]);
   const seasons = !film && x.seasons.length ? `<section id="askSeasonsBox"><div class="shelf-head"><h2>Seasons</h2>${missing.length > 1 && x.can_request ? `<button class="headbtn" id="allSeasons">Choose all</button>` : ""}</div>
     <ul class="seasons" id="seasons">${x.seasons.map((s) => { const open = s.status === "missing" && x.can_request; return `<li><${open ? "label" : "div"} class="season">
-      ${s.poster ? img(s.poster) : `<span class="spic">${noArt(String(s.number))}</span>`}<span><span class="t">${esc(s.name)}</span><span class="s">${esc([s.air, s.episodes && plural(s.episodes, "episode")].filter(Boolean).join(" · "))}</span></span>
+      ${s.poster ? img(s.poster) : noPic(String(s.number))}<span><span class="t">${esc(s.name)}</span><span class="s">${esc([s.air, s.episodes && plural(s.episodes, "episode")].filter(Boolean).join(" · "))}</span></span>
       ${open ? `<input type="checkbox" class="switch" value="${s.number}" aria-label="Request ${esc(s.name)}">` : pill(s.status)}</${open ? "label" : "div"}></li>`; }).join("")}</ul>
     ${missing.length && x.can_request ? `<div class="askbar" id="askBar" hidden><button class="primary" id="askSeasons">Request seasons</button></div>` : ""}</section>` : "";
   const reqs = x.requests.length ? `<div class="shelf-head"><h2>Who asked</h2></div><ul class="reqs people-asked">${x.requests.map((r) => `<li><span class="who">${avatar(r.by || "?")}</span><div>
@@ -246,8 +246,9 @@ async function request(m, seasons, button) {
 /** a card just asked for: its picture says so, and its ⋯ goes */
 function askedCard(c, st, said) {
   const had = c.contains(document.activeElement);
-  $(".pill", c)?.remove();
-  $(".jart", c).insertAdjacentHTML("afterbegin", pill(st, said));
+  $(".tag", c)?.remove();
+  c.dataset.st = st;
+  $(".jart", c).insertAdjacentHTML("beforeend", `<span class="tag">${esc(said)}</span>`);
   $(".card-more", c)?.remove();
   c.classList.remove("has-more");
   if (had) $(".card-a", c).focus({ preventScroll: true });
@@ -278,7 +279,7 @@ const askedMore = new Map(); // key -> the sheet it opens
 function askedRow({ key, cls = "", square = false, image, title, href = "", line = "", st, said = "", via = "", why = "", main = "", more = [] }) {
   more = more.filter(Boolean);
   askedMore.set(key, { title, image: image ? artUrl(image) : "", items: more });
-  return `<li class="${esc(cls)}${square ? " square" : ""}">${image ? img(image) : `<span class="spic">${noArt(title)}</span>`}
+  return `<li class="${esc(cls)}${square ? " square" : ""}">${image ? img(image) : noPic(title)}
     <div>${href ? `<a class="t" href="${href}">${esc(title)}</a>` : `<span class="t">${esc(title)}</span>`}<span class="s">${esc(line)}</span>
       <span class="how">${pill(st, said)}${via ? `<span class="via">${esc(via)}</span>` : ""}</span>${why ? `<p class="why">${esc(why)}</p>` : ""}</div>
     <div class="acts">${main}${more.length ? `<button class="icon-btn" data-asked-more="${esc(key)}" aria-label="More for ${esc(title)}" aria-haspopup="dialog">${ICON.more}</button>` : ""}</div></li>`;
@@ -295,10 +296,10 @@ const filmAsked = (q) => (["pending", "declined", "failed"].includes(q.status) ?
 function filmRow(q, whose) {
   const mine = q.mine || ME?.admin, waits = q.status === "pending", at = `/api/seerr/requests/${q.id}`, [st, said] = filmAsked(q);
   return askedRow({ key: `film:${q.id}`, image: q.poster, title: q.title, href: `#/${esc(q.type)}/${esc(q.tmdb)}`, st, said,
-    line: [q.type === "tv" ? "Show" : "Film", q.type === "tv" && q.seasons.length ? `${q.seasons.length > 1 ? "seasons" : "season"} ${q.seasons.join(", ")}` : q.year, whose || (ME?.admin && !q.mine) ? q.by : "", since(Date.parse(q.created) / 1000)].filter(Boolean).join(" · "),
+    line: [q.type === "tv" ? "Show" : "Film", q.type === "tv" && q.seasons.length ? `${q.seasons.length > 1 ? "seasons" : "season"} ${q.seasons.join(", ")}` : "", whose || (ME?.admin && !q.mine) ? q.by : "", since(Date.parse(q.created) / 1000)].filter(Boolean).join(" · "),
     main: ME?.admin && waits ? `<button class="primary small" data-decide="${q.id}">Approve</button>` : "",
     more: [ME?.admin && waits && [ICON.x, "Decline", () => askedDo(() => post(`${at}/decline`), "Declined")],
-      mine && waits && [ICON.trash, "Cancel the request", () => sure("Cancel this request?", `“${q.title}” is asked for again with Request.`, "Cancel it", () => askedDo(() => del(at), "Cancelled")), true]] });
+      mine && waits && [ICON.trash, "Remove the request", () => sure("Remove this request?", `“${q.title}” isn't fetched then. You can ask for it again.`, "Remove it", () => askedDo(() => del(at), "Removed")), true]] });
 }
 document.addEventListener("click", (e) => {
   const d = e.target.closest("[data-decide]");

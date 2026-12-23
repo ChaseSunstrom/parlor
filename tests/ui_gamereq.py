@@ -77,6 +77,16 @@ def opened(page, where, sel):
     return page.inner_text("main")
 
 
+def more_of(page, row):
+    """what a request's ⋯ offers (a sheet), closed again"""
+    page.click(f"{row} [data-asked-more]")
+    page.wait_for_selector("#uiSheet[open]")
+    said = page.inner_text("#uiSheet")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#uiSheet", state="detached")
+    return said
+
+
 def shot(page, name):
     page.screenshot(path=str(OUT / f"{name}.png"), full_page=True)
 
@@ -99,15 +109,15 @@ with sync_playwright() as p:
     checks["the search box finds games by title: a row of them, and More opens the games' own list"] = (
         found == ["Doom", "Doom Eternal"] and "#/gamereq/search/doom" in gamer.url and sorted(gamer.locator(".pgrid .pcard .t").all_inner_texts()) == ["Doom", "Doom Eternal"])
     text = opened(gamer, "#/gamereq/game/10", ".hero [data-ask=game]")
-    checks["a game's page: what it is, who made it, its pictures, a link to Steam"] = all(w in text for w in ("Doom", "About Doom.", "By Makers", "Screenshots", "On Steam")) and gamer.locator(".gshots img").count() == 1
+    checks["a game's page: what it is, who made it, its pictures, a link to Steam"] = all(w in text for w in ("Doom", "About Doom.", "Made by", "Makers", "Screenshots", "On Steam")) and gamer.locator(".gshots img").count() == 1
     shot(gamer, "game-desk")
     gamer.click(".hero [data-ask=game]")
     gamer.wait_for_selector(".greqs li", timeout=30000)
     text = gamer.inner_text("main")
     checks["a member's request waits for an admin, and says so"] = "Waiting for an admin" in text and not q.ledger and gamer.locator("[data-ask=game]").count() == 0
     text = opened(gamer, "#/requests", "#gameReqs .greqs li")
-    checks["Your requests lists the game under Games; a member can cancel, not approve"] = ("Games" in gamer.inner_text("#gameReqs h2") and "Doom" in text
-                                                                                            and gamer.locator("[data-greq=approve]").count() == 0 and gamer.locator("[data-greq=cancel]").count() == 1)
+    checks["Your requests lists the game under Games; a member can take it back, not approve"] = ("Games" in gamer.inner_text("#gameReqs h2") and "Doom" in text
+                                                                                            and gamer.locator("[data-greq=approve]").count() == 0 and "Remove the request" in more_of(gamer, "#gameReqs li"))
 
     host = someone(b, "host")
     host.wait_for_selector("#stats .stat-card[href='#/requests']", timeout=30000)
@@ -117,7 +127,10 @@ with sync_playwright() as p:
     host.wait_for_selector(".mreq.searching", timeout=30000)
     gamereq.tick()  # into Questarr …
     gamereq.tick()  # … and its indexers searched
-    text = opened(host, "#/requests/games", ".gpicks .mpick")
+    opened(host, "#/requests/games", "[data-greq-picks]")
+    host.click("[data-greq-picks]")
+    host.wait_for_selector(".gpicks .mpick")
+    text = host.inner_text("dialog[open]")
     html = host.content().lower()
     checks["the admin approves; Questarr gets the request by the game's Steam id"] = [r["app"] for r in q.ledger.values()] == [10]
     checks["no release passes every check, so the admin picks: the usable ones, best first"] = ("Pick a release" in text and host.locator(".gpicks .mpick b").all_inner_texts() == ["Doom-HARBOUR", "Doom [Some Repack]"]

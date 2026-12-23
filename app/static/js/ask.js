@@ -62,6 +62,7 @@ async function showGameReq(t, [what = "", ...rest]) {
       ${ME?.admin && s.ready ? `<label class="check gauto"><input type="checkbox" id="gameAuto"${s.auto ? " checked" : ""}><span>Take sure releases by itself
         <small>One that passes every check: the whole game, its exact title, a known group, people sharing it. Off: every request waits for your pick. A game is a program: scan it before you run it.</small></span></label>` : ""}
     </div>`);
+  tvFirst();
   $("#gameAuto")?.addEventListener("change", (e) => put("/api/games/requests/auto", { on: e.target.checked }).then((r) => toast(r.auto ? "Parlor takes sure releases by itself" : "Every request waits for your pick"), (err) => { e.target.checked = !e.target.checked; toast(err.message); }));
 }
 
@@ -72,6 +73,7 @@ async function showBookReq(t, [what = "", ...rest]) {
   const d = await api("/api/books/requests/discover");
   const rows = shelf("Read a lot this week", askStrip("book", d.trending)) + shelf("Science fiction", askStrip("book", d.scifi)) + shelf("Mystery", askStrip("book", d.mystery));
   paint(t, `${askPage("Books")}<div class="wrap">${rows || stateBox({ icon: ICON.offline, title: "Open Library didn't answer", text: "The rows come from it. Searching for a title may still work.", failed: true, action: `<button class="primary small" data-ask-again>Try again</button>` })}</div>`);
+  tvFirst();
 }
 
 async function showAskSearch(k, t, q) {
@@ -79,6 +81,7 @@ async function showAskSearch(k, t, q) {
   const r = await api(`${ASK[k].api}/search?q=${encodeURIComponent(q)}`);
   paint(t, r.items.length ? `<div class="wrap">${shelf(`${ASK[k].word}s`, `<div class="pgrid">${r.items.map((x) => askCard(k, x)).join("")}</div>`)}</div>`
     : stateBox({ icon: ICON.find, title: `No ${k} is called “${q}”`, text: k === "game" ? "Try the title as Steam has it: a game Steam doesn't sell isn't found." : "Try the title, the author, or both." }));
+  tvFirst();
 }
 
 /** one request: a game's or a book's. here: on its own page, whose head has its name and picture already */
@@ -92,7 +95,7 @@ function askRow(k, x) {
       : k === "book" && x.state === "available" ? `<a class="ghost small" href="#/jf/books">Open Books</a>` : "",
     more: [own && c.again.includes(x.state) && [ICON.start, x.state === "downloading" ? "Try another release" : "Search again", run("retry", "Searching again")],
       waits && [ICON.x, "Decline", run("decline", "Declined")],
-      own && [ICON.trash, ended ? "Remove from the list" : "Cancel the request", () => (ended && k === "book" ? run("cancel", "Removed")() : sure(ended ? "Remove this request?" : "Cancel this request?", c.gone, ended ? "Remove it" : "Cancel it", run("cancel", ended ? "Removed" : "Cancelled"))), true]] });
+      own && [ICON.trash, ended ? "Remove from the list" : "Remove the request", () => (ended && k === "book" ? run("cancel", "Removed")() : sure("Remove this request?", c.gone, "Remove it", run("cancel", "Removed"))), true]] });
 }
 /** what an admin picks from: a release a line, its whole name to read */
 const askPicks = new Map();
@@ -177,7 +180,7 @@ const musicCard = (x) => askTile({ href: `#/lidarr/${encodeURIComponent(x.type =
   more: ["music", { type: x.type, id: x.id, have: !!x.have }] });
 CARD_MORE.music = (x) => [[x.have ? ICON.start : ICON.plus, x.have ? "Search again" : x.type === "album" ? "Request the album" : "Request everything they make", () => askMusic(x)]];
 /** in the music list: a row, and Request at its end */
-const musicRow = (x) => `<li class="${esc(x.type)} square">${x.image ? img(x.image) : `<span class="spic">${noArt(musicName(x))}</span>`}<div><span class="t">${esc(musicName(x))}</span><span class="s">${esc(x.type === "album" ? musicSaid(x) : x.have ? "Followed: new albums come by themselves" : "Everything they make")}</span></div>
+const musicRow = (x) => `<li class="${esc(x.type)} square">${x.image ? img(x.image) : noPic(musicName(x))}<div><span class="t">${esc(musicName(x))}</span><span class="s">${esc(x.type === "album" ? musicSaid(x) : x.have ? "Followed: new albums come by themselves" : "Everything they make")}</span></div>
   <div class="acts"><button class="ghost small lreq" data-lreq="${esc(JSON.stringify({ type: x.type, id: x.id }))}" aria-label="${esc(`${x.have ? "Search again" : "Request"}: ${musicName(x)}`)}">${x.have ? "Search again" : "Request"}</button></div></li>`;
 const askMusic = (x, button) => post("/api/arr/music/request", { type: x.type, id: x.id }).then((r) => {
   if (button) button.textContent = "Requested";
@@ -285,8 +288,8 @@ async function askAll(t, kinds, draw, link, word) {
 async function showRequest(t, [what = "", ...rest]) {
   if (what === "search") return showAskAll(t, rest.join("/"));
   const kinds = ASK_KINDS.filter((k) => !closedTo(k.needs));
-  if (!keepScroll || !$("#askRows")) paint(t, `<section class="home"><h1>Request</h1>${subnav()}</section>
-    <div class="wrap" id="askRows"><div id="askWho"></div>${kinds.map((k) => `<div id="ask-${k.key}">${askHead(k, k.at, "See all")}${k.key === "music" ? askFind("Find an artist or an album") : skeletons(8, "p", "pstrip")}</div>`).join("")}</div>`);
+  if (!keepScroll || !$("#askRows") || $("#askRows > .nothing")) paint(t, `<section class="home"><h1>Request</h1>${subnav()}</section>
+    <div class="wrap" id="askWho"></div><div class="wrap" id="askRows">${kinds.map((k) => `<div id="ask-${k.key}">${askHead(k, k.at, "See all")}${k.key === "music" ? askFind("Find an artist or an album") : skeletons(8, "p", "pstrip")}</div>`).join("")}</div>`);
   if (kinds.some((k) => k.needs === "media")) askAllowed().then((may) => { if (!may) fill(t, "askWho", ASK_WHOM); });
   await askAll(t, kinds, (k) => k.row().then((html) => html || `<p class="askmiss"><span>Nothing to look through just now.</span></p>`), (k) => k.at, "See all");
 }
