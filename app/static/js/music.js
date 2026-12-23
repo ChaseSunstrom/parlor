@@ -220,6 +220,7 @@ async function showLibrary(t, [artist, album] = []) {
     slow = setTimeout(() => { const n = t === ticket && $(".picks .n", stage); if (n) n.textContent = "Reading your music folder. The first time can take a minute."; }, 4000);
   }
   const songs = (librarySongs = await loadLibrary().finally(() => clearTimeout(slow)));
+  if (t !== ticket) return; // left while a big folder was read
   if (one) return showLocalAlbum(t, songs, artist, album);
   const all = shelves(songs).flatMap((a) => a.albums), artists = new Set(songs.map((s) => s.album_artist)).size;
   const lists = `<a class="onward" href="#/playlists">Playlists${ICON.chev}</a>`; // quiet: a page of its own, but none of the menu's
