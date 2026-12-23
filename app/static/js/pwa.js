@@ -23,12 +23,25 @@ function pwaUpdated() {
 
 /* no network, or the server can't be reached (a phone away from home): a bar says so, Parlor opens on what this
    device has, and it checks every 10 s until the server answers again */
-document.body.insertAdjacentHTML("beforeend", `<a class="offbar" id="offBar" href="#/offline">${ICON.offline}<span role="status">You're offline</span><small>Saved music and videos still play</small></a>`);
+const offLink = () => !document.body.classList.contains("tv"); // a TV keeps nothing on itself: there it only says so, and no arrow stops on it
+document.body.insertAdjacentHTML("beforeend", `<a class="offbar" id="offBar">${ICON.offline}<span role="status"></span><small></small></a>`);
 let pwaProbe = 0;
 function serverGone() {
   document.body.classList.add("offline");
   pwaProbe ||= setInterval(pwaCheck, 10000);
+  offSay();
 }
+/** what is the matter, in the bar and on the pages that say it: this device has no network, or Parlor's server doesn't answer */
+const offWhy = () => (navigator.onLine === false ? "You're offline" : "Can't reach Parlor");
+/** the bar's words: no network, or a server that doesn't answer. Not on Saved for offline, whose own head says it */
+function offSay() {
+  const bar = $("#offBar"), at = location.hash.startsWith("#/offline");
+  bar.hidden = at;
+  if (offLink()) bar.href = "#/offline"; else bar.removeAttribute("href");
+  $("span", bar).textContent = offWhy();
+  $("small", bar).textContent = offLink() ? "What you saved here still plays" : "It tries again by itself";
+}
+addEventListener("hashchange", offSay);
 async function pwaCheck() {
   try { if ((await fetch("/api/health", { cache: "no-store" })).ok) serverBack(); } catch { /* still gone */ }
 }
@@ -38,10 +51,11 @@ function serverBack() {
   clearInterval(pwaProbe);
   pwaProbe = 0;
   offRun(); // saving for offline carries on
+  if ($("#view [data-failed]")) route(); // a page that failed meanwhile is drawn
   jfFlush(); // and the places in films watched with no server get to Jellyfin
   if (!document.body.dataset.offlineStart) return;
   delete document.body.dataset.offlineStart; // opened offline: now open it properly
-  if ($("#gate .gate-card")) $("#gate").innerHTML = "";
+  if ($("#gate .off")) $("#gate").innerHTML = "";
   boot();
 }
 addEventListener("offline", serverGone);
@@ -56,22 +70,28 @@ function forgetMe() {
   forgetLast(); // and the rows kept for the next visit: they're theirs
 }
 
+/** who was signed in at the last visit, or null */
+function keptMe() {
+  try { return JSON.parse(localStorage.getItem("parlor:me")); } catch { return null; }
+}
+
 function bootOffline() {
-  let me = null;
-  try { me = JSON.parse(localStorage.getItem("parlor:me")); } catch { /* nothing kept */ }
+  const me = keptMe();
   document.body.dataset.offlineStart = "1";
   serverGone();
   if (!me?.id) {
-    $("#gate").innerHTML = `<div class="gate">${aurora}<div class="gate-card"><div class="brand"><img src="logo.svg" alt=""><span>Parlor</span></div>
-      <h1>You're offline</h1><p>Parlor can't reach its server. Sign in here once while online, and music and videos you save for offline play without it.</p>
-      ${APPED ? `<p>Connecting to <strong>${esc(SERVER)}</strong>. <button class="linkish" id="changeServer">Use another Parlor</button></p>` : ""}</div></div>`;
+    $("#gate").innerHTML = gateCard(`<div class="gate-say off"><h1>${offWhy()}</h1>
+      <p>${TV_MODE ? "It tries again by itself." : APPED ? `<strong>${esc(SERVER)}</strong> doesn't answer. It tries again by itself.` : "Sign in here once while online, and what you save on this device plays without it."}</p></div>
+      <button class="primary" onclick="pwaCheck()">Try again</button>${APPED ? `<button class="ghost" id="changeServer">Use another Parlor</button>` : ""}`);
     return;
   }
   ME = me;
+  $("#gate").innerHTML = "";
   applyAccess();
   $("#account").textContent = (ME.name || "?").trim()[0].toUpperCase();
   dockRestore();
-  if (!location.hash.startsWith("#/offline")) history.replaceState(null, "", "#/offline");
+  if (!TV_MODE && !location.hash.startsWith("#/offline")) history.replaceState(null, "", "#/offline"); // a TV opens on Home as it last was, and on that for when it idles
+  offSay();
   route();
 }
 
@@ -106,12 +126,10 @@ const deviceForget = () => (NATIVE ? device("forget").catch(() => {}) : Promise.
 
 function showServerScreen(error = "", value = "") {
   ME = null;
-  $("#gate").innerHTML = `<div class="gate">${aurora}<form id="serverForm" autocomplete="on">
-    <div class="brand"><img src="logo.svg" alt=""><span>Parlor</span></div>
-    <h1>Your Parlor</h1><p>The address you open Parlor at in a browser, with its port. On your home network that's often an address like http://192.168.1.20:8800.</p>
-    <label class="field"><span>Address</span><input id="serverUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="url" required autofocus placeholder="http://parlor.local:8800" value="${esc(value)}"></label>
+  $("#gate").innerHTML = gateCard(`<div class="gate-say"><h1>Your Parlor</h1><p>The address you open Parlor at in a browser.</p></div>
+    ${gateField("Address", `<input id="serverUrl" type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="url" required autofocus placeholder="http://192.168.1.20:8800" value="${esc(value)}">`)}
     <p class="err" id="serverErr" role="alert">${esc(error)}</p>
-    <button class="primary">Connect</button></form></div>`;
+    <button class="primary">Connect</button>`, "serverForm");
   $("#serverForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const typed = $("#serverUrl").value.trim(), button = $("#serverForm .primary");
@@ -128,12 +146,16 @@ function showServerScreen(error = "", value = "") {
 function appServerHtml() {
   return APPED ? `<p>Connected to <strong>${esc(SERVER)}</strong>. <button class="linkish" id="changeServer">Use another Parlor</button></p>` : "";
 }
-document.addEventListener("click", async (e) => {
-  if (!e.target.closest("#changeServer") || !confirm("Sign out here and connect to another Parlor?")) return;
-  if (ME) await deviceForget().then(() => post("/api/auth/logout")).catch(() => {});
-  await fetch("/_parlor/server?set=",{ headers: APP }).catch(() => {}); // the app forgets the address and its cookies
-  SERVER = "";
-  location.reload();
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#changeServer")) return;
+  const change = async () => {
+    if (ME) await deviceForget().then(() => post("/api/auth/logout")).catch(() => {});
+    await fetch("/_parlor/server?set=", { headers: APP }).catch(() => {}); // the app forgets the address and its cookies
+    SERVER = "";
+    location.reload();
+  };
+  if (!ME) return change(); // nobody is signed in: nothing to lose
+  sure("Connect to another Parlor?", "This device is signed out here first.", "Sign out and connect", change);
 });
 
 /* ---------- Settings → This device ---------- */
@@ -168,7 +190,8 @@ async function drawAppDownload() {
   const what = `${esc(now.version)}, ${bytes(now.size)}`;
   if (!NATIVE && /Android/i.test(navigator.userAgent)) { // on an Android phone the app Android installs leads; the browser's install of the website comes second
     box.innerHTML = `<p>Get Parlor's Android app (${what}): it stays signed in. Open the file once it's downloaded to install it; Android asks once to let your browser install apps.</p>
-      <div class="actions"><a class="primary small" href="${esc(now.url)}" download="parlor.apk" type="application/vnd.android.package-archive">${ICON.dl}Download the Android app</a></div>`;
+      <div class="actions"><a class="primary small" href="${esc(now.url)}" download="parlor.apk" type="application/vnd.android.package-archive">${ICON.dl}Download the Android app</a>
+        <a class="ghost" href="parlor://connect?to=${encodeURIComponent(location.origin)}">Open the app with this address</a></div>`;
     const web = $("#installApp");
     if (web) {
       web.className = "ghost";

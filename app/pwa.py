@@ -18,8 +18,10 @@ router = APIRouter()
 
 def shell() -> list:
     """the page, its styles and scripts (in index.html's order) and the icons"""
-    scripts = re.findall(r'<script src="(js/[\w-]+\.js)"', (STATIC / "index.html").read_text())
-    return ["./", "app.css", "manifest.webmanifest", *ICONS, *scripts, "js/offline-worker.js"]
+    page = (STATIC / "index.html").read_text()
+    scripts = re.findall(r'<script src="(js/[\w-]+\.js)"', page)
+    styles = re.findall(r'<link rel="stylesheet" href="([\w./-]+\.css)"', page)
+    return ["./", *styles, "manifest.webmanifest", *ICONS, *scripts, "js/offline-worker.js"]
 
 
 @lru_cache(1)

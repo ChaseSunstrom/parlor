@@ -77,6 +77,7 @@ def opened(page, hash_, wait="main h1"):
     page.goto(BASE + "/" + hash_)
     page.wait_for_selector(wait, timeout=30000)
     page.wait_for_function("h => location.hash === h", arg=hash_)
+    page.wait_for_selector("#view [aria-busy=true]", state="detached", timeout=30000)  # its name may stand over the shapes of what comes
     time.sleep(0.3)
     return page.inner_text("main")
 
@@ -120,13 +121,13 @@ with sync_playwright() as p:
             page.wait_for_selector(".pgrid .pcard")
             opened(page, "#/media", "main a[href='#/sets']")
             checks["desk: Films & shows links Collections, and lights Browse"] = page.locator("main a[href='#/sets']").count() >= 1 and page.get_attribute("#side a:not(.side-head)[href='#/request']", "aria-current") == "page"
-            opened(page, "#/lidarr", "#lidarrForm")
+            opened(page, "#/lidarr", "main .nothing")  # no Lidarr in this test: the page says so
             checks["desk: asking for music is under Request, with Back"] = ("Request music" in page.inner_text("main h1") and page.get_attribute("#side a:not(.side-head)[href='#/request']", "aria-current") == "page"
                                                                         and page.locator("#back").is_visible())
             page.click("#side a.side-head:has-text('Library')")
             page.wait_for_function("location.hash === '#/jf'")
             page.wait_for_selector("#side a[href='#/games']")
-            checks["desk: Library lists Games with its other pages"] = side()[1:8] == ["Library", "Home", "Films", "Shows", "Music", "Books", "Games"]
+            checks["desk: Library lists Games with its other pages"] = side()[1:8] == ["Library", "All", "Films", "Shows", "Music", "Books", "Games"]
             page.click("#side a[href='#/games']")
             page.wait_for_selector("#g-pc")
             checks["desk: Games is one page with its three parts"] = page.locator("#g-steam, #g-retro, #g-pc").count() == 3 and page.get_attribute("#side a[href='#/games']", "aria-current") == "page"
@@ -141,8 +142,8 @@ with sync_playwright() as p:
                                                                               and page.evaluate("document.querySelector('#pages').getBoundingClientRect().top < document.querySelector('main h1').getBoundingClientRect().top"))
             page.screenshot(path=str(OUT / f"request-{label}.png"))
             opened(page, "#/games", "#g-pc")
-            checks[f"{label}: Games shows the Library's row, with Games lit, and no second row"] = (page.get_attribute("main .chips a[href='#/games']", "aria-current") == "page"
-                                                                                               and page.locator("main nav.chips:visible").count() == 1)
+            checks[f"{label}: Games shows the Library's row, with Games lit, and no second row"] = (page.get_attribute("main .subnav a[href='#/games']", "aria-current") == "page"
+                                                                                               and page.locator("main nav:is(.chips, .subnav):visible").count() == 1)
             page.screenshot(path=str(OUT / f"games-{label}.png"))
             opened(page, f"#/movie/{fake.collection[0]['id']}", ".hero")
             checks[f"{label}: a film's own page has no row of pages"] = page.locator("#pages").is_hidden()
@@ -156,7 +157,7 @@ with sync_playwright() as p:
         text = opened(page, "#/requests/music", ".mreqs li")
         checks[f"{label}: Music alone"] = "Paper Boats" in text and FILM not in text
         text = opened(page, "#/requests/mine/all", ".reqs li")
-        checks[f"{label}: Films & shows alone, with its filters"] = FILM in text and "Paper Boats" not in text and "Waiting for approval" in text
+        checks[f"{label}: Films & shows alone, with its filters"] = FILM in text and "Paper Boats" not in text and "Waiting for approval" in text + "".join(x.get_attribute("data-pick") for x in page.locator("[data-pick]").all())  # under 900 px the choices are in a sheet
         for old in OLD:
             text = opened(page, old, "main a[href='#/sets']" if old == "#/media" else "main h1")
             checks[f"{label}: {old} still opens"] = "Couldn't load this" not in text and len(text.strip()) > 20

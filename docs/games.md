@@ -11,11 +11,11 @@
 
 ## Steam
 
-There are two ways to show a person's Steam games. The first needs no key and no admin. Until someone links Steam, the line **Show the games you own on Steam here** sits under the retro games and the PC.
+There are two ways to show a person's Steam games. The first needs no key and no admin. Until someone links Steam, the line **Your Steam games** sits under the retro games and the PC.
 
 ### Sign in with Steam's app (no key)
 
-1. On the Games page, open **Show the games you own on Steam here** and press **Sign in with Steam's app**. Parlor shows a QR code.
+1. On the Games page, open **Your Steam games** and press **Sign in with Steam's app**. Parlor shows a QR code.
 2. In Steam's phone app, open **Steam Guard** (the shield), scan the code and approve. The app names the sign-in **Parlor**. If you're reading Parlor on that phone, press **Open Steam's app** instead of scanning.
 3. The page goes to your games by itself: what you own, most played first, with what you played in the last two weeks above.
 
@@ -23,7 +23,7 @@ What that leaves on your server:
 
 - **What Parlor keeps**: the sign-in Steam hands back (a token, good for about 200 days), in Parlor's [encrypted database](security.md). It is never sent to a browser or written to a log, and Parlor never sees your password.
 - **What it is**: a sign-in to your Steam account, the kind Steam's own phone app holds. Parlor asks Steam two things with it, the games you own and the games you played lately, and nothing else. Whoever controls the server controls that sign-in, so use this on a server you trust.
-- **Ending it**: **Unlink Steam** on the Games page makes Parlor forget it. To end it at Steam's side too, remove **Parlor** from your authorized devices in Steam's app (Steam Guard, then its settings).
+- **Ending it**: **Unlink Steam**, behind ⋯ on Steam's own page (**See all** beside the row), makes Parlor forget it. To end it at Steam's side too, remove **Parlor** from your authorized devices in Steam's app (Steam Guard, then its settings).
 - **Private profile**: your games show to you here anyway, because it is you asking. Nobody else in Parlor sees them.
 - **When it runs out** or Steam ends it, Games says so and offers the button again.
 
@@ -31,7 +31,7 @@ What that leaves on your server:
 
 ### With a Steam Web API key
 
-An admin adds a key once: on the Games page, open **Show the games you own on Steam here**, then **Or with a Steam Web API key** (get a key at steamcommunity.com/dev/apikey). It stays on the server: no browser ever sees it.
+An admin adds a key once: on the Games page, open **Your Steam games**, then **Or with a Steam Web API key** (get a key at steamcommunity.com/dev/apikey). It stays on the server: no browser ever sees it.
 
 Each person then links their profile with any of these:
 
@@ -111,7 +111,7 @@ What to know:
 - **A game is a program.** Scan what you download before you run it, whoever picked it.
 - **Nothing found** is tried again every 6 hours; **Search again** on the request looks now (a member can press it once every 5 minutes; each search asks every indexer). **Cancel** takes it out of Questarr too.
 - **Where it lands**: in qBittorrent's `games` folder (`DOWNLOADS/games`). Questarr's moving of finished games into `GAMES` is off unless you turn it on in Questarr's Settings.
-- **Who can ask**: anyone with the **Games** section (Settings → People → Access). The list of releases and the pick are the admins'. Other people see that a game is asked for and where it's at, not by whom.
+- **Who can ask**: anyone with the **Games** section (Settings → People, then the person). The list of releases and the pick are the admins'. Other people see that a game is asked for and where it's at, not by whom.
 - **“Questarr isn't set up yet”** on the page: run **Settings → Services → Set up again**. A Questarr set up by an older Parlor has a login Parlor doesn't know; requests need the one Parlor makes.
 
 ### It needs no keys from you

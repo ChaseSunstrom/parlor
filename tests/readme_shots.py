@@ -432,7 +432,7 @@ def main():
                 desk.click("#steamLink .primary")
             print("link:", put.value.status, put.value.text()[:200])
             try:
-                desk.wait_for_selector("#g-steam .gshelf .gcard", timeout=15000)
+                desk.wait_for_selector("#g-steam .card", timeout=15000)
             except Exception:
                 print("STEAM SECTION:", desk.evaluate("fetch('/api/games/steam').then(r => r.text())")[:600], desk.inner_text("body")[-300:])
                 raise
@@ -443,9 +443,10 @@ def main():
             tv.wait_for_selector("#tvCode", timeout=30000)
             code = tv.inner_text("#tvCode").replace("\n", "").replace(" ", "")
             phone.goto(base + "/#/tvs")
-            phone.wait_for_selector("#tvAdd", timeout=30000)
+            phone.click("#tvAddOpen", timeout=30000)
             phone.fill("#tvAddCode", code.lower())
-            phone.fill("#tvAddName", "Living room")
+            phone.click("#tvAdd .primary")
+            phone.fill("#tvAddName", "Living room")  # a code no TV that is on shows: a new one, so its name is asked
             phone.click("#tvAdd .primary")
             tv.wait_for_function("document.body.classList.contains('tv') && tvMe && tvMe.name === 'Living room'", timeout=30000)
             tv.evaluate("location.hash = '#/jf'")
@@ -461,10 +462,10 @@ def main():
             # Live: a Twitch channel followed, a YouTube live in the player
             for login, *_ in LIVE + [("napper",)]:
                 desk.evaluate(f"fetch('/api/live/tw/follows', {{method: 'POST', headers: {{'Content-Type': 'application/json', 'X-Requested-With': 'parlor'}}, body: JSON.stringify({{login: '{login}'}})}})")
-            shoot(desk, "live", "desktop", "#/live", ".grid .tcard:nth-child(4)", tall=1000)
+            shoot(desk, "live", "desktop", "#/live", "#liveNow .card:nth-child(4)", tall=1000)
             shoot(desk, "twitch", "desktop", "#/live/tw/speedy", "#chat li:nth-child(6)", lambda q: q.wait_for_function(
                 "(() => { const v = document.querySelector('#video'); return v && v.currentTime > 1; })()", timeout=30000))
-            shoot(desk, "games", "desktop", "#/games", "#g-retro .gcard.retro", tall=1300)
+            shoot(desk, "games", "desktop", "#/games", "#g-retro .card.retro", tall=1300)
             # a YouTube live in Parlor's player, with its own picture (the YouTube and Twitch addresses differ, so nothing is cached across)
             picture = live_standin.SEG / "radio.png"
             art("Rainy night radio", 640, 360, 4).save(picture)

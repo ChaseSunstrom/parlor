@@ -224,13 +224,14 @@ with sync_playwright() as pw:
     page.wait_for_function("offMine().some((e) => e.title === 'First Light' && e.error)", timeout=30000)
     broke = page.evaluate("offMine().find((e) => e.title === 'First Light')")
     page.goto(BASE + "/#/offline")
-    page.wait_for_selector("[data-off-retry]", timeout=30000)
-    page.click("[data-off-retry]")
+    page.wait_for_selector("[data-off]:has-text('First Light') .bad", timeout=30000)
+    page.click("[data-off]:has-text('First Light') [data-off-more]")
+    page.click("dialog.sheet >> text=Try saving again")
     album(page, "Harbor")
     menu(page, ".jtracks [data-local-more='1']", "save")
     page.goto(BASE + "/#/yt/downloads")
-    page.wait_for_selector("[data-voffline]", timeout=30000)
-    page.click("[data-voffline]")
+    page.click(".card.video .card-more", timeout=30000)
+    page.click("dialog[open] button:has-text('Save on this device')")
     page.wait_for_function("offMine().length === 4 && offMine().every((e) => e.done)", timeout=60000)
     ranges = [r for name, r in jfs.RANGES if name == "song1.mp3"]
     print("song1 pieces asked for:", ranges[:4], "| broke off at", broke["have"], broke["error"])
@@ -261,12 +262,16 @@ with sync_playwright() as pw:
     # no network: Parlor still opens, on its Offline page, with the queue in the dock; back online the bar goes
     ctx.set_offline(True)
     page.reload()
+    page.wait_for_selector("h1:has-text(\"Can't reach Parlor\"), h1:has-text(\"You're offline\")", timeout=30000)  # by what the browser knows of its network
+    said_once = not page.is_visible(".offbar")  # the page's own head says it
+    page.evaluate("location.hash = '#/you'")
     page.wait_for_selector(".offbar", state="visible", timeout=30000)
-    page.wait_for_selector("h1:has-text(\"You're offline\")", timeout=30000)
+    page.evaluate("location.hash = '#/offline'")
+    page.wait_for_selector(".offalbum", timeout=30000)
     page.wait_for_timeout(500)
     page.screenshot(path=str(OUT / "offline-desk.png"))
     checks["offline, the app opens on its Offline page with the queue in the dock"] = (
-        page.evaluate("location.hash") == "#/offline" and page.inner_text("#dockTitle") == playing and page.locator("#gateForm").count() == 0)
+        said_once and page.inner_text("#dockTitle") == playing and page.locator("#gateForm").count() == 0)
     # the saved album plays in the dock from the device, seeking included; then the music folder's song; then the video
     page.click(".offalbum:has-text('Quiet Hours') [data-off-album]")
     page.wait_for_function("dock.audio.src.startsWith('blob:') && !dock.audio.paused && dock.audio.currentTime > 0.3", timeout=15000)
@@ -275,7 +280,7 @@ with sync_playwright() as pw:
     checks["offline, the saved Jellyfin album plays from the device, seeking included"] = page.evaluate(NOW) == "First Light"
     page.click(".offalbum:has-text('Harbor') [data-off-play]")
     page.wait_for_function(f"{NOW} === 'Pier' && dock.audio.src.startsWith('blob:') && dock.audio.currentTime > 0.3", timeout=15000)
-    page.click(".vcard[data-off]:has-text('An offline one') a.t")
+    page.click("[data-off]:has-text('An offline one') a")
     page.wait_for_selector("#offVideo", timeout=10000)
     page.wait_for_function("document.querySelector('#offVideo').currentTime > 0.3", timeout=15000)
     page.evaluate("document.querySelector('#offVideo').currentTime = 6")
@@ -286,12 +291,12 @@ with sync_playwright() as pw:
     # the saved film (opened from the Offline page) plays in the Library player from the device: seeking, its subtitle
     # file, and the place it got to kept until Jellyfin answers; the episode plays too, with no subtitles to offer
     page.goto(BASE + "/#/offline")
-    page.click(".vcard[data-off]:has-text('Night Train') a.t")
+    page.click("[data-off]:has-text('Night Train') a")
     page.wait_for_function("window.jfVideo?.src.startsWith('blob:') && jfVideo.currentTime > 0.3", timeout=15000)
     page.evaluate("jfVideo.currentTime = 8")
     page.wait_for_function("jfVideo.currentTime > 8.3 && !jfVideo.paused", timeout=10000)
     page.evaluate("jfVideo.pause()")  # its place is kept at 8 s (the film is 12 s long)
-    page.select_option("#jfSubs", "0")
+    page.evaluate("jfSubs.value = '0'; jfSubs.dispatchEvent(new Event('change'))")  # the list is behind Options (tests/ui_players.py opens it)
     page.wait_for_function("jfVideo.textTracks[0]?.activeCues?.length === 1", timeout=10000)
     cue = page.evaluate("jfVideo.textTracks[0].activeCues[0].text")
     page.screenshot(path=str(OUT / "offline-film-desk.png"))
@@ -301,16 +306,17 @@ with sync_playwright() as pw:
         cue == "The night train never stops" and [b["position"] for b in kept.values() if b["id"] == jfs.FILM] == [8])
     page.goto(BASE + "/#/offline")
     page.click("#mini [data-mini='close']")  # the paused film went small in the corner, over the last row: closed, as a person would
-    middle(page, ".vcard[data-off]:has-text('Harbour Lights') a.t")  # and the last card sits under the music's bar until scrolled up
-    page.click(".vcard[data-off]:has-text('Harbour Lights') a.t")
+    middle(page, "[data-off]:has-text('Harbour Lights') a")  # and the last card sits under the music's bar until scrolled up
+    page.click("[data-off]:has-text('Harbour Lights') a")
     page.wait_for_function("window.jfVideo?.src.startsWith('blob:') && jfVideo.currentTime > 0.3", timeout=15000)
     checks["offline, the saved episode plays too"] = page.evaluate("jfVideo.duration > 5 && $('#jfSubs').hidden")
     # removing one frees its space
     page.goto(BASE + "/#/offline")
-    page.wait_for_selector(".vcard[data-off] [data-off-drop]", timeout=10000)
+    page.wait_for_selector("[data-off]:has-text('An offline one') [data-off-more]", timeout=10000)
     before = page.evaluate(OPFS)
-    page.click(".vcard[data-off]:has-text('An offline one') [data-off-drop]")
-    page.wait_for_selector(".vcard[data-off]:has-text('An offline one')", state="detached", timeout=10000)
+    page.click("[data-off]:has-text('An offline one') [data-off-more]")
+    page.click("dialog.sheet >> text=Remove from this device")
+    page.wait_for_selector("[data-off]:has-text('An offline one')", state="detached", timeout=10000)
     after = page.evaluate(OPFS)
     print(f"saved on the device: {before} bytes, {after} after removing the video ({(core.VIDEOS / rel).stat().st_size} bytes)")
     checks["removing one frees its space"] = before - after == (core.VIDEOS / rel).stat().st_size and len(page.evaluate("offMine()")) == 5
@@ -333,7 +339,7 @@ with sync_playwright() as pw:
     page.wait_for_selector("#deviceText", timeout=30000)
     checks["back online the bar goes and Parlor carries on"] = "Install" in page.inner_text("#deviceText") or "browser" in page.inner_text("#deviceText")
 
-    # the phone: the queue is a sheet over the dock, no sideways scroll
+    # the phone: the queue is part of the whole player, over all of the screen, no sideways scroll
     phone = b.new_context(viewport={"width": 390, "height": 844}, color_scheme="dark", is_mobile=True, has_touch=True)
     phone.add_cookies(ctx.cookies())
     pp = phone.new_page()
@@ -352,11 +358,8 @@ with sync_playwright() as pw:
     pp.wait_for_timeout(500)
     pp.screenshot(path=str(OUT / "queue-phone.png"))
     box = pp.locator("#queuePanel").bounding_box()
-    print("phone sheet:", box, pp.locator("#dock").bounding_box(), pp.evaluate("[document.documentElement.scrollWidth, innerWidth]"))
-    dock = pp.locator("#dock").bounding_box()  # the dock floats off the edges on a phone (T-0203), and the sheet with it
-    checks["on a phone the queue is a sheet above the dock, as wide as it, no sideways scroll"] = (
-        pp.evaluate("document.documentElement.scrollWidth <= innerWidth + 1") and box["width"] >= dock["width"] - 1
-        and box["y"] + box["height"] <= dock["y"])
+    checks["on a phone the song's bar opens all that plays, over the whole screen, no sideways scroll"] = (
+        pp.evaluate("document.documentElement.scrollWidth <= innerWidth + 1 && queuePanel.scrollWidth <= innerWidth + 1") and box == {"x": 0, "y": 0, "width": 390, "height": 844})
     b.close()
 
     # on plain http at a name other than this computer, Settings says install and offline need https, and no worker runs

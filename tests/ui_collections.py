@@ -107,6 +107,7 @@ with sync_playwright() as p:
         text = page.inner_text("main")
         checks[f"{label}: Collections shows your franchise with how much of it you have"] = "The Lantern Saga" in text and "2 in your library" in text
         checks[f"{label}: studios and networks show their logos"] = page.locator(".logotile img").count() == 2 and page.locator(".logotile").count() == 3
+        page.click("#setFindOpen")
         page.fill("#setQ", "harbour")
         page.press("#setQ", "Enter")
         page.wait_for_selector("#setFound a", timeout=15000)
@@ -127,11 +128,13 @@ with sync_playwright() as p:
         page.click(".partof")
         page.wait_for_selector("#setGrid .pcard", timeout=30000)
         checks[f"{label}: a collection lists its films with what you have"] = (
-            page.inner_text("#setCount") == "4 films" and page.locator("#setGrid .pill.available").count() == 2)
+            page.inner_text("#setCount") == "4 films" and page.locator("#setGrid .tag", has_text="Available").count() == 2)
+        page.click("#setFilter")
         page.uncheck("#setBar [name=released]")
         page.wait_for_function("document.querySelector('#setCount').textContent === '5 films'", timeout=15000)
         page.check("#setBar [name=released]")
         page.wait_for_function("document.querySelector('#setCount').textContent === '4 films'", timeout=15000)
+        page.click("#setShow")
         checks[f"{label}: Only what's out hides the unreleased one"] = page.locator("#setGrid .pcard").count() == 4
         page.screenshot(path=str(OUT / f"set-{label}.png"))
 
@@ -144,13 +147,13 @@ with sync_playwright() as p:
                 "Request 2 films?" in ask and "Lantern 3" in ask and "Lantern 4" in ask and "Lantern 1" not in ask and "2 already in your library" in ask)
             time.sleep(0.4)
             page.screenshot(path=str(OUT / "confirm-desk.png"))
-            page.click("#setAsk button.ghost")
+            page.click("#setAsk [data-no]")
             time.sleep(0.3)
             checks["Cancel sends nothing"] = len(fake.posted) == before and not page.locator("#setJobs .job").count()
             page.click("#askAll")
             page.wait_for_selector("#setAsk[open]")
             page.go_back()  # the browser's Back with the question open: it goes with its page, and asks for nothing
-            page.wait_for_function("!document.querySelector('#setAsk').open && !location.hash.startsWith('#/set/')", timeout=15000)
+            page.wait_for_function("!document.querySelector('#setAsk') && !location.hash.startsWith('#/set/')", timeout=15000)
             checks["leaving the page closes the question and sends nothing"] = len(fake.posted) == before
             page.go_forward()
             page.wait_for_selector("#askAll")
@@ -166,38 +169,42 @@ with sync_playwright() as p:
             page.goto(BASE + "/#/set/studio/7")
             page.wait_for_selector("#setGrid .pcard", timeout=30000)
             checks["a studio shows its logo and all its films"] = page.locator(".setlogo img").count() == 1 and page.inner_text("#setCount") == "45 films"
-            page.fill("#setBar [name=year_from]", "2005")
-            page.press("#setBar [name=year_from]", "Tab")
-            page.wait_for_function("document.querySelector('#setCount').textContent === '20 films'", timeout=15000)
+            page.click("#setFilter")
+            page.select_option("#setBar [name=years]", "2010")
+            page.wait_for_function("document.querySelector('#setCount').textContent === '10 films'", timeout=15000)
+            page.click("#setShow")
             time.sleep(4.5)  # the cards have risen and the last toast has gone
             page.screenshot(path=str(OUT / "studio-desk.png"))
             page.click("#askAll")
             page.wait_for_selector("#setAsk[open]")
-            checks["the filters decide what's asked for"] = "Request 20 films?" in page.inner_text("#setAsk")
+            checks["the filters decide what's asked for"] = "Request 10 films?" in page.inner_text("#setAsk")
             page.click("#setAsk button.primary")
             page.click("#toast button")  # View: opens Downloads
             page.wait_for_selector("#setJobs .job .meter", timeout=15000)
-            page.wait_for_function("/Requested [1-9]\\d* of 20/.test(document.querySelector('#setJobs .state').textContent)", timeout=30000)
+            page.wait_for_function("/Requested [1-9]\\d* of 10/.test(document.querySelector('#setJobs .state').textContent)", timeout=30000)
             time.sleep(0.5)
             page.screenshot(path=str(OUT / "drawer-desk.png"))
-            page.click("#setJobs [data-setstop]")
-            page.wait_for_selector("#setJobs [data-setretry]", timeout=15000)
+            page.click("#setJobs [data-job-end]")
+            page.wait_for_selector("#setJobs [data-job-end][aria-haspopup]", timeout=15000)
             time.sleep(bulk.PACE + 0.5)
             stopped_at = len(fake.posted)
             state = page.inner_text("#setJobs .job >> nth=0")
-            checks["Stop stops a job and says how far it got"] = "Stopped" in state and "not asked for yet" in state and 2 < stopped_at < 22
+            checks["Stop stops a job and says how far it got"] = "Stopped" in state and "not asked for yet" in state and 2 < stopped_at < 12
             time.sleep(1.2)
             checks["a stopped job requests nothing more"] = len(fake.posted) == stopped_at
-            page.click("#setJobs [data-setretry]")
-            page.wait_for_function("document.querySelector('#setJobs .state').textContent.startsWith('20 requested')", timeout=60000)
-            checks["Carry on finishes it without asking twice"] = len(fake.posted) == 22 and len(set(posted())) == 22
+            page.click("#setJobs [data-job-end][aria-haspopup]")
+            page.click(".popover button:has-text('Carry on')")
+            page.wait_for_function("document.querySelector('#setJobs .state').textContent.startsWith('10 requested')", timeout=60000)
+            checks["Carry on finishes it without asking twice"] = len(fake.posted) == 12 and len(set(posted())) == 12
             page.click("#closeQueue")
         else:
             # a keyword has films and shows; on a phone the dialog fits the screen
             page.goto(BASE + "/#/set/keyword/55")
             page.wait_for_selector("#setGrid .pcard", timeout=30000)
+            page.click("#setFilter")
             page.select_option("#setBar [name=media]", "tv")
             page.wait_for_function("document.querySelector('#setCount').textContent === '2 shows'", timeout=15000)
+            page.click("#setShow")
             page.click("#askAll")
             page.wait_for_selector("#setAsk[open]")
             box = page.locator("#setAsk").bounding_box()
@@ -210,8 +217,9 @@ with sync_playwright() as p:
             checks["phone: shows are requested with every season"] = [x["seasons"] for x in fake.posted if x["mediaType"] == "tv"] == [[1, 2], [1, 2]]
             time.sleep(0.5)
             page.screenshot(path=str(OUT / "drawer-phone.png"))
-            page.click("#clearDone")
-            page.wait_for_selector("#setHead", state="hidden", timeout=15000)
+            page.click("#queueMore")
+            page.click("#uiSheet button:has-text('Clear')")
+            page.wait_for_selector("#setGroup", state="hidden", timeout=15000)
             checks["Clear finished clears finished sets too"] = page.locator("#setJobs .job").count() == 0
             checks["phone: nothing scrolls sideways"] = page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         ctx.close()

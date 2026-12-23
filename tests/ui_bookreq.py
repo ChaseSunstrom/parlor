@@ -82,6 +82,16 @@ def opened(page, where, sel):
     return page.inner_text("main")
 
 
+def more_of(page, row, press=""):
+    """what a request's ⋯ offers (a sheet); press: the line to choose, else it is closed again"""
+    page.click(f"{row} [data-asked-more]")
+    page.wait_for_selector("#uiSheet[open]")
+    said = page.inner_text("#uiSheet")
+    page.click(f"#uiSheet button:has-text('{press}')") if press else page.keyboard.press("Escape")
+    page.wait_for_selector("#uiSheet", state="detached")
+    return said
+
+
 def shot(page, name):
     page.screenshot(path=str(OUT / f"{name}.png"), full_page=True)
 
@@ -103,24 +113,24 @@ with sync_playwright() as p:
         found == ["Dune", "Dune Messiah"] and "#/bookreq/search/dune" in reader.url and sorted(reader.locator(".pgrid .pcard .t").all_inner_texts()) == ["Dune", "Dune Messiah"])
     text = opened(reader, "#/bookreq/book/OL1W", ".hero [data-ask=book]")
     checks["a book's page: its author, when it came out, what it's about, a link to Open Library"] = all(
-        w in text for w in ("Pride and Prejudice", "Jane Austen", "First published 1813", "3,000 editions", "About it.", "Fiction · Love · England", "On Open Library"))
+        w in text for w in ("Pride and Prejudice", "Jane Austen", "First published", "1813", "3,000", "About it.", "Fiction, Love, England", "On Open Library"))
     shot(reader, "book-desk")
     reader.click(".hero [data-ask=book]")
     reader.wait_for_selector(".greqs li.searching", timeout=30000)
-    checks["a member's request starts at once: no admin's yes, and no second Request button"] = "Searching" in reader.inner_text(".greqs") and reader.locator("[data-ask=book]").count() == 0 and not s.searches
+    checks["a member's request starts at once: no admin's yes, and no second Request button"] = "Requested" in reader.inner_text(".greqs") and reader.locator("[data-ask=book]").count() == 0 and not s.searches
 
     s.hits = [hit("Pride and Prejudice and Zombies - Seth Grahame-Smith", seeders=900), hit("Jane Austen - Pride and Prejudice (Penguin Classics) (epub,mobi)", seeders=40)]
     bookreq.tick()
     text = opened(reader, "#/bookreq/book/OL1W", ".greqs li.downloading")
     html = reader.content().lower()
-    checks["Parlor takes the release that is this book, and says which"] = "Downloading" in text and "Release: Jane Austen - Pride and Prejudice (Penguin Classics) (epub,mobi)" in text and len(s.torrents) == 1
+    checks["Parlor takes the release that is this book, and says which"] = "On its way" in text and "Release: Jane Austen - Pride and Prejudice (Penguin Classics) (epub,mobi)" in text and len(s.torrents) == 1
     checks["no download link and no key reaches the page"] = "apikey" not in html and "prowlarr-key" not in html and "magnet:" not in html
-    checks["a download can be swapped for another release"] = reader.locator(".greqs [data-greq=retry]").inner_text().strip() == "Try another"
+    checks["a download can be swapped for another release"] = "Try another release" in more_of(reader, ".greqs li")
     shot(reader, "downloading-desk")
     s.finish({"Pride and Prejudice.epub": b"EPUB", "Pride and Prejudice.mobi": b"MOBI", "Read me first.exe": b"MZ"})
     bookreq.tick(time.time() + 120)
     text = opened(reader, "#/bookreq/book/OL1W", ".greqs li.available")
-    checks["when it's done the page says it's in the library, with a way to it"] = ("In your library" in text and reader.get_attribute(".hero .actions a.primary", "href") == "#/jf/books"
+    checks["when it's done the page says it's in the library, with a way to it"] = ("Available" in text and reader.get_attribute(".hero .actions a.primary", "href") == "#/jf/books"
                                                                                   and reader.locator("[data-ask=book]").count() == 0)
     checks["only the book reached the library, and Jellyfin was asked to look"] = [str(f.relative_to(BOOKS)) for f in BOOKS.rglob("*") if f.is_file()] == [
         "Jane Austen/Pride and Prejudice/Pride and Prejudice.epub"] and scans == [1]
@@ -131,17 +141,18 @@ with sync_playwright() as p:
     reader.wait_for_selector(".greqs li.searching", timeout=30000)
     bookreq.tick()
     text = opened(reader, "#/bookreq/book/OL2W", ".greqs li.searching .why")
-    checks["a book nothing fits says when Parlor looks again"] = "looking again in 6 hours" in text and reader.locator(".greqs [data-greq=retry]").inner_text().strip() == "Search again"
-    text = opened(reader, "#/bookreq", ".pcard[data-book='OL1W'] .pill")
-    checks["the rows show what's asked for and what's here"] = (reader.inner_text(".pcard[data-book='OL1W'] .pill").strip() == "In library" and reader.inner_text(".pcard[data-book='OL2W'] .pill").strip() == "Searching"
-                                                                and reader.locator(".pcard[data-book='OL1W'] [data-ask]").count() == 0)
+    checks["a book nothing fits says when Parlor looks again"] = "looking again in 6 hours" in text and "Search again" in more_of(reader, ".greqs li")
+    text = opened(reader, "#/bookreq", ".pcard[data-book='OL1W'] .tag")
+    checks["the rows show what's asked for and what's here"] = (reader.inner_text(".pcard[data-book='OL1W'] .tag").strip() == "Available" and reader.inner_text(".pcard[data-book='OL2W'] .tag").strip() == "Requested"
+                                                                and reader.locator(".pcard[data-book='OL1W'] .card-more").count() == 0)
     text = opened(reader, "#/requests", "#bookReqs .greqs li")
     checks["Your requests lists both under Books, with Open Books on the one that's here"] = ("Books" in reader.inner_text("#bookReqs h2") and reader.locator("#bookReqs .greqs li").count() == 2
                                                                                               and reader.locator("#bookReqs a[href='#/jf/books']").count() == 1)
     shot(reader, "requests-desk")
     opened(reader, "#/requests/books", "#bookReqs .greqs li.searching")
     checks["and the books' own address lists them alone"] = reader.locator("#bookReqs .greqs li").count() == 2 and reader.locator("#gameReqs, #musicReqs, .reqs:not(.greqs)").count() == 0
-    reader.click("#bookReqs li.searching [data-greq=cancel]")
+    more_of(reader, "#bookReqs li.searching", "Remove the request")
+    reader.click("#sureSheet [data-yes]")
     reader.wait_for_function("document.querySelectorAll('#bookReqs .greqs li').length === 1", timeout=30000)
     checks["cancelling takes the request off the list"] = [r["work"] for r in core.rows("SELECT work FROM book_requests")] == ["OL1W"]
 

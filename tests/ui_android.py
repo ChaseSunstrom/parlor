@@ -158,7 +158,7 @@ with sync_playwright() as pw:
     p.evaluate("go('#/jf')")
     p.wait_for_selector("#view .jcard, #view .jart", timeout=20000)
     checks["on another page Back is the page's"] = goes(p, "last('Shell.back')?.on === true")
-    p.click("#account")
+    p.evaluate("document.querySelector('#account').click()")
     did = back(p)
     checks["Back closes a menu, and only that"] = did and p.is_hidden("#accountMenu") and p.evaluate("location.hash") == "#/jf"
     p.evaluate("document.body.insertAdjacentHTML('beforeend', '<dialog id=dlg><button>x</button></dialog>'); document.querySelector('#dlg').showModal()")

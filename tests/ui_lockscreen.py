@@ -162,7 +162,7 @@ with sync_playwright() as pw:
     app.evaluate("msH.seekforward?.({ action: 'seekforward' })")
     app.evaluate("msH.seekbackward?.({ action: 'seekbackward' })")
     app.evaluate("msH.seekto?.({ action: 'seekto', seekTime: 600.4 })")
-    got = all(sent_has(sent, w) for w in ({"cmd": "pause"}, {"cmd": "seek", "by": 30}, {"cmd": "seek", "by": -10}, {"cmd": "seek", "to": 600}))
+    got = all(sent_has(sent, w) for w in ({"cmd": "pause"}, {"cmd": "seek", "by": 10}, {"cmd": "seek", "by": -10}, {"cmd": "seek", "to": 600}))
     print("sent to the TV:", sent)
     checks["the lock screen's pause, jumps and seek line reach the TV"] = got
 

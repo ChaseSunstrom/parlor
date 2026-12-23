@@ -93,8 +93,7 @@ function offHeard({ data: m }) {
     if (m.done) Object.assign(e, { done: true, have: m.size, size: m.size, error: null });
   }
   offKeep(all);
-  const row = document.querySelector(`[data-off="${e.file}"] .offstate`);
-  if (row) row.outerHTML = offState(e);
+  offMark(e);
   if (m.done && !offSmall(e) && !Object.values(all).some((x) => x.who === offWho() && !x.done && !x.error)) toast("Saved on this device");
 }
 
@@ -140,8 +139,18 @@ async function offRemove(files) {
 
 page("offline", showOffline, "settings");
 
-const offState = (e) => `<span class="offstate${e.error ? " bad" : ""}">${e.error ? `${esc(e.error)} <button class="linkish" data-off-retry="${esc(e.file)}">Try again</button>`
-  : e.done ? esc(bytes(e.size)) : `<span class="offbar-mini"><i style="width:${e.size ? Math.round((100 * e.have) / e.size) : 3}%"></i></span>Saving${e.size ? ` ${Math.round((100 * e.have) / e.size)}%` : "…"}`}</span>`;
+/** where a saved thing is: its size, how much is here so far, or why it isn't */
+const offPart = (e) => (e.done || e.error ? 0 : e.size ? Math.max(0.03, e.have / e.size) : 0.03);
+const offLine = (e) => (e.error ? `Not saved: ${e.error}` : e.done ? bytes(e.size) : `Saving${e.size ? ` ${Math.round((100 * e.have) / e.size)}%` : "…"}`);
+const offUnder = (e) => [e.by, offLine(e)].filter(Boolean).join(" · ");
+/** a saved thing's row and its bar, while it is on its way */
+function offMark(e) {
+  const box = $(`[data-off="${e.file}"]`), line = box && $(".by", box), bar = box && $(".meter", box);
+  if (!line) return;
+  line.textContent = offUnder(e);
+  line.classList.toggle("bad", !!e.error);
+  if (bar) { bar.hidden = !offPart(e); $("i", bar).style.width = `${(100 * offPart(e)).toFixed(1)}%`; }
+}
 
 /** where a saved video plays: a Jellyfin film or episode in the Library's player, any other in a plain one */
 const offWatch = (e) => (e.film ? `#/jf/play/${esc(e.jf)}` : `#/offline/v/${esc(e.file)}`);
@@ -149,42 +158,43 @@ const offWatch = (e) => (e.film ? `#/jf/play/${esc(e.jf)}` : `#/offline/v/${esc(
 async function showOffline(t, [sub, file] = []) {
   if (sub === "v" && file) return showOfflineVideo(t, file);
   const gone = document.body.classList.contains("offline");
-  const head = (note) => `<section class="home">${aurora}<h1>${gone ? "You're offline" : "Saved for offline"}</h1><p>${note}</p></section>`;
+  const head = (more = "") => `<section class="home"><h1>${gone ? offWhy() : "Saved for offline"}</h1>${onTv() ? "" : subnav()}${more}</section>`;
   if (!offWorks) {
-    return paint(t, head(SECURE ? "This browser can't keep music and videos for offline." : "Saving music and videos on this device needs Parlor's https address.")
-      + `<div class="wrap"><div class="empty-state"><strong>Nothing can be saved here</strong>${SECURE ? "Try Chrome, Edge, Firefox or Safari 16 and later." : `See <a href="#/settings">Settings → This device</a>.`}</div></div>`);
+    return paint(t, head() + stateBox({ icon: ICON.offline, title: SECURE ? "This browser can't save for offline" : "Saving needs a secure address",
+      text: SECURE ? "Chrome, Edge, Firefox and Safari 16 and later can." : "Open Parlor at its https address, and films and music can be kept on this device.",
+      action: SECURE ? "" : `<a class="primary small" href="#/settings">Open Settings</a>` }));
   }
-  const [est, kept] = await Promise.all([navigator.storage.estimate?.().catch(() => null), navigator.storage.persisted?.().catch(() => false)]);
-  if (t !== ticket) return;
+  const kept = await navigator.storage.persisted?.().catch(() => false);
   const mine = offMine(), all = offList(), covers = {};
   for (const e of mine) if (e.image && all[e.image]?.done) covers[e.image] ||= await offBlob(all[e.image]);
   if (t !== ticket) return;
-  const used = mine.reduce((n, e) => n + (e.have || 0), 0);
-  const note = `${gone ? "Parlor can't reach its server right now; what's saved here still plays. " : ""}${bytes(used)} on this device${est?.quota ? `, of the ${bytes(est.quota)} this browser allows` : ""}.
-    ${kept ? "Kept until you remove it." : "The browser may clear it if the device runs low on space."}`;
   if (!mine.length) {
-    return paint(t, head(note) + `<div class="wrap"><div class="empty-state"><strong>Nothing saved on this device yet</strong>
-      Use <b>⋯ → Save on this device</b> on an album or a song, the save button on a downloaded video, or <b>Save on this device</b> on a film or an episode, while online.</div></div>`);
+    return paint(t, head() + (gone ? stateBox({ icon: ICON.offline, title: "Nothing is saved here", text: "Parlor can't be reached. It tries again by itself.", action: `<button class="primary small" onclick="pwaCheck()">Try again</button>` })
+      : stateBox({ icon: ICON.offline, title: "Nothing saved yet", text: "Press Save on a film, an episode or an album, and it plays on this device with no network.", action: closedTo("library") ? "" : `<a class="primary small" href="#/jf">Open the library</a>` })));
   }
-  const art = (e, cls = "") => (covers[e.image] ? `<img class="${cls}" src="${esc(covers[e.image])}" alt="">` : `<span class="blank ${cls}"></span>`);
-  const albums = new Map();
-  for (const e of mine.filter((x) => x.kind === "song")) albums.set(`${e.album}\n${e.by}`, [...(albums.get(`${e.album}\n${e.by}`) || []), e]);
-  const videos = mine.filter((e) => e.kind === "video");
-  const songRow = (e) => `<li class="row" data-off="${esc(e.file)}"><span class="num">${ICON.note}</span>
-    <span class="what"><button class="title linkish" data-off-play="${esc(e.file)}">${esc(e.title)}</button><span class="by">${esc(e.by)}</span></span>
-    <span class="dur">${e.runtime ? clock(e.runtime) : ""}</span>${offState(e)}
-    <button class="icon-btn" data-off-drop="${esc(e.file)}" aria-label="Remove ${esc(e.title)} from this device">${ICON.trash}</button></li>`;
-  paint(t, head(note) + `<div class="wrap offline-page">
-    ${albums.size ? `<h2>Music</h2>${[...albums.values()].map((list) => `<section class="offalbum">
-      <div class="offhead">${art(list[0], "cover")}<div><strong>${esc(list[0].album || "Songs")}</strong><span class="dim">${esc(list[0].by)} · ${plural(list.length, "song")} · ${bytes(list.reduce((n, e) => n + (e.have || 0), 0))}</span>
-        <div class="actions"><button class="primary small" data-off-album="${esc(list[0].file)}">${ICON.play}Play</button>
-        <button class="ghost" data-off-drop="${esc(list.map((e) => e.file).join(","))}">${ICON.trash}Remove</button></div></div></div>
-      <ol class="rows offsongs">${list.map(songRow).join("")}</ol></section>`).join("")}` : ""}
-    ${videos.length ? `<h2>Videos</h2><div class="vgrid">${videos.map((e) => `<article class="vcard" data-off="${esc(e.file)}">
-      <a class="vthumb" href="${offWatch(e)}" tabindex="-1" aria-hidden="true">${art(e)}${e.runtime ? `<span class="len">${clock(e.runtime)}</span>` : ""}</a>
-      <div class="vact"><button data-off-drop="${esc(e.file)}" aria-label="Remove ${esc(e.title)} from this device">${ICON.trash}</button></div>
-      <div class="vmeta"><a class="t" href="${offWatch(e)}">${esc(e.title)}</a><span class="c">${esc(e.by)}</span>${offState(e)}</div></article>`).join("")}</div>` : ""}
-    <div class="actions"><button class="ghost danger" data-off-drop="${esc(mine.map((e) => e.file).join(","))}" data-off-all>${ICON.trash}Remove everything from this device</button></div>
+  const used = mine.reduce((n, e) => n + (e.have || 0), 0), albums = new Map(), videos = mine.filter((e) => e.kind === "video"), songs = mine.filter((e) => e.kind === "song");
+  for (const e of songs) albums.set(`${e.album}\n${e.by}`, [...(albums.get(`${e.album}\n${e.by}`) || []), e]);
+  const open = albums.size < 3; // few albums show their songs at once; many are a list to choose from
+  const songRow = (e, n) => `<li class="row" data-off="${esc(e.file)}"><span class="num">${n + 1}</span>
+    <span class="what"><button class="title linkish" data-off-play="${esc(e.file)}">${esc(e.title)}</button><span class="by${e.error ? " bad" : ""}">${esc(offUnder(e))}</span></span>
+    <button class="icon-btn" data-off-more="${esc(e.file)}" aria-label="More for ${esc(e.title)}" aria-haspopup="dialog">${ICON.more}</button></li>`;
+  const album = (list) => {
+    const e = list[0], name = e.album || "Songs", cover = covers[e.image];
+    return `<section class="offalbum"><div class="offhead"><span class="cover">${cover ? `<img src="${esc(cover)}" alt="">` : noArt(name)}</span>
+        <button class="what" data-off-open aria-expanded="${open}"><span class="title">${esc(name)}</span><span class="by">${esc([e.by, plural(list.length, "song")].filter(Boolean).join(" · "))}</span></button>
+        <button class="ghost-round" data-off-album="${esc(e.file)}" aria-label="Play ${esc(name)}">${ICON.play}</button>
+        <button class="icon-btn" data-off-more="${esc(list.map((x) => x.file).join(","))}" aria-label="More for ${esc(name)}" aria-haspopup="dialog">${ICON.more}</button></div>
+      <ol class="rows offsongs"${open ? "" : " hidden"}>${list.map(songRow).join("")}</ol></section>`;
+  };
+  const video = (e) => `<li class="row" data-off="${esc(e.file)}"><a class="offvid" href="${offWatch(e)}"><span class="ethumb">${covers[e.image] ? `<img src="${esc(covers[e.image])}" alt="">` : noArt(e.title)}<span class="meter"${offPart(e) ? "" : " hidden"}><i style="width:${(100 * offPart(e)).toFixed(1)}%"></i></span></span>
+      <span class="what"><span class="title">${esc(e.title)}</span><span class="by${e.error ? " bad" : ""}">${esc(offUnder(e))}</span></span></a>
+    <button class="icon-btn" data-off-more="${esc(e.file)}" aria-label="More for ${esc(e.title)}" aria-haspopup="dialog">${ICON.more}</button></li>`;
+  const what = [videos.length && plural(videos.length, "video"), songs.length && plural(songs.length, "song")].filter(Boolean).join(", ");
+  paint(t, head(`${gone ? "<p>What's saved on this device still plays.</p>" : ""}<div class="picks"><span class="n">${esc(`${what} · ${bytes(used) || "0 MB"}`)}</span>
+      <button class="ghost small" data-off-all>${ICON.trash}Remove all</button></div>`) + `<div class="wrap offline-page">
+    ${videos.length ? `${shelf("Films, episodes and videos", `<ul class="rows offvids">${videos.map(video).join("")}</ul>`)}` : ""}
+    ${albums.size ? shelf("Music", [...albums.values()].map(album).join("")) : ""}
+    ${kept ? "" : `<p class="offnote">The browser may clear this when the device runs low on space.</p>`}
   </div>`);
 }
 
@@ -192,39 +202,48 @@ async function showOfflineVideo(t, file) {
   const e = offList()[file];
   const src = e?.done && e.who === offWho() ? await offBlob(e) : null;
   if (t !== ticket) return;
-  if (!src) return paint(t, `<div class="note"><strong>Not on this device</strong><a href="#/offline">Saved for offline</a></div>`);
-  paint(t, `<div class="wrap offline-video"><video id="offVideo" controls autoplay playsinline src="${esc(src)}"></video>
-    <h1>${esc(e.title)}</h1><p class="dim">${esc(e.by)} · ${bytes(e.size)} on this device</p><a class="ghost" href="#/offline">${ICON.prev}Saved for offline</a></div>`);
+  if (!src) return paint(t, `<section class="home"><h1>Saved for offline</h1></section>` + stateBox({ icon: ICON.offline, title: "Not on this device", text: "It was removed, or saved somewhere else.", action: `<a class="primary small" href="#/offline">What's saved here</a>` }));
+  paint(t, `<div class="wrap offline-video"><div class="player-wrap"><div class="player" id="player"><video id="offVideo" autoplay playsinline src="${esc(src)}"></video></div></div>
+    <div class="vinfo"><h1>${esc(e.title)}</h1></div><p class="dim">${esc(offUnder(e))}</p></div>`);
+  filmControls($("#player"), $("#offVideo"), { title: e.title });
 }
 
 /* songs from the Offline page play in the dock, the album's saved songs in order */
 const offItem = (e) => ({ ...(e.jf ? { jf: e.jf } : { src: e.key }), title: e.title, by: e.by, album: e.album, runtime: e.runtime, href: "#/offline",
   image: offBlobs.get(e.image) || null });
-document.addEventListener("click", async (ev) => {
-  const play = ev.target.closest("[data-off-play]"), album = ev.target.closest("[data-off-album]"), drop = ev.target.closest("[data-off-drop]"), retry = ev.target.closest("[data-off-retry]");
+/** what a saved thing (a video, a song, an album) offers: its files go together */
+function offMore(files) {
+  const all = offList(), list = files.map((f) => all[f]).filter(Boolean), failed = list.filter((e) => e.error);
+  const again = () => { const now = offList(); for (const e of failed) if (now[e.file]) now[e.file].error = null; offKeep(now); offRun(); keepScroll = true; route(); };
+  return [failed.length && [ICON.start, "Try saving again", again],
+    [ICON.trash, "Remove from this device", () => offGone(files), true, bytes(list.reduce((n, e) => n + (e.have || 0), 0))]].filter(Boolean);
+}
+
+async function offGone(files) {
+  await offRemove(files);
+  toast(files.length === 1 ? "Removed from this device" : `Removed ${plural(files.length, "item")} from this device`);
+  if (!location.hash.startsWith("#/offline")) return;
+  keepScroll = true;
+  route();
+}
+document.addEventListener("click", (ev) => {
+  const on = (sel) => ev.target.closest(sel), play = on("[data-off-play]"), album = on("[data-off-album]"), more = on("[data-off-more]"), fold = on("[data-off-open]");
   if (play || album) {
-    const one = offList()[(play || album).dataset.offPlay || album.dataset.offAlbum];
+    const one = offList()[play ? play.dataset.offPlay : album.dataset.offAlbum];
+    if (!one) return;
     const list = offMine().filter((e) => e.kind === "song" && e.done && e.album === one.album && e.by === one.by);
     if (play && !one.done) return toast("Still saving: it plays once it's all here");
     if (!list.length) return toast("Nothing here is saved yet");
     dockPlay(list.map(offItem), play ? list.findIndex((e) => e.file === one.file) : 0, false);
-  } else if (drop) {
-    const files = drop.dataset.offDrop.split(",").filter(Boolean);
-    if (drop.hasAttribute("data-off-all") ? !confirm("Remove everything saved on this device?") : files.length > 1 && !confirm(`Remove these ${files.length} songs from this device?`)) return;
-    await offRemove(files);
-    toast(files.length === 1 ? "Removed from this device" : `Removed ${plural(files.length, "item")} from this device`);
-    route();
-  } else if (retry) {
-    const all = offList(), e = all[retry.dataset.offRetry];
-    if (e) { e.error = null; offKeep(all); offRun(); route(); }
+  } else if (fold) {
+    const list = fold.closest(".offalbum").querySelector(".offsongs");
+    list.hidden = !list.hidden;
+    fold.setAttribute("aria-expanded", String(!list.hidden));
+  } else if (more) {
+    const files = more.dataset.offMore.split(","), box = more.closest(".row, .offhead");
+    sheet({ title: $(".title", box).textContent, image: $("img:not(.broke)", more.closest(".offalbum, .row"))?.src, items: offMore(files) });
+  } else if (on("[data-off-all]")) {
+    const mine = offMine();
+    sure("Remove everything saved here?", `${plural(mine.length, "item")}, ${bytes(mine.reduce((n, e) => n + (e.have || 0), 0)) || "0 MB"}. They stay on the server.`, "Remove all", () => offGone(mine.map((e) => e.file)));
   }
-});
-
-/* a downloaded video's save button (Watch → Downloaded) */
-document.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-voffline]"), card = b?.closest("[data-video]");
-  if (!card) return;
-  ev.preventDefault();
-  const v = JSON.parse(card.dataset.video);
-  offSave([{ yt: v.id, src: `/api/yt/file/${v.id}`, title: v.title, by: v.channel, image: `/api/yt/file/${v.id}/thumb`, runtime: v.duration }], "video");
 });

@@ -64,11 +64,12 @@ def play(p):
 
 
 def end_clear(pg):
-    """a long page scrolled to its end: its last row sits above the small player's buttons, where it can be clicked"""
+    """a long page scrolled to its end: its last row sits above the small player, where it can be clicked"""
     pg.evaluate("""document.querySelector('#view').insertAdjacentHTML('beforeend', '<div id="tall" style="height:2400px"></div><button id="lastRow">last</button>')""")
-    pg.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
-    pg.wait_for_timeout(300)
-    got = pg.evaluate("""(() => { const r = document.querySelector('#lastRow').getBoundingClientRect(), bar = document.querySelector('#mini .minibar').getBoundingClientRect();
+    for _ in range(3):  # the page may still be on its way, and starts at its top when it is there
+        pg.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+        pg.wait_for_timeout(300)
+    got = pg.evaluate("""(() => { const r = document.querySelector('#lastRow').getBoundingClientRect(), bar = document.querySelector("#mini").getBoundingClientRect();
       return r.bottom <= bar.top || { row: Math.round(r.bottom), bar: Math.round(bar.top) }; })()""")
     pg.evaluate("document.querySelector('#tall').remove(); document.querySelector('#lastRow').remove(); scrollTo(0, 0)")
     return got
@@ -82,7 +83,7 @@ try:
         p.evaluate("go('#/jf')")
         p.wait_for_selector("#mini video", timeout=10000)
         p.wait_for_selector("#view .jcard, #view .jart", timeout=20000)
-        small = p.evaluate("""(() => { const m = document.querySelector('#mini .player').getBoundingClientRect();
+        small = p.evaluate("""(() => { const m = document.querySelector('#mini').getBoundingClientRect();
           return { same: document.querySelector('#mini video') === film, playing: !film.paused, alive: jfp !== null, page: !document.querySelector('#view #jfVideo'),
                    corner: m.right > innerWidth - 40 && m.bottom > innerHeight - 40 && m.width < innerWidth / 2 }; })()""")
         checks["a film left while it plays keeps playing small in the bottom-right corner, the same player, as the next page shows"] = all(small.values()) or small
@@ -102,10 +103,11 @@ try:
         p.wait_for_function(f"location.hash === '{FILM}' && !document.querySelector('#mini')", timeout=10000)
         back = p.evaluate(f"document.querySelector('#view #jfVideo') === film && !film.paused && film.currentTime >= {at} && jfp !== null")
         checks["back to full size puts the same film back on its page, still playing from where it was"] = back
-        p.click("#jfFull")
+        p.mouse.move(600, 320)  # the controls come as the pointer moves
+        p.click("#jfBox .frow [data-f=full]")
         p.wait_for_function("document.fullscreenElement?.id === 'jfBox'", timeout=5000)
         p.mouse.move(600, 300)
-        p.click("#jfBox .fsexit")  # the page's buttons stay behind: the way out is on the picture
+        p.click("#jfBox .ftop .fsexit")  # the page's buttons stay behind: the way out is on the picture
         p.wait_for_function("!document.fullscreenElement", timeout=5000)
         checks["full screen goes in, and out from a button on the picture"] = True
         p.go_back()  # the browser's Back: small again

@@ -1,0 +1,100 @@
+/* The library's own: a list's menus under a finger, episodes, songs, what is played on another machine, games */
+
+/* a list's menus as buttons (library.js pick), in the look of the browser's own ones in parts.css */
+.pick button { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: var(--tone); font-weight: 600; font-size: var(--t-s); }
+.pick button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick button .i { width: 16px; height: 16px; color: var(--dim); }
+.pick button::after { content: ""; flex: none; width: 6px; height: 6px; margin: -4px 2px 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+body.tv .pick button { height: 48px; padding: 0 20px; border-radius: 24px; } body.tv .pick button:focus { background: var(--text); color: var(--bg); } body.tv .pick button:focus .i { color: inherit; }
+.picking .sheet-list button { grid-template-columns: minmax(0, 1fr) 24px; }
+.picking .sheet-list [aria-current], .picking .sheet-list [aria-current] .i { color: var(--accent-ink); }
+.picking.many .sheet-list { grid-template-columns: 1fr 1fr; } .picking.many .sheet-list button { padding: 6px var(--s3); gap: var(--s2); }
+/* two kinds of one list (albums, artists) beside its menus */
+.chips.two { flex: none; gap: var(--s1); margin: 0; padding: 0; overflow: visible; }
+.chips.two a { height: 44px; border-radius: 22px; padding: 0 14px; background: none; color: var(--dim); }
+.chips.two [aria-current] { background: var(--tone-2); color: var(--text); }
+@media (max-width: 899px) { body:not(.tv) .picks:has(.chips.two) .n { visibility: hidden; } body:not(.tv) .chips.two a:first-child { margin-left: 0; } }
+.row-failed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: 0; min-height: 52px; color: var(--dim); font-size: .9375rem; }
+.fine { margin: var(--s5) 0 0; color: var(--dim); font-size: var(--t-s); overflow-wrap: anywhere; }
+
+/* ---------- episodes: a still, two lines of name, how long, and from 600 px two lines of what happens */
+.eps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.eps a { display: grid; grid-template-columns: clamp(130px, 22vw, 220px) minmax(0, 1fr); gap: 18px; align-items: center; margin: 0 -8px; padding: 8px 44px 8px 8px; border-radius: var(--r-m); }
+.eps a:hover { background: var(--raise); text-decoration: none; }
+.eps .now a { background: color-mix(in oklab, var(--accent) 12%, transparent); } .eps .now .et { color: var(--accent-ink); }
+.eps .card-more { right: -8px; top: 50%; margin-top: -22px; }
+.ethumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r-s); overflow: hidden; background: var(--sunk); }
+.ethumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ethumb .noart { align-items: center; justify-content: center; font-size: var(--t-xl); }
+.ethumb .seen[title] { position: absolute; right: 5px; top: 5px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgb(12 10 18 / .72); color: #fff; } .ethumb .seen .i { width: 14px; height: 14px; }
+.ewhat { display: grid; gap: 2px; min-width: 0; }
+.eps .has-more .et { padding: 0; font-weight: 600; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.es, .eo { color: var(--dim); font-size: var(--t-s); } .es:empty { display: none; }
+.eo { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.45; }
+@media (max-width: 599px) { .eps a { grid-template-columns: 120px minmax(0, 1fr); gap: 12px; } .eo { display: none; } }
+.seasonrow { margin-top: 0; padding-top: 2px; padding-bottom: var(--s3); } .detail + .wrap > .seasonrow:first-child { margin-top: var(--s3); }
+.chips a[data-swap] { position: relative; } .chips a[data-swap][aria-current]:hover { background: var(--text); } .chips.two a[aria-current]:hover { background: var(--tone-2); } .chips.two a:not([aria-current]):hover { background: none; color: var(--text); } .seasonrow a::after { content: ""; position: absolute; inset: -2px 0; }
+body.tv .eps a { grid-template-columns: 220px minmax(0, 1fr); padding: 10px 24px 10px 10px; margin: 0 -10px; scroll-margin: 104px 0 32px; } body.tv .eps .has-more .et { font-size: var(--t-m); } body.tv .eo { max-width: 92ch; }
+body.tv .seasonrow { overflow: visible; flex-wrap: wrap; } body.tv .seasonrow a { height: 48px; border-radius: 24px; font-size: var(--t-s); padding: 0 20px; }
+
+/* ---------- songs: the whole row is the button; the one that plays has the bars, or its name lit */
+.song { position: relative; }
+.song .title::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-s); }
+.song :is(.icon-btn, .alb a) { position: relative; z-index: 1; }
+.song .icon-btn { margin-right: -10px; }
+.song .title:hover { text-decoration: none; } .song:active { background: var(--tone); }
+.song .num .eq, .song.now .num .n { display: none; } .song.now .num .eq { display: inline-flex; }
+.song.now .title { color: var(--accent-ink); }
+body:not(.dock-playing) .song.now .eq i { animation-play-state: paused; }
+.song .by .mine { margin-right: 5px; color: var(--ok); } .song .by .mine .i { width: 14px; height: 14px; vertical-align: -2px; } .song .by .e { margin: 0 6px 0 0; }
+.song .icon-btn[aria-expanded="true"] { background: var(--tone-2); color: var(--text); }
+body.tv .songlist .row { grid-template-columns: 48px minmax(0, 1.4fr) minmax(0, 1fr) 64px; } body.tv .songlist .thumb, body.tv .jtracks .thumb { width: 48px; height: 48px; }
+body.tv .song .title::after { content: none; } body.tv .song { scroll-margin: 104px 0 32px; }
+.rows .skel.thumb { display: block; } .rows .what .skel { margin-top: 0; height: 12px; } .rows .what .skel + .skel { margin-top: 8px; }
+
+/* ---------- lines that lead somewhere: a synced playlist, a gaming PC. The whole line is one link, its ⋯ at the end */
+.lines { list-style: none; margin: 0; padding: 0; }
+.lists.lines { margin: 0; }
+.lines .card, .lists.lines li { display: block; min-height: 0; padding: 0; }
+.lines .card > :is(a, button:not(.card-more)) { display: grid; grid-template-columns: 56px minmax(0, 1fr) 20px; gap: var(--s3); align-items: center; width: calc(100% + 16px); min-height: 72px; margin: 0 -8px; padding: 8px 12px 8px 8px; border: 0; border-radius: var(--r-m); background: none; color: inherit; text-align: left; }
+.lines .has-more > a { grid-template-columns: 56px minmax(0, 1fr); padding-right: 48px; }
+@media (hover: hover) { .lines .card > :is(a, button:not(.card-more)):hover { background: var(--raise); text-decoration: none; } }
+.lines .card .t { padding: 0; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lines .card .s { padding: 0; margin-top: 2px; color: var(--dim); font-size: var(--t-s); line-height: 1.4; } .lines .s.bad { color: var(--bad); }
+.lines .card-more { top: 50%; margin-top: -22px; right: -8px; }
+.lines .card > :is(a, button) > .i { width: 18px; height: 18px; color: var(--dim); }
+.lines .mark { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-m); background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent-ink); } .lines .mark .i { width: 26px; height: 26px; }
+body.tv .lines .card > :is(a, button) { min-height: 84px; } body.tv .lines .s { font-size: var(--t-s); }
+@media (min-width: 900px) { .gmore { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 var(--s6); } }
+
+/* ---------- your music folder's line: how much, a field to find in it, the rest behind ⋯ */
+.picks .filter { flex: 0 1 280px; width: auto; min-width: 0; height: 44px; min-height: 0; border-radius: 22px; padding: 0 16px; border-color: transparent; background: var(--tone); font-size: var(--t-s); }
+.picks .n i { font-style: normal; } .picks .ghost.small { min-height: 44px; border-radius: 22px; }
+.picks .onward { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 var(--s2); color: var(--dim); font-weight: 600; font-size: var(--t-s); } .picks .onward .i { width: 14px; height: 14px; }
+#filterOpen { display: none; }
+@media (max-width: 899px) {
+  .picks .wideonly { display: none; }
+  body:not(.tv) .picks.mine:not(.finding) .filter { display: none; } body:not(.tv) .picks.mine #filterOpen { display: grid; }
+  .picks.finding .filter { flex: 1; font-size: var(--t-m); } .picks.finding > :not(.filter, #filterOpen) { display: none; }
+}
+body.tv .picks .filter { display: none; }
+.at-work { display: flex; align-items: center; gap: var(--s3); min-height: 48px; }
+.importing .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s4); }
+
+/* ---------- games */
+.jstrip.steam { --peek: 1.7; grid-auto-columns: clamp(176px, calc((100vw - var(--rail-l) - 40px) / var(--peek)), 232px); }
+.jcard.steam .jart { aspect-ratio: 460 / 215; } .card.steam > .card-more { top: calc(100cqw * 215 / 460 - 2px); } /* the shape Steam's own pictures have: a crop cuts the game's name */
+body.tv .steamgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); } @media (min-width: 900px) { body:not(.tv) .steamgrid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
+body.tv .jstrip.steam { grid-auto-columns: 232px; }
+.gsec:first-child > .shelf-head:first-child { margin-top: var(--s2); }
+.gamespage > .gmore { margin-top: var(--s4); } .gamespage > .gmore:first-child { margin-top: 0; }
+.gsec + .gamespage { max-width: 560px; margin: 0 auto; }
+.gsetup h2 { margin-top: 0; } .gsetup .actions { margin-top: var(--s3); } .note-inline { margin: 6px 0 0; }
+.gkey > summary { display: flex; align-items: center; min-height: 48px; color: var(--dim); font-weight: 500; cursor: pointer; }
+.gsign { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); align-items: center; margin: var(--s2) 0; }
+.gsign > p { margin: 0; flex: 1 1 100%; max-width: 52ch; } .gsign .primary { flex: 0 1 auto; } .gsign > div:last-child { flex: 1 1 220px; min-width: 0; } .gsign > div p { margin: 0 0 10px; }
+.gsign a.ghost { white-space: normal; text-align: center; padding: 8px 14px; }
+.gqr { flex: none; width: 208px; padding: 8px; border-radius: 12px; background: #fff; line-height: 0; } /* black on white in both themes: a phone's camera needs it */
+.gqr svg { display: block; width: 100%; height: auto; }
+.wrap > .gsetup { max-width: 560px; margin-top: var(--s4); }
+.card.round > .card-more { top: calc(100cqw - 2px); } .card.round.has-more :is(.t, .s) { padding: 0 24px; }

@@ -1,75 +1,114 @@
 # Design
 
-## Direction
+What Parlor looks and acts like, in rules with numbers. Where a rule and a page differ, the page is wrong. `tests/look.py` shoots every
+page so you can see it.
 
-music-fndr's look, grown into one app with three sections. The base is warm and
-dark: an aubergine background (`#1c1a24`), raised panels, and Bricolage
-Grotesque with tight, heavy display type. Every section keeps the same layout
-language and has its own accent:
+## In one paragraph
 
-| Section | Accent | Used for |
-|---|---|---|
-| Home | amber `#ffb547` | the mix of all three |
-| Watch (YouTube) | coral `#ff6b6b` | video cards, the player glow, progress |
-| Films & shows (Seerr) | violet `#a58bff` | posters, requests |
-| Music (music-fndr) | amber `#ffb547` | unchanged from music-fndr |
-| Settings | mint `#6be0c4` | forms |
+A warm, dark room (aubergine `#1c1a24`, raised `#25222f`), Bricolage Grotesque, one accent a section, and the household's own pictures doing the
+colour. The first screen of every page is content. A page is named once, has one thing to do, and everything else is one tap further
+in a sheet. The same thing is drawn by the same function everywhere. Light mode follows the system; a TV is always dark.
 
-The accent is one CSS variable (`--accent`), switched by `body[data-section]`.
+| Section | Accent |
+|---|---|
+| Home, Music | amber `#ffb547` |
+| Library, Games | sky `#6cc2ff` |
+| Watch | coral `#ff6b6b` |
+| Request | violet `#a58bff` |
+| You, Settings, TVs | mint `#6be0c4` |
 
-The app always shows a little movement, which carries information where it can:
+## Tokens (`app.css`)
 
-- the logo record spins while anything downloads, and the Downloads button shows equalizer bars
-- download meters have a moving glint, and progress the server can't measure gets an indeterminate bar
-- a slow aurora drifts behind page heads; film backdrops slowly pan (Ken Burns)
-- cards rise in, staggered; loading shows shimmer skeletons shaped like the content
-- the player's seek map draws the YouTube "most replayed" heat curve, chapters and SponsorBlock segments under a live playhead
+- **Colour:** `--accent` paints (a filled button, a bar, a ring) with `--on-accent` written on it. The accent as text or an icon is
+  `--accent-ink` (in light mode 55 % accent, 45 % text: 3:1 and up). Never the other way round: that is how "Skip sponsors" came to be dark on dark.
+  `--tone` (9 % text) is a tonal ground, `--tone-2` (15 %) the same pressed.
+- **Type, eight sizes and no other:** 12, 14, 16, 18, 22, 28, 36, 52 px (`--t-xs` … `--t-4xl`). A page's name 22; a row's name 18, 700;
+  body 15 to 16; a card's name 14, 600; the line under it 13, dim. On a TV the same tokens are 15, 17, 19, 21, 24, 34, 40, 56 px on the 1280 × 720 canvas; nothing there is under 15.
+- **Space, steps of 4:** 4, 8, 12, 16, 24, 32, 48 (`--s1` … `--s7`). The page's edge is 16 on a phone, 24 from 600 px, 40 from 900 px, 48 on a TV.
+- **Corners:** 8 a thumbnail, 12 a card, a field, an action tile, 20 a panel and a sheet; a button is a pill.
+- **One break:** 900 px. Under it the phone's frame, over it the sidebar. There is no third layout.
+- **To press:** 44 px and up, always. A button may look 36 px high; its `::after` makes it 44.
 
-All of it stops under `prefers-reduced-motion`. Light mode follows the system.
+## The frame on a phone (`css/shell.css`, `core.js`)
 
-## Cards, buttons and forms (the TV's look everywhere)
+- **Top bar, 56 px, one row:** the section's name (22 px, 800) at the left; search and downloads at the right. No logo, no second row, no search
+  field, no avatar: You is a tab. The downloads button carries the number running.
+- **A page inside** (a film, an album, a video, one TV): **Back** at the left, then the page's name. Every page has Back but the ones the menu itself
+  leads to (`atRoot`). Back is the page before; opened from a link it goes up to the page it belongs to, in this page's place in the history, and never out of Parlor (`goBack`). The same function is Back on a TV.
+- **Search** covers the bar when its icon is pressed, focus in it, its arrow puts it away. A placeholder is 26 letters at most, so it shows whole at 360 px.
+- **The page row, 44 px:** the section's pages as words, a 3 px line under the one you're on, under the bar and only there. Six fit at 360 px; where they don't, the row fades out at the side there is more, and
+  opens with the current one in view. It scrolls away with the page. The first page of a section is never called Home: the Library's is **All**.
+- **A page is named once.** With a page row, the bar names the section and the row names the page, so no title and no explanation is painted. Without
+  one, the bar has the page's name. An `h1` is always in the page, for a screen reader.
+- **The first card starts by 180 px** (bar, page row, a list's menus). A detail page's main button is on the first screen at 360 × 740.
+- **Tab bar, 56 px and the phone's own strip,** anchored to the bottom edge, solid, six tabs with names. The current one: its icon in the accent on a 50 × 28 pill.
+- **Everything that floats sits on one stack** and adds its own height to it (`--tabs-h`, `--dock-h`, `--mini-h`, summed in `--stack`): the tab bar, on it the song's bar (64), on that the small film; the TV bar, the update bar
+  and a notice 12 px over those. `main` ends `--stack` + 32 px lower. Nothing has a bottom of its own in px.
+- **On its side** (under 480 px high): the tabs go down the left (64 px), the bar is 48.
 
-The phone and computer site use the TV's pieces, in one block at the end of `app.css` (T-0203):
+## Parts (`js/ui.js`, `css/parts.css`)
 
-- **Every card is a TV tile:** posters, video cards, square music tiles and games are rounded art that lifts (`translateY(-4px) scale(1.03)`) under the pointer or the keyboard, with a 2 px ring and a glow in the section's colour; the caption turns that colour; a press sinks it (`scale(.98)`). Artists are round. A row that scrolls sideways leaves room (12 px above, 28 px below) so the lift and glow aren't cut off.
-- **Buttons are solid or tonal:** a ghost button is a soft fill of the text colour (8 %, 14 % on hover), never an outline; on, it takes the accent's tint.
-- **Tick boxes are switches** (42 × 24, the knob slides); **panels** are soft cards (18 px corners, a faint top light, a long soft shadow); a focused field gets a 4 px accent halo.
-- **A page rises in** (10 px and a fade, 0.34 s) as it first paints. `backwards`, not `both`: a held `translate` would make the page the containing block of the player and dialogs.
-- **On a phone the tab bar floats** 10 px off the edges with 22 px corners, and the player, TV and update bars float above it; the queue opens as a sheet 8 px over the player, as wide as it.
-- **Light mode:** the section colours are bright for a dark ground, so text and controls in them use `--accent-ink` (55 % accent, 45 % text), and an off switch is 42 % text: 3:1 and up on white.
-- **A picture that doesn't load** is hidden (`img.broke`), leaving the card's own ground, and shows again if its address changes and loads.
-- Only `transform`, `opacity`, `box-shadow` and colours move, and under reduced motion nothing does. A TV keeps its own focus look (the lifts are scoped to `body:not(.tv)`) and its pages don't rise in; neither does a page redrawn in place, nor a book's reader.
+Use the function, not its markup. A part that has to change changes there, for everyone.
 
-## Navigation
+- **Card** (`card()`): art in one of four shapes (`tall` 2:3, `wide` 16:9, `square`, `round`), a name in two lines at most, one line under it. The whole card is one link. How far you are in is a 4 px line along the art's bottom edge, edge to edge, so it never crosses a poster's own words;
+  watched is a small tick, top right. **No buttons on a picture**: not Request, not download, not an x. What else a card can do is behind its **⋯** beside the name (`more`, `CARD_MORE`), which opens a sheet. One word may sit on a picture, top left: a status (Available, Requested) or LIVE; a length, bottom right.
+- **No picture:** the name in the art's place on a colour of its own (`noArt`, hue from the name), never an empty box. A person: their letters.
+- **A row of cards** runs off both edges of the screen, 12 px apart, and always shows a piece of the next: 2.6 tall or square cards, 1.35 wide ones. Its name is at the left, **See all ›** at the far right, 44 px high.
+- **A grid:** three posters across from 360 px, two squares, one video.
+- **A list's menus** (`pick()`): how many there are at the left, then an order and a filter as pills. Never a second row of links.
+- **Row** (songs, episodes, requests, channels): 56 px and up; a picture or a number, two lines, **one** thing at the end, which is ⋯ when there is more than one.
+- **Buttons, one family:** *filled* (48 px, one a screen: the thing this page is for), *tonal* (44), *round* (44, an icon alone, only for what every phone user knows: back, search, close, play, more). Never an outline, on a picture either.
+- **A detail page's actions** (`actBar()`): the filled button the full width, then up to five tonal tiles of the same width, 60 px, an icon over a word. Always in this order: Start over, Watched, My list, On TV, Save. A sixth goes in More. In force: the icon in the accent, the heart filled.
+  From 900 px, on a TV and on a phone on its side it is one line.
+- **Sheet** (`sheet()`): every menu and every question. On a phone from the bottom: 20 px corners, a grip, 52 px lines, at most 85 % of the height; a tap beside it, a drag down, Back and Esc close it. From 900 px a menu opens by its button (`popover()` picks). One that destroys something is the last, in red, and says what goes.
+- **Nothing there, an error** (`stateBox()`, `errorBox()`): a mark, what it is in five words, one line on what to do, one button. Never a code, never a paragraph.
+- **A wait:** skeletons in the shape of what comes, under the page's own head, at once. The record turns only where there is no shape to show, and only after 0.35 s. A page drawn again in place keeps what it has until the new is there.
+- **Words:** what it does, not how. An explanation lives in an empty state or behind ⓘ, not over the content. Times left are "1h 2m left", never 1:02:00.
+- **How far a request is** has one list of words, for every kind (`STATUS_LABEL`, `stateOf`): Requested, Waiting for approval, On its way, Partly here, Available, Declined, Needs a look. Never the name of the program behind it.
+- **An error** is a sentence and what to do about it (`errSays`). A video that can't play says so over its picture and offers a way on (`filmControls` does it unless the page passes `fails: null`).
 
-One list (`NAV` in `app/static/js/nav.js`) draws all of it, so a new section or page is one entry:
+## A page about one thing (`hero()`)
 
-- **Wide screens (900 px and up):** a sidebar with the six sections (Home, Library, Watch, Music, Request, You) and, under the open one only, its pages; the section icon in its own colour, a glowing dot on the current page. A **Back** button appears in the top bar on pages inside a section (a film, an album, a video).
-- **Phones and tablets:** a tab bar with all six sections, and one row of the section's pages in one fixed place: right under the top bar (`#pages`; a page asks for it by putting `subnav()` in what it paints). A page never adds a second row of links.
-- **You** holds your own lists (watch later, history, downloaded, channels) and Settings, and lists every section's pages, so anything is two taps away.
-- **Pages off the menu:** a page reached from a menu page (Request's four kinds, Collections, Recommended, Playlists, Continue watching) is listed in `UNDER` beside `NAV`: it lights its menu page and gets **Back**.
-- **Choices on a page** (a list's order, a filter) are small menus (`pick()`), never another row of chips.
+- **With a wide picture:** it runs behind the bar and fades into the page's own ground over its lower half; the words sit on the page, in the page's ink, in both themes. On a phone and a TV it stands for the poster. The bar is clear, its buttons on dark discs, until the page's name has gone under it.
+- **With only its own** (a cover, a book, a face): 124 px beside the name on a phone, over a wash of its colour.
+- **Order on a phone:** kind, name (28 px, 24 when long), facts, actions, summary (four lines, then More), people, more like it. From 900 px the summary comes before the actions.
+
+## Players
+
+- **One thing plays.** What starts last pauses the other.
+- **The song's bar:** picture, name, play, next, the queue; the line of where it is along its top edge. Stop is in the queue's head.
+- **The small film** on a phone is a bar of the same height over the song's (picture 16:9, name, play, close; a tap opens it), not a window over the page. From 900 px it is a window in the corner. Neither shows the browser's own controls.
+- **The film's page:** the picture edge to edge under the bar; under it the name, then one row of tiles (sound, subtitles, quality in one **Options** sheet; On TV; small; full screen).
+- The picture stays under the bar as the page scrolls; a tap on the song's bar opens the full player; there is no Small on a TV. Paused on a TV, a mark in the middle says so and the line says OK play.
+- **The remote** fits one screen at 360 × 740 with the tab bar there: what plays, the pad (at most 34 % of the height), Back, Home and OK's row, play and its jumps, volume. The rest is in a sheet.
+
+## On a TV (`css/tv.css`, `tv.js`, `tvhome.js`, `tvscreens.js`)
+
+A 1280 × 720 canvas which `zoom` scales, always dark, for ten feet and five keys.
+
+- **The rail, 104 px:** every section with its name under its icon (15 px), always. It never opens, so it never covers or fades a page. In the section you're in, icon and name are lit.
+- **The page's top line, 56 px:** the section's name (34 px) and its pages beside it. What you came for starts 104 px down and fills the width: seven posters, six squares or four wide pictures across, 48 px from the edges.
+- **A page about one thing** fills the screen: the picture the right two thirds, up to the top edge; name, facts, three lines, who is in it and the actions at the left (660 px); the next row's name and most of its cards under them.
+- **Focus, one look:** a 4 px ring in the accent, 3 px clear of it, there in the same frame as the press. A button also turns light (`--text` on `--bg`), a card also grows 6 % and its name lights, a row of a list is ringed whole. One thing is one stop: a card, a row. The focus is never on nothing.
+- **Left** from the first thing of a row goes to the menu, on the section you're in; **Right** goes back to where you were. Up and Down stay in the page, or in the menu (`tvMove`).
+- **A row with the focus always stands at the same height,** its name over it (`tvShow`). The first row, and the links at the top, show the page from its top.
+- **Home** has its own keys: a hero that follows the focus over rows that slide under it (`tvhome.js`). It is the same hero and rows as Home on a phone and a computer.
+- **Holding OK** half a second on a card opens its sheet, the one a phone has behind ⋯ (`CARD_MORE`); the first card with one says so, once. A switch, a folded section and a list answer to OK.
+- **Nothing that needs a mouse or a phone's hand:** no ⋯ to see, no buttons on cards, no native lists opened, no adding of TVs.
+- **An LG of 2022 is Chromium 87:** `js/old.js` rewrites the stylesheets for it, not a script's selectors: no `:is()`, `:has()` or `:not(a, b)` in `querySelector`, `matches` or `closest`. The height of a box with an `aspect-ratio` is its `::before` there: a shade goes on `::after`. `tests/test_ui_helpers.js` and `tests/old_tv.py` hold both.
+- **The slowest graphics chip in the house, at 4K:** only `transform` and `opacity` move, 0.2 to 0.3 s. No `backdrop-filter`, no live blur, no animated shadow, nothing moves until a key is pressed. A picture is decoded before it fades in. `tests/perf_tv.py` measures it; a frame over 34 ms fails.
+- **OLED:** every 3 minutes the fixed parts drift a few pixels; after 2 minutes without a key the screen dims, after 5 the household's pictures come, slowly, with a clock that moves.
 
 ## Home
 
-Home is one design on every screen: a hero for one title over rows of posters (`tvhome.js` holds the rows, the tile and the hero; `home.js` lays them out off a TV).
+- **The hero:** one title, its picture, facts on one line, two lines about it, one button. It is the first of the first row, then the one the pointer, the keyboard or (on a phone) a swiped row rests on, after 240 ms. It keeps its height, so the rows never move.
+- **Rows:** Continue watching, Next up, what arrived, your list, what's new, what's trending. A dot in the row's colour before its name.
 
-- **The hero:** the row's name and the kind in the row's colour, the title, facts, up to three lines about it (two on a phone or a TV, where the facts keep to one line and the hero keeps its tallest height so the rows never move) and one pill (Resume, Play or Open). The title's backdrop sits top right, masked into the page, over a blurred wash of the same picture.
-- **Which title:** the first of the first row, then the one the pointer rests on, the keyboard focus is on, or (on a touch screen) a swiped row comes to rest on, after 240 ms.
-- **Rows:** each scrolls sideways by itself and snaps; its name carries a dot in its colour and **See all** where it has a page. The tile under the pointer or the focus lifts (`scale(1.06)`) and a ring with a glow in the row's colour fades in. Tab goes from row to row, the arrows move inside them.
-- **Under the rows:** the counts (channels, saved videos, requests waiting, songs).
-- **Phones:** the backdrop spans the top and the hero's text sits over its faded lower half.
+## Motion
 
-## On a TV
+Calm, and only when it says something: a page rises 8 px as it opens (0.3 s), a sheet comes up (0.28 s), a card sinks under a finger and lifts under a pointer, bars show what loads or plays, the record turns while something downloads. Nothing drifts, sweeps or glows for its own sake. Under `prefers-reduced-motion` nothing moves.
+Curves: `--lift` (`cubic-bezier(.2, .8, .2, 1)`).
 
-A TV (`body.tv`, set by `tv.js`) is the same app laid out for a couch: a 1280×720 canvas that `zoom` scales to the screen, always dark, no top bar. `tvhome.js` and the `body.tv` rules at the end of `app.css` hold all of it.
+## Files
 
-- **The rail:** the sections as icons down the left (76 px), Search first. Their names and a soft panel fade in while the focus is in it. A section's pages are its row of links (`#pages`) along the top of each page.
-- **Home:** the same hero and rows as everywhere (see Home), as one fixed screen. A hero (the focused title: kind in the row's colour, the name at 56 px in up to two lines, the facts on one line, two lines about it, one pill) over rows of posters. It grows up from the rows, so the pill stays in one place and a long title never reaches them. The title's backdrop sits top right, masked into the page; a 64-pixel copy of it stretched across the whole screen is the colour wash behind (a blur that costs nothing to draw).
-- **Focus:** on Home it is a row and a place in it, never "the nearest thing": the tile lifts (`scale(1.08)`) and a ring with a glow in the row's colour fades in. The rows slide so the focused tile is always in the same spot. Everywhere else it is the 4 px outline.
-- **Sizes for ten feet:** body text 19–21 px on the 720-line canvas (about 30 px on a 1080 screen), captions never under 15 px, row names 22 px, 48 px of margin from the screen's edge.
-- **Motion, for the slowest graphics chip in the house at 4K:** only `transform` and `opacity` animate, 0.2–0.3 s, ease. No `backdrop-filter`, no blur drawn live, no shadow that animates (the glow is drawn once and faded). A picture is decoded before it fades in. `tests/perf_tv.py` measures it; a frame over 34 ms fails it.
-- **A film:** the whole screen, with a strip (name, time, bar) that fades in on a key or a pause and out after 4 seconds.
-- **Idle:** after 5 minutes, the household's own pictures (the backdrops of this TV's last Home), shuffled: each decoded before it fades in over the last (2.4 s), panning and zooming slowly (15 s), dimmed to 60 % under a vignette; the title, a clock and the date small in a corner that changes with each picture (every 12 s), so nothing stands still. With no pictures, black with a dim clock that moves each minute. The first key only wakes it, where it was. Under reduced motion the pictures still change, without the pan.
-- **Burn-in (OLED):** nothing stands still for long. Every 3 minutes the fixed parts (the rail, the clock, the hero, row titles, the player's strips, the pair and who's-watching cards) drift a few pixels together, over 4 s, so nobody sees it. After 2 minutes on one screen with no key, a black veil dims it to 45 % over 3 s; a key lifts it at once and still does its job (the screen stayed readable). A playing film is never dimmed. The player's strip shows for 4 s, or 10 s when paused, then goes; a film left paused falls to the pictures after 5 minutes like any idle screen. At rest the drift is `translate: none`, since any translate holds fixed children to it.
-- **Updates:** a TV takes a newer Parlor by itself (no bar to press), once no song plays and no film is open.
+`app.css` tokens · `css/shell.css` the frame · `css/parts.css` the parts · one file an area (`home`, `library`, `player`, `watch`, `request`, `settings`, `remote`) · `css/tv.css` last. An area's file never restyles a shared part.

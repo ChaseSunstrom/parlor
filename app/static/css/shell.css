@@ -1,0 +1,173 @@
+/* The frame around every page. Under 900 px (phones, tablets): one top bar, the section's row of pages, a tab bar along
+   the bottom. From 900 px: a wide bar and a sidebar. A TV (body.tv, tv.css) has a rail and no bar. */
+
+/* ---------- top bar: 56 px. A section's page: its name. A page inside: Back, and its name once the page's own has scrolled away */
+.bar {
+  position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: var(--s1);
+  height: calc(var(--bar-h) + var(--safe-t)); padding: var(--safe-t) var(--s2) 0 var(--gutter); background: var(--bg);
+}
+.bar::before { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--line); opacity: 0; transition: opacity .2s ease; }
+body.scrolled .bar::before { opacity: 1; } /* a line only while something is under the bar */
+.bar .icon-btn { color: var(--text); }
+.brand { display: none; align-items: center; gap: 10px; font-weight: 800; font-size: var(--t-xl); letter-spacing: -0.03em; font-variation-settings: "opsz" 48; }
+.brand:hover { text-decoration: none; }
+.brand img { width: 28px; height: 28px; transition: rotate .6s ease; }
+body.busy .brand img { animation: spin 3.2s linear infinite; } /* the record turns while something downloads */
+.back-btn { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: -12px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text); }
+.back-btn span { display: none; }
+.back-btn svg { width: 24px; height: 24px; }
+.bar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: var(--t-xl); line-height: 1.3; letter-spacing: -0.025em; font-variation-settings: "opsz" 36; }
+.back-btn:not([hidden]) ~ .bar-title { font-size: var(--t-l); font-weight: 700; letter-spacing: -0.01em; }
+.queue-btn { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; font-weight: 600; }
+.queue-btn .label, .queue-btn .eq { display: none; }
+.queue-btn svg { width: 22px; height: 22px; }
+.count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: .6875rem; line-height: 18px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.queue-btn .count { position: absolute; right: 2px; top: 3px; box-shadow: 0 0 0 2px var(--bg); }
+.eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+.eq i { width: 3px; background: var(--accent); border-radius: 1px; animation: eq 1s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-delay: -.3s; } .eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes eq { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+.avatar-btn { display: none; }
+
+/* the search box: on a phone it covers the bar while you search (body.searching), elsewhere it is in it */
+.search { position: absolute; inset: var(--safe-t) 0 0; z-index: 1; display: none; align-items: center; gap: var(--s1); padding: 0 var(--gutter) 0 var(--s1); background: var(--bg); }
+body.searching .search { display: flex; animation: fade-in .15s ease; }
+.search .icon-btn { flex: none; }
+.search label.box { position: relative; flex: 1; min-width: 0; }
+.search .box svg { position: absolute; left: 14px; top: 50%; translate: 0 -50%; color: var(--dim); pointer-events: none; }
+.search input { width: 100%; height: 44px; padding: 0 16px 0 42px; border: 0; border-radius: 22px; background: var(--tone); color: var(--text); transition: box-shadow .15s ease; }
+.search input::placeholder { color: var(--dim); opacity: 1; }
+.search input:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-ink); }
+
+/* a detail page's picture runs up behind the bar: the bar is clear until the page's name has gone under it */
+@media (max-width: 899px) {
+  body.over .bar { margin-bottom: calc(-1 * (var(--bar-h) + var(--safe-t))); }
+  body.over:not(.past) .bar { background: none; }
+  body.over:not(.past) .bar::before { opacity: 0; }
+  body.over:not(.past) .bar-title { opacity: 0; }
+  body.over:not(.past) .bar :is(.back-btn, .queue-btn, #openSearch) { background: rgb(20 18 26 / .5); color: #fff; }
+  body.over:not(.past) .back-btn { margin-left: -8px; }
+  body.over:not(.past) .queue-btn .count { box-shadow: none; }
+  body.over .bar { gap: var(--s2); padding-right: var(--s2); }
+  .bar-title { transition: opacity .2s ease; }
+}
+
+/* ---------- the row of pages: words with a line under the one you're on. One place, under the bar (#pages, core.js) */
+#pages { padding: 0 var(--gutter); }
+.subnav { display: flex; gap: clamp(16px, 4.7vw, 26px); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter); overscroll-behavior-x: contain; }
+.subnav::-webkit-scrollbar { display: none; }
+.subnav.more-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); } /* more to the right: it fades out there */
+.subnav a { position: relative; flex: none; display: flex; align-items: center; justify-content: center; min-width: 32px; height: 44px; color: var(--dim); font-weight: 600; font-size: .9375rem; }
+.subnav a:hover { text-decoration: none; color: var(--text); }
+.subnav a::after { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 3px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform .25s var(--lift); }
+.subnav a[aria-current] { color: var(--text); }
+.subnav a[aria-current]::after { transform: none; }
+.pages-name { display: none; }
+
+/* ---------- tab bar: anchored to the bottom edge, 56 px and the phone's own bar under it */
+.nav {
+  position: fixed; z-index: 15; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; height: calc(var(--tabs-h) + var(--safe-b)); padding: 0 var(--s1) var(--safe-b);
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+.nav a { flex: 1 1 0; max-width: 112px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--dim); font-weight: 600; font-size: .6875rem; line-height: 16px; }
+.nav a:hover { text-decoration: none; }
+.nav a svg { width: 22px; height: 22px; padding: 3px 14px; box-sizing: content-box; border-radius: 14px; transition: background-color .2s ease, color .2s ease; }
+.nav a[aria-current] { color: var(--text); font-weight: 700; }
+.nav a[aria-current] svg { color: var(--accent-ink); background: color-mix(in oklab, var(--accent) 18%, transparent); }
+.nav a:active svg { transform: scale(.92); }
+
+/* ---------- what floats: from the bottom up, the tab bar, the song, the small film; the rest sits on top of them (--stack) */
+body { --low: calc(var(--tabs-h) + var(--dock-h) + var(--mini-h) + var(--safe-b)); --stack: calc(var(--low) + var(--tvbar-h)); }
+body:has(#tvBar:not([hidden])) { --tvbar-h: 68px; }
+main { min-height: 70vh; padding-bottom: calc(var(--stack) + var(--s6)); }
+.toast {
+  position: fixed; z-index: 30; left: 50%; bottom: calc(var(--stack) + var(--s3)); translate: -50% 16px; opacity: 0; visibility: hidden;
+  display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: min(560px, calc(100vw - 32px)); min-height: 48px; padding: 6px 6px 6px 18px; border-radius: 24px;
+  background: var(--text); color: var(--bg); font-weight: 600; font-size: .9375rem; line-height: 1.35;
+  transition: opacity .18s ease, translate .18s ease, visibility 0s .18s; pointer-events: none;
+}
+.toast > span { padding: 4px 12px 4px 0; }
+.toast.show { opacity: 1; translate: -50% 0; visibility: visible; transition-delay: 0s; pointer-events: auto; }
+.toast button { border: 0; border-radius: 18px; height: 36px; padding: 0 14px; background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.offbar { display: none; position: fixed; z-index: 12; top: calc(var(--bar-h) + var(--safe-t) + var(--s2)); left: 50%; translate: -50% 0; align-items: center; gap: 10px;
+  min-height: 44px; padding: 0 16px 0 12px; border-radius: 22px; background: var(--raise); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 12px 30px rgb(0 0 0 / .35); white-space: nowrap; animation: pop .3s ease; }
+.offbar:hover { text-decoration: none; }
+.offbar .i { color: var(--accent-ink); }
+.offbar small { color: var(--dim); }
+body.offline .offbar { display: inline-flex; }
+body.tv .offbar { top: auto; bottom: 28px; left: calc(var(--rail) + 48px); translate: none; }
+@media (max-width: 899px) { /* over the tab bar, never on the row of pages; a notice goes above it */
+  .offbar small { display: none; }
+  body:not(.tv) .offbar { top: auto; bottom: calc(var(--stack) + var(--s3)); }
+  body.offline:not(.tv) .toast { bottom: calc(var(--stack) + var(--s3) + 56px); }
+}
+.updatebar { bottom: calc(var(--stack) + var(--s3)); }
+.tvbar { bottom: calc(var(--low) + var(--s3)); }
+.updatebar { position: fixed; z-index: 31; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 14px; white-space: nowrap;
+  padding: 6px 6px 6px 18px; border-radius: 24px; background: var(--raise); box-shadow: 0 0 0 1px var(--accent), 0 16px 40px rgb(0 0 0 / .4); animation: rise .3s ease; }
+
+/* ---------- a phone on its side: no room for two bars, so the tabs go down the left */
+@media (max-width: 899px) and (max-height: 480px) and (orientation: landscape) {
+  :root { --bar-h: 48px; --tabs-h: 0px; --rail-l: calc(64px + env(safe-area-inset-left, 0px)); }
+  body:not(.tv) { padding-left: var(--rail-l); }
+  .nav { right: auto; top: 0; width: var(--rail-l); height: auto; flex-direction: column; padding: var(--s1) 0 var(--s1) env(safe-area-inset-left, 0px); border-top: 0; border-right: 1px solid var(--line); }
+  .nav a { flex: 1; max-width: none; font-size: .625rem; line-height: 13px; }
+  .nav a svg { width: 20px; height: 20px; }
+  /* what the TV plays: up in the bar, so it covers nothing */
+  body:has(#tvBar:not([hidden])) { --tvbar-h: 0px; }
+  .tvbar { top: calc(var(--safe-t) + 2px); right: 112px; bottom: auto; max-width: 250px; height: 44px; padding: 0 0 0 12px; }
+  body:has(#tvBar:not([hidden])) .bar-title { margin-right: 254px; }
+}
+/* the keyboard is up (core.js): nothing lies on it */
+body.typing { --tabs-h: 0px; --dock-h: 0px; --tvbar-h: 0px; }
+body.typing :is(.nav, .dock, .tvbar) { display: none; }
+
+/* ---------- 900 px and up: a bar with the box in it, and the sidebar */
+.side { display: none; }
+@media (min-width: 900px) {
+  body { --rail-l: var(--side); }
+  .bar { gap: var(--s4); padding: 0 24px; }
+  .bar::before { opacity: 1; }
+  .brand { display: flex; width: calc(var(--side) - 40px); }
+  .brand:hover img { rotate: 1turn; }
+  .bar-title, #openSearch, .search .icon-btn, .nav, #pages { display: none; }
+  .back-btn { display: flex; gap: 6px; width: auto; height: 40px; margin: 0; padding: 0 16px 0 10px; border-radius: 20px; background: var(--tone); font-weight: 600; }
+  .back-btn:hover { background: var(--tone-2); }
+  .back-btn span { display: inline; }
+  .search { position: relative; inset: auto; flex: 1 1 0; min-width: 0; max-width: 640px; margin: 0 auto; display: flex; padding: 0; background: none; }
+  .queue-btn { display: flex; align-items: center; gap: 8px; width: auto; padding: 0 16px; border-radius: 22px; background: var(--tone); }
+  .queue-btn:hover { background: var(--tone-2); }
+  .queue-btn .label { display: inline; } .queue-btn .eq { display: inline-flex; }
+  .queue-btn .count { position: static; min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; font-size: var(--t-xs); box-shadow: none; }
+  .avatar-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 0; background: linear-gradient(135deg, var(--amber), var(--coral) 55%, var(--violet)); color: #1c1a24; font-weight: 800; font-size: 1.05rem; }
+  .side {
+    display: block; position: fixed; z-index: 9; top: var(--bar-h); bottom: 0; left: 0; width: var(--side);
+    padding: 10px 12px 40px; overflow-y: auto; scrollbar-width: thin; border-right: 1px solid var(--line); background: var(--bg);
+  }
+  main { margin-left: var(--side); }
+  .toast { margin-left: calc(var(--side) / 2); }
+}
+.side-group { --g: var(--amber); padding: 6px 0 8px; }
+.side-group[data-g="watch"] { --g: var(--coral); }
+.side-group[data-g="media"] { --g: var(--violet); }
+.side-group[data-g="library"], .side-group[data-g="games"] { --g: var(--sky); }
+.side-group[data-g="you"] { --g: var(--mint); }
+.side a {
+  position: relative; display: flex; align-items: center; gap: 14px; height: 38px; padding: 0 12px 0 50px;
+  border-radius: 10px; color: var(--dim); font-weight: 600; font-size: .95rem; white-space: nowrap; transition: background-color .15s ease, color .15s ease;
+}
+.side a:hover { background: var(--raise); color: var(--text); text-decoration: none; }
+.side .side-head { height: 44px; padding-left: 12px; color: var(--text); font-weight: 700; font-size: var(--t-m); }
+.side .side-head .i { width: 24px; height: 24px; color: color-mix(in oklab, var(--g) 70%, var(--dim)); transition: color .2s ease; }
+.side-group.on .side-head .i, .side .side-head:hover .i { color: var(--g); }
+.side a[aria-current] { background: color-mix(in oklab, var(--g) 15%, transparent); color: var(--text); }
+@media (prefers-color-scheme: light) { .side .side-head .i { color: color-mix(in oklab, var(--g) 60%, var(--text)); } }
+.menu { position: absolute; right: var(--edge); top: 62px; z-index: 25; min-width: 220px; padding: 8px; background: var(--raise); border-radius: var(--r-m); box-shadow: 0 0 0 1px var(--line), 0 18px 48px rgb(0 0 0 / .35); display: grid; gap: 2px; animation: pop .14s ease; }
+.menu .who { display: block; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu .who strong { display: block; }
+.menu a, .menu button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: 8px; border: 0; background: none; text-align: left; font-weight: 600; }
+.menu a:hover, .menu button:hover { background: var(--tone); text-decoration: none; }
+
+/* a new page rises in (core.js paint); backwards, not both: a filled translate would hold fixed children (the player, dialogs) to the page */
+@keyframes page-in { from { opacity: 0; translate: 0 8px; } }
+.page-in { animation: page-in .3s var(--lift) backwards; }

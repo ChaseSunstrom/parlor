@@ -80,12 +80,13 @@ with sync_playwright() as pw:
 
     # Settings → TVs: the set, and the address TVs reach Parlor at
     boss.goto(BASE + "/#/settings")
-    boss.wait_for_selector("#hwAdd", timeout=30000)
+    boss.click("#hwAddOpen")
     boss.select_option("#hwKind", "webos")
     boss.fill("#hwName", "Den LG")
     boss.fill("#hwHost", "127.0.0.1")
     boss.click("#hwAdd .primary")
     boss.wait_for_selector("#hwPanel li:has-text('Den LG')", timeout=10000)
+    boss.wait_for_selector("#hwSheet", state="detached")
     boss.fill("#hwAddrText", "http://93.184.216.34:8800")
     boss.click("#hwAddr button")
     boss.wait_for_selector(".toast:has-text('home network')", timeout=5000)
@@ -119,8 +120,8 @@ with sync_playwright() as pw:
     checks["Pause pauses it, and the button turns to Play"] = player.state == "PAUSED_PLAYBACK" and until(lambda: phone.get_attribute("#hwToggle", "aria-label") == "Play")
     press(phone, "#hwToggle")
     checks["Play carries on"] = player.state == "PLAYING" and until(lambda: phone.get_attribute("#hwToggle", "aria-label") == "Pause")
-    press(phone, "[data-hwp='seek:30']")
-    checks["+30 skips ahead"] = player.at == 630
+    press(phone, "[data-hwp='seek:10']")
+    checks["+10 skips ahead"] = player.at == 610
     box = phone.locator("#hwLine").bounding_box()
     with phone.expect_response(lambda r: r.url.endswith("/playing") and r.request.method == "POST", timeout=15000):
         phone.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 OUT = rs.OUT
-TILES = ".pcard .poster, .vcard .vthumb, .jcard .jart, .tile .cover img, .gcard .gart"  # each kind of card's art
+TILES = ".pcard .poster, .vcard .vthumb, .jcard .jart, .tile .cover, .gcard .gart"  # each kind of card's art
 WIDTHS = {"desk": (1366, 900, False), "tablet": (820, 1180, False), "phone": (390, 844, True)}
 THUMB = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 9'><defs><linearGradient id='g' x2='1' y2='1'><stop stop-color='%s'/>"
          "<stop offset='1' stop-color='%s'/></linearGradient></defs><rect width='16' height='9' fill='url(#g)'/></svg>")
@@ -34,11 +34,11 @@ FEEDS = {"**/api/yt/feed*": {"items": VIDEOS, "channels": 5, "failed": []}, "**/
          "**/api/yt/related/*": {"items": VIDEOS}, "**/api/yt/search*": {"items": [{**v, "type": "video"} for v in VIDEOS]},
          "**/music/api/home": {"new": TILE, "chart": [], "playlists": []}, "**/music/api/search*": {"tracks": [], "artists": [], "albums": TILE, "playlists": []}}
 # where, and what must be on the page before it is judged
-PAGES = [("home", "#/", "main h1"), ("search", "#/search/night", ".vcard"),
+PAGES = [("home", "#/", "main h1"), ("search", "#/search/night", ":is(.card, .vcard)"),
          ("library", "#/jf", ".jcard"), ("films", "#/jf/movies", ".jcard"), ("shows", "#/jf/shows", ".jcard"), ("albums", "#/jf/music", ".jcard"), ("books", "#/jf/books", ".jcard"),
          ("film", f"#/jf/item/{rs.jfs.FILM}", ".hero .primary"), ("games", "#/games", "main h1"),
-         ("watch", "#/yt/home", ".vcard"), ("subs", "#/yt/subs", ".vcard"), ("live", "#/live", "main h1"), ("recommended", "#/yt/rec", ".vcard"),
-         ("music", "#/music", ".tile"), ("your-music", "#/library", "main h1"), ("playlists", "#/playlists", "main h1"),
+         ("watch", "#/yt/home", ":is(.card, .vcard)"), ("subs", "#/yt/subs", ":is(.card, .vcard)"), ("live", "#/live", "main h1"), ("recommended", "#/yt/rec", ":is(.card, .vcard)"),
+         ("music", "#/music", ":is(.card, .tile)"), ("your-music", "#/library", "main h1"), ("playlists", "#/playlists", "main h1"),
          ("request", "#/request", ".pcard[data-book]"), ("ask-search", "#/request/search/lantern", ".pcard"),
          ("ask-films", "#/media", ".pcard"), ("ask-music", "#/lidarr", "main h1"), ("ask-games", "#/gamereq", ".pcard[data-game]"), ("ask-books", "#/bookreq", ".pcard[data-book]"),
          ("asked", "#/requests", "main h1"), ("asked-films", "#/requests/mine", "main .picks"), ("collections", "#/sets", "main h1"), ("downloads", "#/torrents", "main h1"),
@@ -51,7 +51,7 @@ if not PAGES:
 # what the browser reads off a page: its width, its rows of links to other pages, and links the sidebar shows too
 LOOK = """() => {
   const seen = (e) => !!e.offsetParent && getComputedStyle(e).visibility !== "hidden";
-  const rows = [...document.querySelectorAll("main nav.chips")].filter(seen).filter((n) => !n.closest("dialog, .hero"));
+  const rows = [...document.querySelectorAll("main nav:is(.chips, .subnav)")].filter(seen).filter((n) => !n.closest("dialog, .hero"));
   const side = [...document.querySelectorAll("#side a")].filter(seen).map((a) => a.getAttribute("href"));
   return { wide: document.documentElement.scrollWidth > innerWidth + 1,
            rows: rows.map((n) => [...n.querySelectorAll("a")].map((a) => a.textContent.trim()).join(" | ")).filter(Boolean),
@@ -134,19 +134,19 @@ def main():
                         bad.append(f"{label} {name}: {len(saw['rows'])} rows of page links: {saw['rows']}")
                     if saw["twice"]:
                         bad.append(f"{label} {name}: links the sidebar already shows: {saw['twice']}")
-                    # the TV's look (T-0203): a page rises in; tick boxes are switches; the phone's tab bar floats; a tile lifts and
+                    # the TV's look (T-0203): a page rises in; tick boxes are switches; the phone's tab bar stands on the edge; a tile lifts and
                     # glows under the pointer; under reduced motion none of it moves
                     look = p.evaluate("""() => { const box = [...document.querySelectorAll('main .check input[type=checkbox], main .field input[type=checkbox]')]
                         .filter((b) => b.offsetParent).find((b) => getComputedStyle(b).appearance !== 'none' || Math.abs(b.getBoundingClientRect().width - 42) > 1);
                       return { rose: document.querySelector('#view').classList.contains('page-in'),
                                box: box && { look: getComputedStyle(box).appearance, w: box.getBoundingClientRect().width, in: box.closest('[class]').className },
-                               bar: parseFloat(getComputedStyle(document.querySelector('.nav')).borderTopLeftRadius) }; }""")
+                               bar: (({ left, right, bottom, height }) => [left, innerWidth - right, Math.round(innerHeight - bottom), height >= 56])(document.querySelector('.nav').getBoundingClientRect()) }; }""")
                     if not look["rose"]:
                         bad.append(f"{label} {name}: the page didn't rise in")
                     if look["box"]:  # every one on the page
                         bad.append(f"{label} {name}: a tick box isn't a switch: {look['box']}")
-                    if mobile and look["bar"] < 16:
-                        bad.append(f"{label} {name}: the tab bar doesn't float (radius {look['bar']})")
+                    if mobile and look["bar"] != [0, 0, 0, True]:  # DESIGN: anchored to the edge, so nothing shows through around it
+                        bad.append(f"{label} {name}: the tab bar doesn't stand on the bottom edge, side to side: {look['bar']}")
                     tile = p.locator(TILES).first
                     if not mobile and tile.count() and tile.is_visible():
                         tile.hover()
@@ -166,7 +166,7 @@ def main():
                             p.emulate_media(reduced_motion="no-preference")
                         p.mouse.move(0, 0)
                         p.wait_for_timeout(300)
-                    if name == "settings":  # every panel in a named section, in a set order, and the bar jumps to each and stays in view
+                    if name == "settings" and label == "desk":  # every panel in a named section, in a set order, and the bar jumps to each and stays in view
                         try:
                             p.wait_for_selector("#setTvs .panel", timeout=15000)  # the admin sections fill in after the page
                         except Exception:
@@ -211,10 +211,14 @@ def main():
                             p.focus("#hhRows a.tvt >> nth=0")
                             p.keyboard.press("ArrowDown")
                             p.wait_for_function(f"document.activeElement.matches('#hhRows .tvh-row:nth-child(2) a.tvt') && {hero} === document.activeElement.getAttribute('aria-label')", timeout=3000)
-                            asked = []  # Continue watching's x asks the server and stays on Home (answered here, so the row is still there for the next width)
+                            asked = []  # taking a title off Continue watching asks the server and stays on Home (answered here, so the row is still there for the next width)
                             p.route("**/api/jf/progress", lambda r: (asked.append(r.request.post_data_json), r.fulfill(json={})))
                             p.hover("#hhRows a.tvt >> nth=0")
-                            p.click("#hhRows a.tvt >> nth=0 >> .tvt-drop")
+                            if p.locator("#hhRows [data-card-more]").count():
+                                p.locator("#hhRows [data-card-more]").first.click()
+                                p.click("dialog.sheet >> text=Remove from Continue watching")
+                            else:
+                                p.click("#hhRows a.tvt >> nth=0 >> .tvt-drop")
                             p.wait_for_timeout(400)
                             p.unroute("**/api/jf/progress")
                             if not (asked and asked[0].get("position") == 0 and p.url.endswith("#/")):

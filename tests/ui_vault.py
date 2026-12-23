@@ -59,7 +59,7 @@ with sync_playwright() as p:
         page.fill("#gPw", PASSWORD)
         page.click("#gateForm .primary")
         page.wait_for_selector("#gateForm", state="detached", timeout=30000)
-        page.goto(BASE + "/#/settings")
+        page.goto(BASE + "/#/settings/server")
         page.wait_for_selector("#security .panel", timeout=30000)
         checks[f"{label}: Security says the data is encrypted and the key kept apart"] = (
             "encrypted at rest" in page.inner_text("#security") and "kept apart" in page.inner_text("#security"))
@@ -87,7 +87,7 @@ with sync_playwright() as p:
         page.click("#unlockForm .primary")
         page.wait_for_selector("#unlockForm", state="detached", timeout=30000)
         checks[f"{label}: the right one opens Parlor again"] = not vault.locked() and not page.query_selector("#unlockForm")
-        page.goto(BASE + "/#/settings")
+        page.goto(BASE + "/#/settings/server")
         page.wait_for_selector("#lockForm", timeout=30000)
         page.fill("#lockPw", PASSWORD)
         page.click("#lockForm button")

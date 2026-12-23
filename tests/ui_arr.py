@@ -90,7 +90,7 @@ with sync_playwright() as p:
         page.wait_for_selector("#arrShelves .pcard", timeout=30000)
         shelves = page.inner_text("#arrShelves")
         checks[f"{label}: Films & shows shows what's downloading and coming up"] = "Downloading now" in shelves and "Coming up" in shelves and "A Film" in shelves
-        checks[f"{label}: a film opens its page"] = page.get_attribute("#arrShelves a.t", "href") in ("#/tv/1399", "#/movie/550")
+        checks[f"{label}: a film opens its page"] = page.get_attribute("#arrShelves .card-a[href]", "href") in ("#/tv/1399", "#/movie/550")
         page.screenshot(path=str(OUT / f"media-{label}.png"))
         page.click("#openQueue")
         page.wait_for_selector("#arrJobs .job", timeout=30000)
@@ -100,15 +100,15 @@ with sync_playwright() as p:
         page.screenshot(path=str(OUT / f"drawer-{label}.png"))
         page.click("#arrJobs a[href^='#/movie/']")
         time.sleep(0.6)  # and slides out
-        checks[f"{label}: a title in Downloads opens its page and closes the drawer"] = (
+        checks[f"{label}: a title in Downloads opens its page and closes the panel"] = (
             page.evaluate("location.hash") == "#/movie/550" and not page.evaluate("document.querySelector('#queue').classList.contains('open')"))
         page.goto(BASE + "/#/lidarr/band%20record")
         page.wait_for_selector("#lidarrOut .lreq", timeout=30000)
         checks[f"{label}: Request → Music finds artists and albums"] = page.locator("#lidarrOut .lreq").count() == 2
         page.screenshot(path=str(OUT / f"request-{label}.png"))
         if label == "desk":
-            page.locator("#lidarrOut .tile.album .lreq").click()
-            page.wait_for_selector("#lidarrOut .tile.album .lreq:has-text('Requested')", timeout=15000)
+            page.locator("#lidarrOut li.album .lreq").click()
+            page.wait_for_selector("#lidarrOut li.album .lreq:has-text('Requested')", timeout=15000)
             checks["requesting an album sends it to Lidarr"] = any(c[:3] == ("POST", "lidarr", "/album") for c in arrs.calls)
         ctx.close()
     b.close()

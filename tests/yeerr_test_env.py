@@ -6,6 +6,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "app"))
+if (HERE.parent / ".tmp").is_dir():  # a checkout with its own scratch folder (git-ignored): the throwaway data goes there, not into /tmp
+    tempfile.tempdir = str(HERE.parent / ".tmp")
 TMP = Path(tempfile.mkdtemp(prefix="yeerr-test-"))
 for name in ("data", "videos", "music"):
     (TMP / name).mkdir()

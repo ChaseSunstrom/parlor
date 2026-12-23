@@ -6,9 +6,9 @@ const vm = require("vm");
 
 const dir = path.join(__dirname, "..", "app", "static", "js");
 const src = (f) => fs.readFileSync(path.join(dir, f), "utf8");
-const load = (extra = "") => vm.runInNewContext(`${src("nav.js")}\n${extra}\n({ NAV, navAt, sideHtml, tabsHtml, subnavHtml, youHtml })`,
-  { ICON: new Proxy({}, { get: (_, k) => `<i data-icon="${String(k)}"></i>` }), esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
-const { NAV, navAt, sideHtml, tabsHtml, subnavHtml, youHtml } = load();
+const load = (extra = "") => vm.runInNewContext(`${src("nav.js")}\n${extra}\n({ NAV, navAt, sideHtml, tabsHtml, subnavHtml })`,
+  { ICON: new Proxy({}, { get: (_, k) => `<i data-icon="${String(k)}"></i>` }), tvMe: null, TV_MODE: false, esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
+const { NAV, navAt, sideHtml, tabsHtml, subnavHtml } = load();
 
 // every link in the nav opens a real page
 const pages = new Set();
@@ -46,7 +46,7 @@ const pagesOf = (key) => Array.from(NAV.find((g) => g.key === key).pages, ([labe
 assert.deepStrictEqual(Array.from(NAV, (g) => g.label), ["Home", "Library", "Watch", "Music", "Request", "You"]);
 assert.deepStrictEqual(pagesOf("media"), ["Browse", "Your requests"]);
 assert.deepStrictEqual([pagesOf("watch"), pagesOf("music")], [["For you", "Subscriptions", "Live"], ["Discover", "Your library"]]);
-assert.deepStrictEqual(pagesOf("library"), ["Home", "Films", "Shows", "Music", "Books", "Games"]);
+assert.deepStrictEqual(pagesOf("library"), ["All", "Films", "Shows", "Music", "Books", "Games"]);
 assert.ok(NAV.reduce((n, g) => n + (g.pages || []).length, 0) <= 20, "the menu stays short: twenty pages at most");
 assert.deepStrictEqual(at("#/gamereq/game/620", "gamereq"), ["media", "#/request"], "asking for a game is under Request");
 assert.ok(!NAV.find((g) => g.key === "music").pages.some(([, href]) => href === "#/lidarr"));
@@ -70,7 +70,6 @@ assert.ok(/data-nav="you" aria-label="You" aria-current="page"/.test(tabs), tabs
 assert.strictEqual(NAV.length, (tabs.match(/<a /g) || []).length, "one tab per section");
 assert.ok(/aria-label="Request"/.test(tabs), "tabs keep a name when their label is hidden");
 assert.strictEqual((tabs.match(/<a /g) || []).length, 6, "every section has a tab on a phone");
-for (const g of NAV) for (const [, href] of g.pages || []) assert.ok(youHtml().includes(`href="${href}"`), `the You page links ${href}`);
 const row = subnavHtml(navAt("#/yt/subs", "watch"));
 assert.ok(row.includes('href="#/yt/home"') && /href="#\/yt\/subs" aria-current="page"/.test(row), row);
 assert.strictEqual(subnavHtml(navAt("#/", "home")), "", "Home has no page row");
@@ -81,7 +80,6 @@ const more = load('NAV.splice(5, 0, { key: "books", label: "Books", icon: "book"
 const b = more.navAt("#/books/all", "books");
 assert.deepStrictEqual([b.group, b.href], ["books", "#/books/all"]);
 assert.ok(more.sideHtml(b).includes(">Books<") && more.subnavHtml(b).includes("Reading now"));
-assert.ok(more.youHtml().includes('href="#/books/all"'), "a section without a tab is on the You page");
 const moreTabs = more.tabsHtml(b);
 assert.strictEqual((moreTabs.match(/<a /g) || []).length, 6, "the phone keeps six tabs");
 assert.ok(/data-nav="you" aria-label="You" aria-current="page"/.test(moreTabs), "Books lights You on a phone");

@@ -82,9 +82,10 @@ with sync_playwright() as pw:
 
     # Settings → TVs: one set of each type, added through the form
     boss.goto(BASE + "/#/settings")
-    boss.wait_for_selector("#hwAdd", timeout=30000)
+    boss.wait_for_selector("#hwAddOpen", timeout=30000)
     checks["the address and MAC boxes follow the type"] = True
     for kind, name in SETS:
+        boss.click("#hwAddOpen")
         boss.select_option("#hwKind", kind)
         checks["the address and MAC boxes follow the type"] &= (boss.is_hidden("#hwHost") == (kind == "cec")) and (boss.is_visible("#hwMac") == (kind in ("webos", "tizen")))
         boss.fill("#hwName", name)
@@ -92,23 +93,30 @@ with sync_playwright() as pw:
             boss.fill("#hwHost", "127.0.0.1")
         boss.click("#hwAdd .primary")
         boss.wait_for_selector(f"#hwPanel li:has-text('{name}')", timeout=10000)
+        boss.wait_for_selector("#hwSheet", state="detached")
     checks["an admin adds a set of each type in Settings → TVs"] = boss.locator("#hwPanel li").count() == 5
 
     # an address off the home network is refused, in words
+    boss.click("#hwAddOpen")
     boss.select_option("#hwKind", "roku")
     boss.fill("#hwName", "Somewhere else")
     boss.fill("#hwHost", "169.254.169.254")
     boss.click("#hwAdd .primary")
-    boss.wait_for_selector(".toast:has-text('home network')", timeout=5000)
+    boss.wait_for_selector("#hwSaid:has-text('home network')", timeout=5000)  # said where it was typed
+    boss.click("#hwSheet [data-no]")
     checks["an address off the home network is refused"] = boss.locator("#hwPanel li").count() == 5
 
     # Pair (LG, Samsung) and Test (the rest): each reaches its fake
     for kind, name in SETS:
         row = f"#hwPanel li:has-text('{name}')"
         want = "Pair" if kind in ("webos", "tizen") else "Test"
-        assert boss.inner_text(f"{row} [data-hw-test]") == want, (name, boss.inner_text(f"{row} [data-hw-test]"))
-        boss.click(f"{row} [data-hw-test]")
-        boss.wait_for_selector(f"{row} [data-hw-test]:not([disabled]):has-text('Test')", timeout=15000)
+        boss.click(f"{row} button")
+        first = boss.locator("dialog[open] .sheet-list button").first
+        assert first.inner_text() == want, (name, first.inner_text())
+        with boss.expect_response(lambda r: r.url.endswith("/test"), timeout=15000):
+            first.click()
+        boss.wait_for_function("(n) => ![...document.querySelectorAll('#hwPanel li')].some((li) => li.textContent.includes(n) && li.textContent.includes('not paired'))", arg=name, timeout=15000)
+        boss.wait_for_timeout(300)
     secrets = {r["kind"]: r["secret"] for r in core.rows("SELECT kind, secret FROM tv_sets")}
     checks["Pair gets the LG's key and the Samsung's token; Test reaches the Roku, adb and the CEC adapter"] = (
         secrets["webos"] == lg.KEY and secrets["tizen"] == samsung.TOKEN and lg.prompts == 1 and "/query/device-info" in roku.seen
@@ -117,18 +125,24 @@ with sync_playwright() as pw:
 
     # who may use it: the member gets the Roku and the LG
     for name in ("Den Roku", "Den LG"):
-        boss.check(f"#hwPanel li:has-text('{name}') .hwwho input")
+        boss.click(f"#hwPanel li:has-text('{name}') button")
+        boss.click("dialog[open] >> text=Who may use it")
+        with boss.expect_response(lambda r: r.url.endswith("/users"), timeout=15000):
+            boss.check("#hwWho input")
+        boss.keyboard.press("Escape")
     checks["an admin ticks who may use a set"] = until(lambda: core.one("SELECT COUNT(*) AS n FROM tv_access")["n"] == 2)
     boss.wait_for_timeout(600)
     # Edit: the LG gets a MAC in place, and keeps its pairing and who may use it
     row = "#hwPanel li:has-text('Den LG')"
-    boss.click(f"{row} [data-hw-edit]")
-    boss.fill(f"{row} [data-hw-form] input[name=mac]", "a0:b1:c2:d3:e4:f5")
+    boss.click(f"{row} button")
+    boss.click("dialog[open] >> text=Name and address")
+    boss.fill("#hwEdit input[name=mac]", "a0:b1:c2:d3:e4:f5")
     boss.screenshot(path=str(OUT / "tvsets-edit-desk.png"))
-    boss.click(f"{row} [data-hw-form] .primary")
+    boss.click("#hwEdit .primary")
     lg_row = lambda: core.one("SELECT mac, secret, (SELECT COUNT(*) FROM tv_access a WHERE a.set_id = tv_sets.id) AS n FROM tv_sets WHERE kind = 'webos'")  # noqa: E731
     checks["Edit gives a set a MAC in place: its pairing and who may use it stay"] = until(lambda: lg_row()["mac"] == "a0b1c2d3e4f5") and lg_row()["secret"] == lg.KEY and lg_row()["n"] == 1
-    boss.wait_for_function("!document.querySelector('#hwPanel [data-hw-form]:not([hidden])')", timeout=30000)  # Save draws the panel again: shoot the new one
+    boss.wait_for_selector("#hwSheet", state="detached", timeout=30000)
+    boss.wait_for_timeout(600)  # the list is drawn again after the change
     boss.locator("#hwPanel").screenshot(path=str(OUT / "settings-tv-sets.png"))
 
     # a paired TV, for its remote (the pairing itself is ui_tv.py's)
@@ -138,7 +152,6 @@ with sync_playwright() as pw:
     code = screen.inner_text("#tvCode").replace("\n", "").replace(" ", "")
     phone = signed_in(b, "family", 390)
     phone.goto(BASE + "/#/tvs")
-    phone.wait_for_selector("#tvAdd", timeout=30000)
     # with no TV paired yet, the sets are already here, and the LG opens Parlor's TV screen by itself
     phone.wait_for_selector("#rHw [data-hw='parlor']", timeout=30000)
     tvhw.OWN = True  # this test's Parlor is on 127.0.0.1, an address a real TV couldn't open
@@ -146,7 +159,9 @@ with sync_playwright() as pw:
     checks["with no TV paired, You → TVs works the set, and an LG opens Parlor's TV screen"] = until(lambda: lg.seen == [("ssap://system.launcher/open", {"target": BASE + "/tv"})])
     lg.seen.clear()
     phone.screenshot(path=str(OUT / "tvs-sets-phone.png"))
+    phone.click("#tvAddOpen")
     phone.fill("#tvAddCode", code)
+    phone.click("#tvAdd .primary")
     phone.fill("#tvAddName", "Den")
     phone.click("#tvAdd .primary")
     assert until(lambda: core.one("SELECT id FROM tvs"), 30)
@@ -155,7 +170,8 @@ with sync_playwright() as pw:
     # the member's remote: only their sets, and the buttons reach them
     roku.seen.clear()
     phone.goto(f"{BASE}/#/tvs/{tid}")
-    phone.wait_for_selector("#rHw [data-hw='power']", timeout=30000)
+    phone.wait_for_selector("#rHw [data-hw='power']", state="attached", timeout=30000)
+    phone.click("#rMoreOpen")
     checks["a member's remote has only the sets they were given"] = phone.locator("#rHwSet option").all_inner_texts() == ["Den LG", "Den Roku"]
     for key in ("power", "volup", "voldown", "mute", "hdmi2"):
         hw(phone, key, "Den Roku")
@@ -166,7 +182,8 @@ with sync_playwright() as pw:
     hw(phone, "hdmi2")
     checks["and the LG, with its stored key"] = until(lambda: [u for u, _ in lg.seen] == ["ssap://audio/volumeUp", "ssap://tv/switchInput"]) and lg.prompts == 1
     phone.reload()
-    phone.wait_for_selector("#rHw [data-hw='power']", timeout=30000)
+    phone.wait_for_selector("#rHw [data-hw='power']", state="attached", timeout=30000)
+    phone.click("#rMoreOpen")
     checks["the remote remembers which set goes with this TV"] = phone.eval_on_selector("#rHwSet", "s => s.selectedOptions[0].textContent") == "Den LG"
     phone.wait_for_timeout(500)
     phone.screenshot(path=str(OUT / "remote-hardware-phone.png"))
@@ -178,7 +195,8 @@ with sync_playwright() as pw:
 
     # the admin's remote reaches every set
     boss.goto(f"{BASE}/#/tvs/{tid}/all")
-    boss.wait_for_selector("#rHw [data-hw='power']", timeout=30000)
+    boss.wait_for_selector("#rHw [data-hw='power']", state="attached", timeout=30000)
+    boss.click("#rMoreOpen")
     hw(boss, "input", "Den Samsung")
     hw(boss, "power", "Den Android")
     hw(boss, "volup", "Den CEC")
@@ -192,7 +210,9 @@ with sync_playwright() as pw:
     boss.wait_for_selector("#hwPanel li", timeout=30000)
     html = boss.content() + phone.content()
     checks["no key or token is in a page"] = not any(x in html for x in (lg.KEY, samsung.TOKEN, "PRIVATE-ADB-KEY"))
-    boss.click("#hwPanel li:has-text('Den CEC') [data-hw-drop]")
+    boss.click("#hwPanel li:has-text('Den CEC') button")
+    boss.click("dialog[open] >> text=Remove")
+    boss.click("#sureSheet [data-yes]")
     boss.wait_for_selector("#hwPanel li:has-text('Den CEC')", state="detached", timeout=5000)
     checks["Remove takes a set away"] = core.one("SELECT COUNT(*) AS n FROM tv_sets")["n"] == 4
     b.close()

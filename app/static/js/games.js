@@ -5,24 +5,25 @@
 page("games", showGames, "games");
 
 const hours = (min) => (min >= 60 ? `${Math.round(min / 60).toLocaleString()} h` : `${min} min`);
-const SYS_HUE = { nes: 2, snes: 268, n64: 145, gb: 95, gbc: 175, gba: 230, nds: 205, genesis: 215, megadrive: 215, sms: 10, gamegear: 30,
-  psx: 220, dos: 45, arcade: 320, pce: 25, atari2600: 35, c64: 250 };
-
-function steamCard(g, wide = false) {
-  const played = g.minutes_2weeks != null ? `${hours(g.minutes_2weeks)} in the last 2 weeks` : g.minutes ? `${hours(g.minutes)} played` : "Not played yet";
-  return `<div class="gcard steam${wide ? " wide" : ""}"><a href="https://store.steampowered.com/app/${g.appid}/" target="_blank" rel="noopener" title="${esc(g.name)} on Steam's store">
-    <span class="gart"><b>${esc(g.name)}</b><img src="${esc(g.art)}" alt="" loading="lazy" onerror="this.remove()"></span>
-    <span class="gname">${esc(g.name)}</span></a><small class="dim">${played} · <a href="steam://rungameid/${g.appid}" title="Starts it on a PC with Steam">Play in Steam</a></small></div>`;
+/** a game on Steam. It is played on a computer with Steam: its card leads to its page in Steam's store, on a TV to how a PC's games come here */
+function steamCard(g) {
+  const store = `https://store.steampowered.com/app/${g.appid}/`, tv = onTv();
+  return card({ href: tv ? "#/games/pc" : store, shape: "wide", art: g.art, title: g.name, cls: "steam", more: tv ? null : ["steam", g.appid], attrs: tv ? {} : { target: "_blank", rel: "noopener" },
+    sub: g.minutes_2weeks != null ? `${hours(g.minutes_2weeks)} in 2 weeks` : g.minutes ? `${hours(g.minutes)} played` : "Not played yet" });
 }
+CARD_MORE.steam = (id) => [
+  matchMedia("(hover: hover)").matches && [ICON.play, "Play in Steam on this computer", () => { location.href = `steam://rungameid/${id}`; }],
+  [ICON.out, "Its page in Steam's store", () => window.open(`https://store.steampowered.com/app/${id}/`, "_blank", "noopener")],
+].filter(Boolean);
 
 /* The desktop app: a game opens in the RetroArch on this computer when it has a core for it (desktop/main.js), with
    the person's save from Parlor; without one the card's own link opens it here, as in a browser. */
 if (DESKTOP) {
   document.addEventListener("click", async (e) => {
-    const card = e.target.closest?.("a.gcard.retro[data-file]");
+    const card = e.target.closest?.(".card.retro a[data-file]");
     if (!card || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    const name = card.querySelector(".gname")?.textContent || "The game";
+    const name = card.querySelector(".t")?.textContent || "The game";
     if (!(await parlorDesktop.retro().catch(() => null))?.available) return void (location.href = card.href);
     toast(`Opening ${name} in RetroArch…`);
     const r = await parlorDesktop.game({ system: card.dataset.system, file: card.dataset.file }).catch(() => ({}));
@@ -33,89 +34,109 @@ if (DESKTOP) {
   parlorDesktop.onGameClosed(({ saved }) => { if (saved) toast("Your save is on Parlor"); });
 }
 
-function retroCard(sys, g) {
-  const hue = SYS_HUE[sys.id] ?? 200;
-  return `<a class="gcard retro" href="${esc(g.play)}" data-system="${esc(sys.id)}" data-file="${esc(g.file)}" style="--hue:${hue}" title="Play ${esc(g.name)}">
-    <span class="gart">${g.art ? `<img src="${esc(g.art)}" alt="" loading="lazy">` : `<b>${esc(g.name)}</b>`}</span>
-    <span class="gname">${esc(g.name)}</span><small class="dim">${ICON.play}Play</small></a>`;
+const retroCard = (sys, g) => card({ href: esc(g.play), shape: "square", art: g.art, title: g.name, cls: "retro", play: true, attrs: { "data-system": sys.id, "data-file": g.file } });
+
+/** one line that leads somewhere: a mark, what it is, one line on it */
+const gameLine = (id, icon, title, sub, href) => `<li class="card gsec" id="${id}">${href ? `<a href="${href}">` : `<button type="button" data-steam-setup>`}<span class="mark">${icon}</span>
+  <span class="what"><span class="t">${esc(title)}</span><span class="s">${esc(sub)}</span></span>${ICON.chev}${href ? "</a>" : "</button>"}</li>`;
+
+async function showGames(t, [part = "", system = ""] = []) {
+  const rowed = !closedTo("library") ? subnav() : "", ROW_OF = 20;
+  if (!keepScroll) paint(t, `<section class="home"><h1>Games</h1>${part ? "" : rowed}</section><div class="wrap" aria-busy="true"><div class="shelf-head"><div class="skel line short"></div></div>${skeletons(8, "q", part ? "jgrid squares" : "jstrip")}</div>`);
+  const [info, steam, retro] = await Promise.all([api("/api/games"), api("/api/games/steam").catch((e) => ({ error: e.message, status: e.status, code: e.code })), api("/api/games/retro")]);
+  if (t !== ticket) return;
+  if (onTv()) try { sessionStorage.setItem("parlor:tv", "1"); } catch { /* no storage: the game's page has its own way out */ } // retro.js: Back on the remote leaves a game
+  const games = retro.systems.filter((s) => s.games.length), linked = steam.linked && !steam.error && !steam.private;
+  const head = (title, picks = "") => `<section class="home"><h1>${esc(title)}</h1>${part ? "" : rowed}${picks}</section>`;
+  const addGames = ME.admin ? `Put yours in ${retro.folder}, one folder for each system (nes, snes, gba, psx…), with a picture of the same name beside each if you like.` : "Ask an admin to add games to the server.";
+
+  if (part === "retro") {
+    const some = system ? games.filter((s) => s.id === system) : games;
+    return paint(t, head(system && some[0] ? some[0].name : "Retro games") + (some.length ? `<div class="wrap gsec" id="g-retro">${some.map((s) => (system ? "" : `<div class="shelf-head"><h2>${esc(s.name)}</h2></div>`) + `<div class="jgrid squares">${s.games.map((g) => retroCard(s, g)).join("")}</div>`).join("")}</div>`
+      : stateBox({ icon: ICON.pad, title: "No retro games yet", text: esc(addGames) })));
+  }
+  if (part === "pc") {
+    return paint(t, head("From your PC") + `<div class="gsec" id="g-pc">${stateBox({ icon: ICON.screen, title: !info.stream ? "Not set up on this server" : !info.stream_ready && !ME.admin ? "Nearly there" : "Your PC's games, on this screen",
+      text: !info.stream ? (ME.admin ? "The free app Sunshine on your PC sends the picture, and Parlor shows it here. Parlor's guide has the steps, under Games." : "An admin can turn it on: then a gaming PC's games play here.")
+        : !info.stream_ready && !ME.admin ? "An admin opens it once first, to set it up." : "The first time, add your PC by its address, then type the PIN it shows into Sunshine's page on the PC.",
+      action: info.stream && (info.stream_ready || ME.admin) ? `<a class="primary" href="/games/stream/">${ICON.play}Open</a>` : "" })}</div>`);
+  }
+  if (part === "steam") {
+    if (!linked) {
+      paint(t, head("Steam") + `<div class="wrap gsec" id="g-steam"><div class="gsetup"></div></div>`);
+      return steamSetup($(".gsetup", stage), info, steam);
+    }
+    paint(t, head("Steam", `<div class="picks"><span class="n">${plural(steam.games.length, "game")} · ${esc(steam.profile.name)}</span>${steam.games.length > 12 && !onTv() ? `<input class="filter" id="steamFind" type="search" placeholder="Find a game" aria-label="Find a game" autocomplete="off">` : ""}${
+      onTv() ? "" : `<button class="ghost-round" id="steamMore" aria-label="More for Steam" aria-haspopup="dialog">${ICON.more}</button>`}</div>`)
+      + `<div class="wrap gsec" id="g-steam">${steam.games.length ? `<div class="jgrid squares steamgrid" id="steamGrid">${steam.games.map(steamCard).join("")}</div>` : stateBox({ icon: ICON.pad, title: "No games on this account" })}</div>`);
+    $("#steamMore")?.addEventListener("click", () => sheet({ title: "Steam", items: [[ICON.x, "Unlink Steam", unlinkSteam, true]] }));
+    $("#steamFind")?.addEventListener("input", (e) => {
+      const q = e.target.value.trim().toLowerCase(), hits = steam.games.filter((g) => g.name.toLowerCase().includes(q));
+      $("#steamGrid").innerHTML = hits.map(steamCard).join("") || `<p class="fine">No game is called “${esc(e.target.value.trim())}”.</p>`;
+    });
+    return;
+  }
+
+  // what there is to play first; then, a line each, what else there can be
+  const recent = linked ? steam.recent : [], played = linked ? [...recent, ...steam.games.filter((g) => !recent.some((r) => r.appid === g.appid))].slice(0, ROW_OF) : [];
+  const shelves = (played.length ? `<div class="gsec" id="g-steam">${shelf("Steam", `<div class="jstrip steam">${played.map(steamCard).join("")}</div>`, "#/games/steam")}</div>` : "")
+    + (games.length ? `<div class="gsec" id="g-retro">${games.map((s) => shelf(s.name, `<div class="jstrip">${s.games.slice(0, ROW_OF).map((g) => retroCard(s, g)).join("")}</div>`, s.games.length > 6 ? `#/games/retro/${esc(s.id)}` : "")).join("")}</div>` : "");
+  const lines = [
+    !info.stream && !ME.admin ? "" : gameLine("g-pc", ICON.screen, "From your PC", !info.stream ? "Play your PC's games here: not set up yet" : !info.stream_ready && !ME.admin ? "An admin opens it once first" : "Streamed to whatever you're holding", info.stream_ready ? "/games/stream/" : "#/games/pc"),
+    played.length ? "" : gameLine("g-steam", ICON.pad, "Your Steam games", steam.error ? "Steam didn't answer" : steam.private ? "Your games are private on Steam" : linked ? "No games on this account" : "Sign in once to see them here", onTv() || linked ? "#/games/steam" : ""),
+  ];
+  paint(t, head("Games") + (games.length || played.length ? "" : `<div class="gsec" id="g-retro">${stateBox({ icon: ICON.pad, title: "No games here yet", text: esc(addGames) })}</div>`) + `<div class="wrap gamespage">${shelves}<ul class="lines gmore">${lines.join("")}</ul></div>`);
+  $("[data-steam-setup]", stage)?.addEventListener("click", () => {
+    const d = sheet({ label: "Your Steam games", html: `<div class="sheet-in gsetup"></div>` });
+    steamSetup($(".gsetup", d), info, steam);
+  });
 }
 
-async function showGames(t, [part] = []) {
-  const [info, steam, retro] = await Promise.all([api("/api/games"), api("/api/games/steam").catch((e) => ({ error: e.message, status: e.status })), api("/api/games/retro")]);
-  if (t !== ticket) return;
-  const games = retro.systems.reduce((n, s) => n + s.games.length, 0);
-  const steamHtml = () => {
-    const keyForm = `<form class="actions" id="steamKey"><label class="field grow"><span>Steam Web API key (steamcommunity.com/dev/apikey)</span>
-          <input id="steamKeyIn" maxlength="40" autocomplete="off" spellcheck="false" placeholder="32 letters and digits" required></label><button class="primary small">Save</button></form>
-          <p class="dim">The key stays on this server; nobody's browser sees it.</p>`;
-    // signing in with Steam's phone app: no key, and each person does it for themselves
-    const signIn = (say) => `<div class="gsign" id="steamQr"><button class="primary" data-steam-qr>Sign in with Steam's app</button><p class="dim">${say}</p></div>`;
-    if (steam.error) return `<p class="note-inline">${esc(steam.error)}</p>${signIn("Parlor shows a code; you scan it with Steam's phone app.")}${ME.admin && steam.status === 502 ? keyForm : ""}<button class="ghost" data-unlink>Unlink Steam</button>`;
-    if (!steam.linked) {  // not linked: a line to open, under the games there are; Steam's own page has it open
-      return `<details class="gsetup"${part === "steam" ? " open" : ""}><summary>Show the games you own on Steam here</summary>
-        ${signIn("Parlor shows a code; you scan it with Steam's phone app. No key, and no password typed here. The sign-in stays on this server, and unlinking forgets it.")}
-        <details class="gkey"${info.steam_key_set && part === "steam" ? " open" : ""}><summary>Or with a Steam Web API key</summary>
-        ${!info.steam_key_set ? (ME.admin ? keyForm : `<p class="dim">An admin adds a Steam Web API key here first.</p>`) : `<form class="actions" id="steamLink"><label class="field grow"><span>Your Steam profile (its games must be public)</span><input id="steamProfile" maxlength="200" autocomplete="off"
-          placeholder="steamcommunity.com/id/yourname, or its 17-digit id" required></label><button class="primary small">Link</button></form>`}</details></details>`;
-    }
-    if (steam.private) return `<p class="note-inline">${esc(steam.note)}</p>${steam.signed_in ? "" : signIn("Or sign in with Steam's phone app: your games then show to you here, and stay private on Steam.")}<button class="ghost" data-unlink>Unlink ${esc(steam.profile.name || "Steam")}</button>`;
-    const all = part === "steam" ? steam.games : steam.games.slice(0, 12);
-    return `${steam.recent.length && part !== "steam" ? `<h3>Recently played</h3><div class="gshelf">${steam.recent.map((g) => steamCard(g, true)).join("")}</div>` : ""}
-      <h3>${part === "steam" ? `All ${plural(steam.games.length, "game")}` : "Most played"} <small class="dim">· ${esc(steam.profile.name)}</small></h3>
-      ${part === "steam" ? `<label class="field gfilter"><span class="vh">Find a game</span><input id="steamFind" placeholder="Find a game" autocomplete="off"></label>` : ""}
-      <div class="ggrid" id="steamGrid">${all.map((g) => steamCard(g)).join("")}</div>
-      <div class="actions">${part !== "steam" && steam.games.length > 12 ? `<a class="ghost" href="#/games/steam">All ${plural(steam.games.length, "game")}</a>` : ""}<button class="ghost" data-unlink>Unlink Steam</button></div>`;
-  };
-  const retroHtml = () => (!games ? `<p class="dim">Put games in <b>${esc(retro.folder)}/&lt;system&gt;/</b> (nes, snes, gb, gba, n64, genesis, psx, dos…), with a picture of the same name beside each if you like. Bring your own: only games you own.</p>`
-    : retro.systems.map((s) => `<h3>${esc(s.name)} <small class="dim">· ${plural(s.games.length, "game")}</small></h3>
-        <div class="ggrid">${(part === "retro" ? s.games : s.games.slice(0, 8)).map((g) => retroCard(s, g)).join("")}</div>`).join("")
-      + (part !== "retro" && retro.systems.some((s) => s.games.length > 8) ? `<a class="ghost" href="#/games/retro">Every retro game</a>` : ""));
-  const pcHtml = () => `<div class="gpc"><div class="gpc-art" aria-hidden="true">${ICON.screen}<i></i></div><div>
-      <p>Play the games on your own PC from here, on a phone, a laptop or the TV: <b>Sunshine</b> on the PC sends the picture, Parlor's bridge brings it to this browser.</p>
-      ${!info.stream ? `<p class="dim">It's off on this server. An admin turns it on (docs/games.md in Parlor's repo).</p>`
-        : !info.stream_ready && !ME.admin ? `<p class="dim">An admin opens it once first, to set it up.</p>`
-        : `<p class="dim">The first time: add your PC by its address, then type the PIN it shows into Sunshine's page on the PC (Sunshine → PIN).</p>
-           <a class="primary" href="/games/stream/">${ICON.play}Open</a>`}</div></div>`;
-  const sections = { steam: ["Steam", steamHtml], retro: ["Retro", retroHtml], pc: ["From your PC", pcHtml] };
-  const shown = part && sections[part] ? [part] : steam.linked || steam.error ? ["steam", "retro", "pc"] : ["retro", "pc", "steam"];  // what there is to play first
-  paint(t, `<section class="home">${aurora}<h1>${part && sections[part] ? sections[part][0] : "Games"}</h1>
-      <p>${part === "retro" ? "Played right here, saves kept on this server for every device." : part === "steam" ? "What you own on Steam, most played first." : part === "pc" ? "Your gaming PC, streamed to whatever you're holding." : "Your Steam library, retro games played right here, and your gaming PC streamed to any screen."}</p>
-      ${closedTo("library") ? "" : subnav()}</section>
-    <div class="wrap gamespage">${shown.map((k) => `<section class="panel gsec" id="g-${k}">${shown.length > 1 ? `<h2><a href="#/games/${k}">${sections[k][0]} <small>See all ›</small></a></h2>` : ""}${sections[k][1]()}</section>`).join("")}</div>`);
-  $("#steamKey")?.addEventListener("submit", async (e) => {
+const unlinkSteam = () => sure("Unlink Steam?", "Parlor forgets your profile and your sign-in. Your games stay on Steam.", "Unlink", () => del("/api/games/steam").then(() => { $("dialog[open]")?.close(); location.hash === "#/games" ? route() : go("#/games"); }, (err) => toast(err.message)));
+
+/** signing in to Steam, in a sheet or on Steam's own page: with its phone app, no key and each person for themselves; or with a key an admin gave */
+function steamSetup(box, info, steam, keyed = false) {
+  const said = steam.error || (steam.private && steam.note), hasLink = steam.linked || steam.error;
+  box.innerHTML = `<h2>${steam.error ? "Steam didn't answer" : steam.private ? "Private on Steam" : "Your Steam games"}</h2>${said ? `<p class="note-inline">${esc(said)}</p>` : ""}
+    ${steam.signed_in ? "" : `<div class="gsign" id="steamQr"><p class="dim">Parlor shows a code, you scan it with Steam's phone app. No password is typed here, and unlinking forgets the sign-in.</p><button class="primary" data-steam-qr>Sign in with Steam's app</button></div>
+    <details class="gkey"${keyed ? " open" : ""}><summary>Or with a Steam Web API key</summary>${
+      !info.steam_key_set || steam.status === 502 ? (ME.admin ? `<form id="steamKey"><label class="field"><span>Key from steamcommunity.com/dev/apikey</span><input id="steamKeyIn" maxlength="40" autocomplete="off" spellcheck="false" placeholder="32 letters and digits" required></label>
+        <div class="actions"><button class="primary small">Save</button></div><p class="dim">It stays on this server; nobody's browser sees it.</p></form>` : `<p class="dim">An admin adds the key first.</p>`)
+      : `<form id="steamLink"><label class="field"><span>Your Steam profile (its games must be public)</span><input id="steamProfile" maxlength="200" autocomplete="off" placeholder="steamcommunity.com/id/yourname" required></label>
+        <div class="actions"><button class="primary small">Link</button></div></form>`}</details>`}
+    ${hasLink ? `<div class="actions"><button class="ghost danger" data-unlink>Unlink Steam</button></div>` : ""}`;
+  const seen = () => box.isConnected, show = () => { box.closest("dialog")?.close(); route(); }; // the games, where the asking was
+  $("[data-unlink]", box)?.addEventListener("click", unlinkSteam);
+  $("#steamKey", box)?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { await send("PUT")("/api/games/settings", { steam_key: $("#steamKeyIn").value }); go("#/games/steam"); } catch (err) { toast(err.message); }  // on to Steam's own page: the next box, your profile, is open there
+    try {
+      await put("/api/games/settings", { steam_key: $("#steamKeyIn").value });
+      if (seen()) steamSetup(box, await api("/api/games"), { ...steam, status: 0 }, true); // on to the next box: your profile
+      $("#steamProfile")?.focus();
+    } catch (err) { toast(err.message); }
   });
-  $("#steamQr")?.addEventListener("click", async (e) => {
-    const press = e.target.closest("[data-steam-qr]"), box = $("#steamQr");
+  $("#steamLink", box)?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await put("/api/games/steam", { profile: $("#steamProfile").value }); show(); } catch (err) { toast(err.message); }
+  });
+  $("#steamQr", box)?.addEventListener("click", async (e) => {
+    const press = e.target.closest("[data-steam-qr]"), qr = $("#steamQr", box);
     if (!press || press.disabled) return;
     press.disabled = true;  // one code at a time: a second press would show another while the first was being scanned
     let q, shown = "";
     try { q = await post("/api/games/steam/qr"); } catch (err) { press.disabled = false; return toast(err.message); }
-    while (t === ticket && box.isConnected) {  // until the phone says yes, the code runs out or the page is left
-      if (q.state === "done") return go("#/games");
-      if (q.state === "gone") { box.innerHTML = `<p class="note-inline">That code ran out before it was approved.</p><button class="primary small" data-steam-qr>Show a new code</button>`; return; }
+    while (qr.isConnected) {  // until the phone says yes, the code runs out or the page is left
+      if (q.state === "done") return show();
+      if (q.state === "gone") { qr.innerHTML = `<p class="note-inline">That code ran out before it was approved.</p><button class="primary" data-steam-qr>Show a new code</button>`; return; }
       if (q.url !== shown) {  // Steam changes the code every half minute or so
         shown = q.url;
-        box.innerHTML = `<div class="gqr" role="img" aria-label="A QR code to scan with Steam's phone app">${q.svg}</div>
+        qr.innerHTML = `<div class="gqr" role="img" aria-label="A QR code to scan with Steam's phone app">${q.svg}</div>
           <div><p><b>Scan this with Steam's phone app.</b> In the app: Steam Guard (the shield), then scan the code and approve.</p>
-          <p>Reading this on that phone? <a class="ghost small" href="${esc(q.url)}" target="_blank" rel="noopener">Open Steam's app</a></p><p class="dim" id="steamQrSay" role="status"></p></div>`;
+          ${onTv() ? "" : `<p><a class="ghost small" href="${esc(q.url)}" target="_blank" rel="noopener">Reading this on that phone? Open Steam's app</a></p>`}<p class="dim" id="steamQrSay" role="status"></p></div>`;
       }
       $("#steamQrSay").textContent = q.seen ? "Scanned. Approve it in Steam's app." : "Waiting for your phone…";
-      await new Promise((r) => setTimeout(r, (q.every || 5) * 1000));
+      await sleep((q.every || 5) * 1000);
       try { q = await api("/api/games/steam/qr"); } catch { if ($("#gateForm")) return; }  // Steam missed a beat: ask again; signed out of Parlor: stop
     }
   });
-  $("#steamLink")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try { await send("PUT")("/api/games/steam", { profile: $("#steamProfile").value }); go("#/games"); } catch (err) { toast(err.message); }
-  });
-  $("#steamFind")?.addEventListener("input", (e) => {
-    const q = e.target.value.trim().toLowerCase();
-    $("#steamGrid").innerHTML = steam.games.filter((g) => g.name.toLowerCase().includes(q)).map((g) => steamCard(g)).join("");
-  });
-  document.querySelectorAll("[data-unlink]").forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm("Unlink Steam from Parlor? Parlor forgets your profile, and your sign-in if you made one.")) return;
-    try { await del("/api/games/steam"); route(); } catch (err) { toast(err.message); }
-  }));
 }

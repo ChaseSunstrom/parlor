@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     checks["no API key is in the page"] = not any(k in page.content() for k in fakes.KEYS.values())
     phone = b.new_context(viewport={"width": 390, "height": 844}, color_scheme="light", is_mobile=True, has_touch=True, storage_state=ctx.storage_state()).new_page()
     phone.on("pageerror", lambda e: errors.append(f"phone: {e}"))
-    phone.goto(BASE + "/#/settings")
+    phone.goto(BASE + "/#/settings/server")
     phone.wait_for_selector("#checkrrReplace", timeout=30000)
     phone.locator("#checkrrReplace").scroll_into_view_if_needed()
     checks["on a phone the row fits and the switch stayed off"] = (phone.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")

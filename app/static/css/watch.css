@@ -1,0 +1,83 @@
+/* Watch: videos, channels, topics, live, private videos. (At the end: Music's folder, until css/library.css takes it) */
+
+.card.video .jart img, .card.live .jart img { position: absolute; inset: 0; } /* over the name that stands in for a missing one */
+.card.private .noart { padding-top: 34px; }
+/* on a phone three round faces and a piece of the next */
+.strip.faces { --peek: 3.4; grid-auto-columns: clamp(92px, calc((100vw - var(--rail-l) - 40px) / var(--peek)), 132px); }
+.card.round > .card-more { right: -14px; }
+.card.round.has-more :is(.t, .s) { padding: 0 20px; }
+.shelf-head .addto { border: 0; background: none; color: var(--accent-ink); }
+.shelf-head .addto::after { display: none; }
+@media (min-width: 900px) { body:not(.tv) .watchhead > h1:last-child, body:not(.tv) .watchhead .page-actions { margin-bottom: 20px; } }
+/* a row that didn't load */
+.chips.tabs { margin-bottom: var(--s3); }
+.missed { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin: var(--s2) 0 0; color: var(--dim); font-size: .9375rem; }
+.topics-edit { justify-content: center; margin: var(--s6) 0 0; }
+
+/* a channel as a line */
+.crows { list-style: none; margin: 0 0 var(--s4); padding: 0; }
+.crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-height: 64px; }
+.crow > a:first-child { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: var(--s3); min-height: 60px; border-radius: var(--r-m); }
+.crow > a:first-child:hover { text-decoration: none; }
+.crow .face { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background: var(--sunk); color: #fff; font-weight: 700; }
+.crow span.face { background: linear-gradient(160deg, oklch(.46 .09 calc(var(--h) * 1deg)), oklch(.3 .05 calc(var(--h) * 1deg))); }
+.crow > a > span:last-child { display: grid; min-width: 0; }
+.crow b { font-weight: 600; line-height: 1.35; } .crow small { color: var(--dim); font-size: .8125rem; line-height: 1.4; }
+.crow :is(b, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+li.crow:has(> .skel) { grid-template-columns: 48px minmax(0, 1fr); }
+.found > .crows:first-child { margin-top: var(--s2); }
+@media (min-width: 900px) { .crows { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 40px; } #twSheet .crows { display: block; } }
+@media (hover: hover) { .crow > a:first-child:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+
+/* sheets: a question, your topics, a Twitch channel */
+dialog.sheet .actions { justify-content: flex-end; margin-top: var(--s5); }
+.topic-editor .actions > * { flex: 1; }
+.topic-editor .chips { margin: 0; padding: var(--s4) 0 0; }
+.topic-editor .chips .i { width: 16px; height: 16px; }
+.topic-editor .chips button { padding: 0 12px 0 14px; } .topic-editor .ideas button { color: var(--dim); }
+#twResults { margin: var(--s2) 0 0; }
+
+/* a private video */
+@media (max-width: 899px) { body:not(.tv) .private-page .player-wrap { margin: 0 calc(-1 * var(--edge)); } }
+.private-page h1 { font-size: var(--t-xl); line-height: 1.25; margin: var(--s4) 0 4px; overflow-wrap: anywhere; }
+.private-unlock { margin: var(--s2) 0 var(--s5); padding: var(--s4); border-radius: var(--r-l); background: var(--raise); }
+.private-unlock p { display: flex; align-items: center; gap: var(--s2); margin: 0; font-weight: 600; }
+.shares { list-style: none; padding: 0; margin: var(--s3) 0 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
+.shares li { display: inline-flex; align-items: center; min-height: 44px; padding-left: 16px; border-radius: 22px; background: var(--tone); font-weight: 600; } .shares .none { padding: 0 16px; color: var(--dim); }
+#privateShelf:has(> *) { margin-bottom: var(--s5); }
+#privatePanel .notice code.secret { display: block; width: fit-content; max-width: 100%; overflow-x: auto; margin: 8px 0; font-size: 1rem; letter-spacing: .02em; white-space: nowrap; }
+
+/* a Twitch stream: its chat beside it, under it on a phone */
+.twho { margin-top: var(--s3); }
+.tmore { grid-area: m; min-width: 0; }
+.watch.twatch { grid-template-areas: "p" "i" "m"; } .watch.twatch.withchat { grid-template-areas: "p c" "i c" "m c"; }
+body:not(.tv) .tvtools { display: none; } /* a TV's options; elsewhere the picture and the page have them */
+.tchat { display: flex; flex-direction: column; min-height: 0; height: min(72vh, 640px); position: sticky; top: 80px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--raise); }
+.tchat h3 { margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: .95rem; }
+.tchat ol { list-style: none; margin: 0; padding: 8px 14px; overflow-y: auto; flex: 1; font-size: .88rem; line-height: 1.45; overflow-wrap: anywhere; }
+.tchat li { padding: 2px 0; } .tchat li b { color: var(--link); }
+@media (max-width: 899px) { .watch.twatch.withchat { grid-template-columns: 1fr; grid-template-areas: "p" "i" "c" "m"; } .tchat { position: static; height: 300px; } }
+
+/* on a TV: a row is one stop, what else it can do is on the page it opens */
+body.tv .crow { min-height: 72px; }
+body.tv .crow > a:first-child:focus { background: var(--raise); outline: 4px solid var(--accent); outline-offset: 3px; }
+body.tv .crow :is(.sub-btn) { display: none; }
+body.tv .crow b { font-size: var(--t-m); } body.tv .crow small { font-size: var(--t-xs); }
+body.tv .strip.faces { grid-auto-columns: 132px; }
+body.tv .livebar { left: auto; right: 56px; top: 46px; } body.tv .livebar :is(.livefull, .lowlat) { display: none; } /* they are among the options */
+body.tvopts #view .tvtools .ghost:focus { background: var(--text); color: var(--bg); }
+body.tv .chips.tabs { overflow: visible; margin-bottom: 4px; }
+body.tv .missed { justify-content: flex-start; }
+
+/* the channel cards of a search, and Music's folder */
+.ccard { display: grid; justify-items: center; align-content: start; text-align: center; gap: var(--s3); padding: var(--s2) 4px; }
+.ccard > a { display: grid; justify-items: center; gap: var(--s1); min-width: 0; max-width: 100%; }
+.ccard > a:hover { text-decoration: none; }
+.moves { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: 340px; overflow: auto; font-size: var(--t-s); }
+.moves li { display: grid; overflow-wrap: anywhere; } .moves .to { color: var(--dim); }
+#importPanel textarea { width: 100%; min-height: 140px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--bg); color: var(--text); font: .9rem/1.5 ui-monospace, monospace; resize: vertical; }
+.tidy #tidyResult:not(:empty) { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.ccard img, .ccard .blank { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; background: var(--sunk); }
+.ccard .t { font-weight: 700; }
+.ccard .s { color: var(--dim); font-size: .88rem; }

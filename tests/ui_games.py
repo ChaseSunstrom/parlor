@@ -40,6 +40,7 @@ games.GAMES = GAMES_DIR
 
 STEAM_ID, KEY = "76561197960287930", "0123456789ABCDEF0123456789ABCDEF"
 SAMPLE = [(620, "Portal 2", 1500, 90), (440, "Team Fortress 2", 30, 0), (570, "Dota 2", 9000, 0), (730, "Counter-Strike 2", 4000, 30)]
+SAMPLE += [(9000 + i, f"Small game {i}", 0, 0) for i in range(12)]  # enough for the page to have a box to find one in
 
 
 def token(kind):
@@ -142,36 +143,35 @@ try:
         p = device(b)
         # the Games page: an admin adds the Steam key, links a profile; shelves, retro tiles, the PC card
         p.goto(BASE + "/#/games")
-        p.wait_for_selector("#g-steam .gsetup", timeout=20000)
+        p.wait_for_selector("#g-steam", timeout=20000)
         checks["with no Steam linked, the page leads with the games there are; Steam is one line to open"] = (
             p.eval_on_selector_all(".gsec", "els => els.map(e => e.id)") == ["g-retro", "g-pc", "g-steam"] and not p.locator("#steamKey").is_visible())
-        p.click("#g-steam .gsetup > summary")
+        p.click("#g-steam button")
         checks["opened, it offers the sign-in with Steam's app first, and the key as the other way"] = (
             p.locator("#steamQr [data-steam-qr]").is_visible() and not p.locator("#steamKey").is_visible() and "Or with a Steam Web API key" in p.inner_text(".gkey"))
         p.click(".gkey > summary")
         p.fill("#steamKeyIn", KEY)
         p.click("#steamKey .primary")
-        p.wait_for_selector("#steamLink", timeout=10000)  # Steam's own page now, the profile box open
+        p.wait_for_selector("#steamLink", timeout=10000)  # the next box, in the same sheet: your profile
         p.wait_for_selector("#steamKey", state="detached")
         p.fill("#steamProfile", f"https://steamcommunity.com/profiles/{STEAM_ID}")
         p.click("#steamLink .primary")
-        p.wait_for_selector("#g-steam .gshelf .gcard", timeout=10000)
+        p.wait_for_selector("#g-steam .card", timeout=10000)
         checks["once linked, Steam comes first"] = p.eval_on_selector_all(".gsec", "els => els.map(e => e.id)") == ["g-steam", "g-retro", "g-pc"]
-        names = p.eval_on_selector_all("#steamGrid .gname", "els => els.map(e => e.textContent)")
-        recent = p.eval_on_selector_all("#g-steam .gshelf .gname", "els => els.map(e => e.textContent)")
-        checks["Steam: linked by profile address, most played first, recently played above"] = names[:2] == ["Dota 2", "Counter-Strike 2"] and recent == ["Portal 2", "Counter-Strike 2"]
-        tiles = p.eval_on_selector_all("#g-retro .gcard.retro .gname", "els => els.map(e => e.textContent)")
+        row = p.eval_on_selector_all("#g-steam .card .t", "els => els.map(e => e.textContent)")
+        checks["Steam: linked by profile address, one row: played lately, then most played"] = row[:3] == ["Portal 2", "Counter-Strike 2", "Dota 2"] and len(row) == len(set(row))
+        tiles = p.eval_on_selector_all("#g-retro .card.retro .t", "els => els.map(e => e.textContent)")
         checks["Retro: the server's games by system"] = sorted(tiles) == ["Pixel Green", "Tiny Quest"]
-        checks["the PC card says how it's turned on"] = "docs/games.md" in p.inner_text("#g-pc")
+        checks["the PC card says how it's turned on"] = "not set up yet" in p.inner_text("#g-pc")
         p.wait_for_timeout(400)
         p.screenshot(path=str(OUT / "games.png"), full_page=True)
         p.goto(BASE + "/#/games/steam")
         p.wait_for_selector("#steamFind")
         p.fill("#steamFind", "port")
-        checks["the Steam page finds a game"] = p.eval_on_selector_all("#steamGrid .gname", "els => els.map(e => e.textContent)") == ["Portal 2"]
+        checks["the Steam page finds a game"] = p.eval_on_selector_all("#steamGrid .t", "els => els.map(e => e.textContent)") == ["Portal 2"]
         phone = device(b, 390, 844)
         phone.goto(BASE + "/#/games")
-        phone.wait_for_selector("#g-retro .gcard", timeout=20000)
+        phone.wait_for_selector("#g-retro .card", timeout=20000)
         checks["on a phone: no sideways scroll"] = phone.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         phone.screenshot(path=str(OUT / "games-phone.png"), full_page=True)
         # no key anywhere: a member signs in to Steam by QR code, on a computer and on a phone
@@ -195,15 +195,15 @@ try:
         checks["on a phone the code and its link fit the screen"] = small.evaluate("document.documentElement.scrollWidth <= innerWidth + 1") and small.locator("#steamQr a").is_visible()
         small.screenshot(path=str(OUT / "steam-qr-phone.png"), full_page=True)
         SIGNIN["approved"] = True  # the phone says yes
-        small.wait_for_selector("#g-steam .gshelf .gcard", timeout=20000)
-        names = small.eval_on_selector_all("#steamGrid .gname", "els => els.map(e => e.textContent)")
+        small.wait_for_selector("#g-steam .card", timeout=20000)
+        names = small.eval_on_selector_all("#steamGrid .t", "els => els.map(e => e.textContent)")
         html = small.content() + json.dumps(small.evaluate("fetch('/api/games/steam').then((r) => r.json())"))
         checks["approved on the phone, the page goes to their games by itself; no sign-in is in the page"] = (
-            names[:2] == ["Dota 2", "Counter-Strike 2"] and "· Pat" in small.inner_text("#g-steam") and "eyJ" not in html and "pats_login" not in html and "cmVxdWVzdA" not in html)
+            names[:2] == ["Dota 2", "Counter-Strike 2"] and "· Pat" in small.inner_text("main") and "eyJ" not in html and "pats_login" not in html and "cmVxdWVzdA" not in html)
         small.screenshot(path=str(OUT / "steam-signed-in-phone.png"), full_page=True)
         # play: the tile opens the game's page; EmulatorJS runs the program
         p.goto(BASE + "/#/games/retro")
-        p.wait_for_selector("#g-retro .gcard.retro", timeout=20000)
+        p.wait_for_selector("#g-retro .card.retro", timeout=20000)
         p.click("text=Pixel Green")
         p.wait_for_url("**/api/games/play/nes/**", timeout=10000)
         p.wait_for_function("window.retroReady === true", timeout=120000)

@@ -99,7 +99,7 @@ with sync_playwright() as p:
         page.goto(BASE + "/#/jf/movies/Nonsense/nope")
         page.wait_for_selector(".jgrid .jcard", timeout=30000)
         checks["an order or filter there isn't falls back to A–Z, All"] = page.eval_on_selector_all("select[data-go]", "els => els.map(e => e.selectedOptions[0].textContent)") == ["A–Z", "All"]
-        page.click(".jcard a.t:has-text('Night Train')")
+        page.click(".jcard a:has-text('Night Train')")
         page.wait_for_selector(".hero .primary", timeout=30000)
         settle(page)
         checks["metadata from Jellyfin is shown as text, never run"] = page.evaluate("window.__pwned === undefined") and "<img src=x" in page.inner_text(".hero .meta")
@@ -124,11 +124,11 @@ with sync_playwright() as p:
 
         # a show: its season, then an episode
         page.goto(BASE + f"/#/jf/item/{SERIES}")
-        page.wait_for_selector(".jstrip .jcard a.t:has-text('Season 1')", timeout=30000)
+        page.wait_for_selector(".jstrip .jcard a:has-text('Season 1')", timeout=30000)
         # the show's page has an episode list of its own (Next up, one row): the season's answer is held back a moment
         # here, so a check that counts before the season's page is painted fails every time, not now and then
         page.route("**/api/jf/**", lambda r: (time.sleep(0.5), r.continue_()))
-        page.click(".jstrip .jcard a.t:has-text('Season 1')")
+        page.click(".jstrip .jcard a:has-text('Season 1')")
         page.wait_for_selector("h2:has-text('Episodes') + .eps li", timeout=30000)  # the season's list, not the show's Next up
         page.unroute("**/api/jf/**")
         checks["the show lists its season and episodes"] = page.locator(".eps li").count() == 2
@@ -166,12 +166,12 @@ with sync_playwright() as p:
         checks["the book opens and turns a page"] = True
         settle(page)
         page.screenshot(path=str(OUT / "reader-desk.png"))
-        page.click(".rbar a.ghost")
+        page.click("#rClose")
 
         # a song from the music folder plays in the dock
         page.goto(BASE + "/#/library")
-        page.wait_for_selector(".tile a.name:has-text('Shore')", timeout=60000)
-        page.click(".tile a.name:has-text('Shore')")
+        page.wait_for_selector("#shelf .card a:has-text('Shore')", timeout=60000)
+        page.click("#shelf .card a:has-text('Shore')")
         page.wait_for_selector("[data-local-play]", timeout=30000)
         page.click(".hero [data-local-play]")
         page.wait_for_function("!dock.audio.paused && dock.audio.currentTime > 0.5 && dock.audio.src.includes('/api/jf/music/')", timeout=30000)
@@ -198,16 +198,16 @@ with sync_playwright() as p:
         closed.wait_for_selector("main .home, main .note", timeout=30000)
         status = closed.evaluate("fetch('/api/jf/views').then((r) => r.status)")
         try:  # the refusal is drawn after the page's first paint
-            closed.wait_for_function("document.querySelector('main')?.innerText.includes(\"isn't open to your account\")", timeout=30000)
+            closed.wait_for_function("document.querySelector('main')?.innerText.includes(\"isn't open to you\")", timeout=30000)
         except Exception:
             pass
-        checks["a member without Library is refused"] = status == 403 and closed.locator("#side [data-g=library]").count() == 0 and "isn't open to your account" in closed.inner_text("main")
+        checks["a member without Library is refused"] = status == 403 and closed.locator("#side [data-g=library]").count() == 0 and "Library isn't open to you" in closed.inner_text("main")
 
         # an admin gives Parlor a Jellyfin of their own: its API key and who plays
         actx, boss = session(b, "uiadmin", {"width": 1366, "height": 900})
         boss.goto(BASE + "/#/settings")
         boss.wait_for_selector("#jfKey", timeout=30000)
-        kept = boss.get_attribute("#jfKey", "type") == "password" and boss.input_value("#jfKey") == "" and "saved" in boss.get_attribute("#jfKey", "placeholder")
+        kept = boss.get_attribute("#jfKey", "type") == "password" and boss.input_value("#jfKey") == "" and "Saved" in boss.get_attribute("#jfKey", "placeholder")
         boss.fill("#jfUser", "alice")
         boss.click("#signinForm button")
         boss.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((s) => s.jellyfin_user === 'alice')", timeout=10000)
@@ -219,13 +219,19 @@ with sync_playwright() as p:
 
         # which Jellyfin user an account plays as: set, then cleared (setup links the first admin by name, wrong for another Jellyfin)
         link = lambda: core.one("SELECT jf_user FROM users WHERE id = ?", ids["viewer"])["jf_user"]  # noqa: E731
-        field = f"tr[data-user='{ids['viewer']}'] [data-jf]"
+        field = f"[data-user='{ids['viewer']}'] [data-jf]"
+        boss.goto(BASE + f"/#/settings/people/{ids['viewer']}")
+        boss.wait_for_selector(field, timeout=30000)
         boss.fill(field, "alice")
         boss.press(field, "Enter")
-        boss.wait_for_function("document.querySelector('#toast, .toast')?.textContent.includes('Saved')", timeout=10000)
+        for _ in range(100):  # not the notice: the last one said Saved too
+            if link() == "alice":
+                break
+            time.sleep(0.1)
         linked = link()
+        boss.wait_for_timeout(500)  # the page draws itself again with what was saved
         boss.fill(field, "")
-        boss.press(field, "Tab")
+        boss.press(field, "Enter")
         for _ in range(50):
             if link() is None:
                 break

@@ -11,85 +11,271 @@ if (TV_MODE) { document.body.classList.add("tv"); document.documentElement.class
 
 /* ---------- moving with the arrows: to the nearest thing in that direction ---------- */
 
-const TV_FOCUSABLE = 'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-const tvShown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden], [inert]");
+const TV_TEXT = "input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]), textarea"; // what is written in
+let tvWritten = null; // the box a real keyboard wrote in
+/** at that end of what is written, an arrow leaves the box (one that doesn't say where its cursor is, a number's, always) */
+const tvEdge = (el, dir) => dir === "up" || dir === "down" || el.selectionStart == null || (el.selectionStart === el.selectionEnd && el.selectionStart === (dir === "left" ? 0 : el.value.length));
+const TV_FOCUSABLE = 'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const tvShown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden], [inert]") && !tvFolded(el);
+/** inside a section that is folded: it has a place on the page, and takes no focus */
+const tvFolded = (el) => { const d = (el.tagName === "SUMMARY" ? el.parentElement.parentElement : el)?.closest("details:not([open])"); return !!d; };
 
-/** on a TV the focus is never on nothing: when a page has just painted, or what held the focus is gone, it lands on
-    the page's row of pages or the first thing in the page (the rail only when there is nothing else) */
+/** a card is one stop: its picture's link stands for its title and its buttons, which are in the sheet a held OK opens */
+const tvOne = (el) => { const card = el.closest(".vcard, .pcard, .tile, .gcard, .card"); return !card || el === card.querySelector("a[href], button"); };
+const tvStops = () => [...(tvScope() || document).querySelectorAll(TV_FOCUSABLE)].filter((el) => tvShown(el) && tvOne(el)); // a question or a player's options up: only those
+const tvWaits = () => !!$("#view .note.wait, #view [aria-busy=true], #view .skel"); // the page is on its way: the focus isn't put in the menu meanwhile
+const tvHere = () => $$("#side .side-group.on .side-head, #side .side-head[aria-current]").find(tvShown); // the section you are in
+
+/** what lies over the page and keeps the keys to itself: a question, a sheet, a menu, the queue, a PIN's pad, the sign-in screen */
+const tvLayer = () => $("#tvAsk") || $$("dialog[open]").pop() || $$("#queueMenu, .popover, [data-overlay], #queuePanel, #tvWhoPin").filter((el) => !el.closest("[hidden]") && tvShown(el)).pop()
+  || ($("#gate")?.childElementCount ? $("#gate") : null);
+
+/** on a TV the focus is never on nothing: when a page has just painted, or what held the focus is gone, it lands on what is
+    nearest to where it was, or on what the page is for (the rail only when there is nothing else). Something open over the
+    page takes it, and gives it back when it closes */
+let tvParkedAt = 0, tvSpot = null, tvBehind = null, tvParked = null; // where it was last; what had it before a layer opened; where it landed by itself, until a key is pressed
 function tvLand(all) {
-  if (!all && (!document.body.classList.contains("tv") || $("#tvAsk") || (document.activeElement !== document.body && tvShown(document.activeElement)))) return;
+  const scope = tvScope(), held = document.activeElement;
+  if (!all && (!onTv() || (held !== document.body && held !== tvParked && tvShown(held) && (!scope || scope.contains(held))))) return;
   const box = tvBox(); // a film: the keys are the player's, not a button's under it
-  if (box && !tvScope()) { box.tabIndex = -1; return box.focus({ preventScroll: true }); }
-  all ||= [...(tvScope() || document).querySelectorAll(TV_FOCUSABLE)].filter(tvShown);
-  (all.find((el) => el.matches("#pages [aria-current]") || el.closest("#view")) || all[0])?.focus({ preventScroll: true });
-}
-
-function tvMove(dir) {
-  const all = [...(tvScope() || document).querySelectorAll(TV_FOCUSABLE)].filter(tvShown); // a question or a player's options up: only those
-  const cur = all.includes(document.activeElement) ? document.activeElement : null;
-  if (!cur) return tvLand(all);
-  const a = cur.getBoundingClientRect(), side = dir === "left" || dir === "right";
-  let best = null, score = Infinity;
-  for (const el of all) {
-    if (el === cur || cur.contains(el) || el.contains(cur)) continue;
-    const b = el.getBoundingClientRect();
-    const ahead = dir === "left" ? b.right <= a.left + 2 : dir === "right" ? b.left >= a.right - 2 : dir === "up" ? b.bottom <= a.top + 2 : b.top >= a.bottom - 2;
-    if (!ahead) continue;
-    const gap = side ? Math.max(0, dir === "left" ? a.left - b.right : b.left - a.right) : Math.max(0, dir === "up" ? a.top - b.bottom : b.top - a.bottom);
-    const off = side ? Math.max(0, b.top - a.bottom, a.top - b.bottom) : Math.max(0, b.left - a.right, a.left - b.right); // 0 when they line up
-    const s = gap + off * 3; // in line first, then near
-    if (s < score) { score = s; best = el; }
+  if (box && !scope) { box.tabIndex = -1; return box.focus({ preventScroll: true }); }
+  all ||= tvStops();
+  if (scope) {
+    if (held !== document.body && !scope.contains(held)) tvBehind = held;
+    return (all.find((el) => el.matches("[aria-current=true]") || el.closest(".now")) || all[0])?.focus({ preventScroll: true });
   }
-  if (!best) return;
-  best.focus({ preventScroll: true });
-  best.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (tvBehind) { const back = all.includes(tvBehind) && tvBehind; tvBehind = null; if (back) return back.focus({ preventScroll: true }); }
+  if ($("#view > .note.wait")) return; // the page isn't here yet
+  if (tvSpot?.x != null && tvSpot.n === history.state?.n && !tvShown(tvSpot.el)) { // it was taken out, hidden or drawn again: the nearest thing to where it was (from the song's bar: where Down left the page)
+    const far = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left - tvSpot.x, r.top + scrollY - tvSpot.y); };
+    const near = tvSpot.el.closest("#dock") && all.includes(tvDockFrom) ? tvDockFrom : all.filter((el) => el.closest(tvSpot.view ? "#view" : "#view, #pages")).sort((a, b) => far(a) - far(b))[0];
+    if (near) { near.focus({ preventScroll: true }); tvPut = { el: near, until: Date.now() + 5000 }; return tvShow(near); }
+    if (tvWaits()) return; // still being drawn: it is on its way
+  }
+  const first = (sel) => all.find((el) => el.matches(sel)); // a page that failed: Try again; one title: what it is for; else the row of pages, or the first thing in the page
+  const to = first("#view [data-failed] button") || first("#view .actbar .primary") || first("#pages [aria-current]") || all.find((el) => el.closest("#view")) || (tvWaits() ? null : tvHere() || all[0]);
+  if (to !== held) to?.focus({ preventScroll: true });
+  tvPut = to && { el: to, until: Date.now() + 5000 };
+  tvInView();
+  if (tvParked !== to) tvParkedAt = Date.now();
+  tvParked = to && Date.now() - tvParkedAt < 15e3 ? to : null; // what the page is for may come later (its answer, or Try again): it still gets the focus
+}
+/** where the focus was put by itself is never off the screen: looked at again for a few seconds, as the page may still grow, or jump to its top once it is painted. A key or a wheel ends it */
+let tvPut = null;
+function tvInView() {
+  if (!tvPut || tvPut.el !== document.activeElement || Date.now() > tvPut.until) return void (tvPut = null);
+  const r = tvPut.el.getBoundingClientRect();
+  if (tvPut.el.closest("#view") && (r.top < 0 || r.bottom > innerHeight)) tvShow(tvPut.el);
+}
+for (const k of ["keydown", "wheel"]) addEventListener(k, () => { tvPut = null; }, { capture: true, passive: true });
+document.addEventListener("focusin", (e) => {
+  if (!onTv() || e.target === document.body) return;
+  if (e.target !== tvSlider) tvGrip(null);
+  if (e.target !== tvWritten) tvWritten = null;
+  if (e.target.matches(TV_TEXT)) e.target.inputMode = "none"; // the TV's own keyboard would come up at a touch of the arrows: OK opens Parlor's (tvKeyboard)
+  tvSpot = { n: history.state?.n, el: e.target, view: !!e.target.closest("#view") };
+});
+
+/** where that is on the page, measured in a quiet moment (tvscreens.js): in the press itself it would have the page laid out twice */
+function tvMeasure() {
+  if (!tvSpot || tvSpot.x != null || !tvSpot.el.isConnected) return;
+  const r = tvSpot.el.getBoundingClientRect();
+  Object.assign(tvSpot, { x: r.left, y: r.top + scrollY });
 }
 
-function tvBack() {
-  if ($("#tvAsk")) { tvHeld.clear(); $("#tvAsk").remove(); return tvReport(true); }
-  if (byId("queueMenu")) return byId("queueMenu").close(true);
-  if (!byId("queuePanel").hidden) return queueShow(false);
-  if (history.length > 1 && location.hash && location.hash !== "#/") history.back();
-  else go("#/");
+let tvLeft = null; // what had the focus when Left went to the menu: Right goes back to it
+const TV_CHOICES = ".chips, .subnav";
+const TV_ROWS = ".jstrip, .pstrip, .strip, .vstrip, .people, .gshelf";
+const tvRowOf = (head) => { const row = head?.nextElementSibling; return row?.matches(TV_ROWS) && row.querySelector("a[href], button") ? row : null; }; // the row under a name, once there is something in it
+/** An arrow. Left and Right stay on the line: at its start is the menu, at the end of a row of cards its "See all". Up and Down
+    go to the next line, to what is most in line with where you are; the song's bar comes after the page's last line */
+function tvMove(dir) {
+  const all = tvStops(), scope = tvScope(), held = document.activeElement;
+  const cur = all.includes(held) ? held : null, side = dir === "left" || dir === "right";
+  if (cur && cur === tvSlider && side) return tvGrip(cur, dir);
+  if (!cur && dir === "left" && tvWaits()) return tvHere()?.focus(); // a page that takes long: the menu can be asked for
+  if (!cur) return tvLand(all);
+  const within = (el, sel) => !!el.closest(sel), railed = within(cur, "#side"), docked = within(cur, "#dock");
+  const to = (el) => { el.focus({ preventScroll: true }); tvShow(el); if (within(el, ".has-more")) tvHint(); };
+  if (railed && dir === "right") {
+    const back = (tvLeft && all.includes(tvLeft) && tvLeft) || all.find((el) => el.matches("#pages [aria-current]")) || all.find((el) => !within(el, "#side"));
+    return back && to(back);
+  }
+  const a = cur.getBoundingClientRect(), px = ($("#side").getBoundingClientRect().width || 104) / 104; // one px of the 1280 canvas
+  const column = cur.closest("[data-column]"); // side by side with another (the keyboard and what it finds): Up and Down stay in it
+  let near = [];
+  for (const el of all) {
+    if (el === cur || cur.contains(el) || el.contains(cur) || within(el, "#side") !== railed) continue; // the menu is entered from the start of a line only
+    if (!side && !docked && within(el, "#dock")) continue;
+    if (!side && column && !column.contains(el)) continue;
+    if (!side && within(el, ".shelf-head") && tvRowOf(el.closest(".shelf-head"))) continue; // at the end of its row, not a stop between two rows
+    const b = el.getBoundingClientRect();
+    const gap = dir === "left" ? a.left - b.right : dir === "right" ? b.left - a.right : dir === "up" ? a.top - b.bottom : b.top - a.bottom;
+    if (gap < -2 * px) continue;
+    if (side && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) < 0.3 * Math.min(a.height, b.height)) continue;
+    near.push({ el, b, gap, off: side ? Math.abs(b.top + b.bottom - a.top - a.bottom) / 2 : Math.max(0, b.left - a.right, a.left - b.right), mid: Math.abs(b.left + b.right - a.left - a.right) / 2 });
+  }
+  near.sort((x, y) => x.gap - y.gap || x.off - y.off);
+  let best = near[0];
+  if (best && !side) {
+    const line = near.filter((x) => (dir === "down" ? x.b.top < best.b.top + best.b.height / 2 : x.b.bottom > best.b.bottom - best.b.height / 2)); // the next line, whole
+    const under = near.find((x) => !x.off);
+    best = under && under.gap - best.gap < 40 * px ? under : line.sort((x, y) => x.off - y.off || x.mid - y.mid)[0];
+  }
+  if (best && !side && !railed && !docked && !scope) {
+    const row = best.el.closest(TV_CHOICES), from = cur.closest(`#pages, ${TV_CHOICES}`);
+    if (row && !row.contains(cur)) best = near.find((x) => row.contains(x.el) && x.el.matches("[aria-current], [aria-pressed=true], .on")) || best; // into a row of choices: the one in force
+    else if (from && dir === "down" && !from.contains(best.el)) best = near.filter((x) => x.gap - best.gap < 40 * px).sort((x, y) => x.b.left - y.b.left)[0]; // from the pages or the choices into the page: its first thing
+  }
+  if (best) return to(best.el);
+  if (railed || scope) return;
+  const over = dir === "left" && tvRowOf(cur.closest(".shelf-head")); // from "See all" back to the end of its row
+  if (over) return to(all.filter((el) => over.contains(el)).pop() || cur);
+  if (dir === "left") { tvLeft = cur; return tvHere()?.focus({ preventScroll: true }); }
+  if (dir === "right") {
+    const row = cur.closest(TV_ROWS), more = row && row.previousElementSibling?.matches(".shelf-head") && $("a[href], button", row.previousElementSibling);
+    if (more && all.includes(more)) to(more);
+  } else if (dir === "down" && !docked) tvDockIn(cur);
 }
+/** a slider is walked past like a button; OK takes hold of it, then Left and Right move it until OK, Back or another arrow lets go */
+let tvSlider = null;
+function tvGrip(el, dir) {
+  if (!dir) {
+    tvSlider?.classList.remove("held");
+    tvSlider = el && el !== tvSlider ? el : null;
+    return tvSlider?.classList.add("held");
+  }
+  const step = Math.max(+el.step || 1, (el.max - el.min) / 20);
+  el.value = +el.value + (dir === "left" ? -step : step);
+  for (const k of ["input", "change"]) el.dispatchEvent(new Event(k, { bubbles: true }));
+}
+/** the first time a card has more to it, a TV says how it is asked for */
+function tvHint() {
+  try { if (localStorage.getItem("parlor:tvhold")) return; localStorage.setItem("parlor:tvhold", "1"); } catch { return; }
+  toast("Hold OK on a picture for more");
+}
+/* OK held for half a second on a card opens what a phone has behind its ⋯; let go sooner, it opens the card */
+let tvPress = 0;
+const tvHeldOk = (card) => {
+  clearTimeout(tvPress);
+  tvPress = setTimeout(() => { tvPress = 0; $("[data-card-more]", card)?.click(); }, 500);
+};
+document.addEventListener("keyup", (e) => {
+  if (tvKeyName(e) !== "Enter" || !tvPress) return;
+  clearTimeout(tvPress);
+  tvPress = 0;
+  tvDo({ cmd: "key", key: "enter" });
+}, true);
+/** bring what has the focus into view: a row of cards always stands at the same height with its name over it, as on Home;
+    what is on the page's first screen shows the page from its top. (css/tv.css: scroll-margin leaves room for the ring and the song's bar) */
+function tvShow(el) {
+  if (el.closest("#side, #dock")) return;
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (tvLayer()) return;
+  const over = el.closest(".shelf-head"), row = el.closest(TV_ROWS) || tvRowOf(over), head = row && (row.previousElementSibling?.matches(".shelf-head, h2, h3") ? row.previousElementSibling : row);
+  const top = (row ? head : el).getBoundingClientRect().bottom + scrollY;
+  if (el.closest("#pages, .detail") || top < innerHeight * (row ? 0.3 : 0.75)) scrollTo(0, 0);
+  else if (row) head.scrollIntoView({ block: "start" });
+}
+
+/** Back closes what lies over the page; else it leaves the page. A film is left for where it was opened from, not for the
+    episode that played before it or the film a phone sent before it */
+function tvBack() {
+  const layer = tvLayer();
+  if (layer) { tvClose(layer); return tvLand(); }
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (!location.hash || location.hash === "#/") return;
+  const n = history.state?.n || 0;
+  if (MINI_FROM.test(location.hash)) for (let k = n - 1; k > 0; k--) if (places.has(k) && !MINI_FROM.test(places.get(k).hash)) return history.go(k - n);
+  goBack(); // the page before, or up from one opened by a cast or a link (core.js)
+}
+function tvClose(layer) {
+  const x = layer.matches("[data-close]") ? layer : $("[data-close]", layer);
+  if (layer.id === "tvAsk") { tvHeld.clear(); layer.remove(); tvReport(true); }
+  else if (layer.id === "gate") { if (!ME && !$("#tvCode")) showGate(); } // from "Sign in on the TV instead" back to the code
+  else if (layer.id === "tvWhoPin") showWho.people();
+  else if (layer.id === "queuePanel") queueShow(false);
+  else if (typeof layer.close === "function") layer.close(true);
+  else if (x) x.click();
+  else if (layer.matches(".popover")) closeMenus();
+  else layer.hidden = true;
+}
+
+/* A remote's keys by name. Some TVs give only a number: LG's own (webOS TV, "Remote control"), Samsung's beside them */
+const TV_CODES = { 13: "Enter", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown", 461: "GoBack", 10009: "GoBack", 415: "MediaPlay", 19: "MediaPause", 10252: "MediaPlayPause", 179: "MediaPlayPause",
+  413: "MediaStop", 178: "MediaStop", 412: "MediaRewind", 417: "MediaFastForward", 424: "MediaTrackPrevious", 177: "MediaTrackPrevious", 10232: "MediaTrackPrevious", 425: "MediaTrackNext", 176: "MediaTrackNext", 10233: "MediaTrackNext",
+  33: "ChannelUp", 34: "ChannelDown", 427: "ChannelUp", 428: "ChannelDown", 460: "Subtitle", 10221: "Subtitle", 403: "ColorF0Red", 404: "ColorF1Green", 405: "ColorF2Yellow", 406: "ColorF3Blue" };
+const TV_NAMES = { Pause: "MediaPause", PageUp: "ChannelUp", PageDown: "ChannelDown", Escape: "GoBack", BrowserBack: "GoBack", XF86Back: "GoBack", ClosedCaptionToggle: "Subtitle", BrowserHome: "ColorF0Red" };
+const tvKeyName = (e) => {
+  const n = e.key && e.key !== "Unidentified" ? e.key : TV_CODES[e.keyCode] || (e.keyCode >= 48 && e.keyCode <= 57 ? String(e.keyCode - 48) : e.keyCode >= 96 && e.keyCode <= 105 ? String(e.keyCode - 96) : "");
+  return TV_NAMES[n] || n;
+};
+/** the keys that do the same on every page: what plays, a screen further along a long page, the subtitles, a number */
+function tvMediaKey(name) {
+  const p = tvPlayer(), film = tvBox(), jump = (by) => tvDo({ cmd: "seek", by });
+  if (/^\d$/.test(name)) {
+    if ($("#tvWhoPin:not([hidden])")) return showWho.digit(name), true;
+    if ($("#tvSearch") && !tvLayer()) return showTvSearch.add(name), true;
+    if (film && !tvScope() && isFinite(p.duration)) return tvDo({ cmd: "seek", to: (p.duration * name) / 10 }), true; // 5 is the middle
+    return false;
+  }
+  const press = {
+    MediaPlayPause: () => tvDo({ cmd: "toggle" }), MediaPlay: () => tvDo({ cmd: "play" }), MediaPause: () => tvDo({ cmd: "pause" }),
+    MediaStop: () => tvDo({ cmd: "stop" }), MediaRewind: () => jump(-30), MediaFastForward: () => jump(30),
+    MediaTrackNext: () => tvDo({ cmd: "skip", by: 1 }), MediaTrackPrevious: () => tvDo({ cmd: "skip", by: -1 }),
+    ChannelUp: () => tvPage("up"), ChannelDown: () => tvPage("down"), Subtitle: () => film && tvSubtitles(),
+  }[name];
+  if (!press) return false;
+  press();
+  return true;
+}
+const tvPage = (dir) => { if (!document.dispatchEvent(new CustomEvent("parlor:key", { cancelable: true, detail: `page${dir}` }))) return; for (let i = 0; i < 4 && !tvBox(); i++) tvDo({ cmd: "key", key: dir }); }; // Channel up and down: four rows at once
+/** Play with nothing playing: what this page is for, or the picture the focus is on */
+function tvStart() { ($("#view .actbar .primary") || document.activeElement?.closest?.("#view a[href]"))?.click(); }
+function tvNext() { const a = $('#view .ptools a[href*="/play/"], #view .ptools a[href*="/watch/"]'); if (a) a.click(); else if ($("#aside")?.dataset.next) upNext(true); }
 
 const TV_COLOURS = { ColorF0Red: () => tvDo({ cmd: "key", key: "home" }), ColorF1Green: () => go("#/tvsearch"), ColorF2Yellow: () => go("#/jf"), ColorF3Blue: () => tvDo({ cmd: "toggle" }) };
 if (TV_MODE) {
   document.addEventListener("keydown", (e) => {
-    const typing = e.target.matches?.("input:not([type=range]):not([type=checkbox]), textarea"), dir = e.key.startsWith("Arrow") && e.key.slice(5).toLowerCase();
+    const name = tvKeyName(e), field = e.target.matches?.(TV_TEXT) ? e.target : null, dir = name.startsWith("Arrow") && name.slice(5).toLowerCase();
     const mine = () => { e.preventDefault(); e.stopPropagation(); }; // a page's own shortcuts (a player's arrows) stay out of it: one path
-    if (!$("#tvIdle")) tvAwake(); // every key, OK too, lifts the dim and starts the quiet minutes again (a sleeping screen's key is handled below)
-    if (dir && !(typing && (dir === "left" || dir === "right")) && !(e.target.type === "range" && (dir === "left" || dir === "right"))) {
+    const idle = $("#tvIdle");
+    if (!idle) tvAwake(); // every key, OK too, lifts the dim and starts the quiet minutes again (a sleeping screen's key is handled below)
+    if (idle) { mine(); tvAwake(); } // any key wakes a sleeping screen, and does nothing else
+    else if (dir) {
+      if (field && !tvEdge(field, dir)) return; // inside what is written there
       mine();
       tvDo({ cmd: "key", key: dir });
-    } else if (["Escape", "BrowserBack", "GoBack"].includes(e.key) || (e.key === "Backspace" && !typing)) {
+    } else if (name === "GoBack" || (name === "Backspace" && !field && !tvTyping)) {
       mine();
       tvDo({ cmd: "key", key: "back" });
-    } else if (["MediaPlayPause", "MediaPlay", "MediaPause"].includes(e.key)) {
+    } else if (name === "Enter") {
+      if (field && field === tvWritten) return; // a real keyboard wrote in it: its Enter is the form's
       mine();
-      tvDo({ cmd: e.key === "MediaPlay" ? "play" : e.key === "MediaPause" ? "pause" : "toggle" });
-    } else if (e.key === "Enter" && (e.target.tagName === "SELECT" || e.target.matches?.(".player") || $("#tvIdle"))) { // OK on a film, or on a list of choices
-      mine();
-      tvDo({ cmd: "key", key: "enter" });
-    } else if (TV_COLOURS[e.key]) { // the remote's four colour keys: Home, Search, Library, play or pause
-      mine();
-      TV_COLOURS[e.key]();
-    } else if ($("#tvIdle")) { mine(); tvAwake(); } // any other key wakes a sleeping screen
+      if (e.repeat) return;
+      if (e.target.closest?.(".has-more")) tvHeldOk(e.target.closest(".has-more"));
+      else tvDo({ cmd: "key", key: "enter" });
+    } else if (tvTyping && (name.length === 1 || name === "Backspace")) { mine(); tvTyping.press(name === "Backspace" ? "del" : name); } // a real keyboard, with the screen's open
+    else if (field && name.length === 1) tvWritten = field;
+    else if (TV_COLOURS[name]) { mine(); TV_COLOURS[name](); } // the remote's four colour keys: Home, Search, Library, play or pause
+    else if (tvMediaKey(name)) mine();
   }, true);
-  addEventListener("hashchange", () => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) tvMove("down"); }, 300)); // a new page: the focus lands on it
+  addEventListener("hashchange", () => setTimeout(() => { tvLand(); }, 300)); // a new page: the focus lands on it; one that is still on its way lands it itself (core.js route)
 }
 
 /* ---------- pairing: the TV shows a code, a phone signed in enters it ---------- */
 
 async function showTvPair(error = "") {
-  ME = null;
+  ME = tvMe = null; // no TV any more: it stops saying what it shows (each report was refused, and drew this screen again every ten seconds)
+  tvStream?.close();
+  tvStream = null;
   let got;
   try { got = await post("/api/tv/code"); } catch (err) { error = err.message; }
   const code = got?.code || "";
   $("#gate").innerHTML = `<div class="gate tvpair">${aurora}<div class="gate-card">
       <div class="brand"><img src="logo.svg" alt=""><span>Parlor</span></div>
       <h1>Pair this TV</h1>
-      <p>On your phone or computer, open Parlor, go to <b>You → TVs</b>, enter this under <b>Add a TV</b> and press <b>Pair</b>:</p>
+      <p>On your phone or computer, open Parlor, go to <b>You → TVs</b>, press <b>Add a TV</b> and enter this:</p>
       <div class="tvcode" id="tvCode" role="img" aria-label="Pairing code ${esc(code.split("").join(" "))}">${esc(code.slice(0, 4))}<i></i>${esc(code.slice(4))}</div>
       ${got?.qr ? `<div class="tvqr" role="img" aria-label="The same code as a square to scan">${got.qr}</div><p class="dim">Or point your phone's camera at the square: it opens Parlor with the code filled in.</p>` : ""}
       <p class="dim" id="tvCodeNote">${error ? esc(error) : "The code works once, for five minutes. A new one shows up by itself."}</p>
@@ -120,6 +306,7 @@ async function tvBoot() {
   if (!tvMe && TV_MODE && NATIVE && (tvMe = (await post("/api/tv/adopt", { name: "TV" }).catch(() => ({}))).tv || null)) ME = await api("/api/me"); // now a TV's, so never an admin's // the Android app on a TV, signed in with a password: a TV all the same, so the account's phones can work it (never a browser at /tv: an admin who looks at it keeps their own session)
   if (!tvMe) return remoteBoot();
   if (!TV_MODE) { document.body.classList.add("tv"); document.documentElement.classList.add("tv"); tvFit(); route(); tvAwake(); } // a TV's session opened at another address is still a TV
+  else drawNav(); // the menu names what only a TV has (Add a remote)
   tvListen();
   tvPeople = await api(`/api/tv/${tvMe.id}/people`).catch(() => null); // more than one person in the household: ask who is watching, once each time the TV starts
   if ((tvPeople?.people.length || 0) < 2) return;
@@ -178,31 +365,33 @@ function tvPlayer() {
 /** not to be reloaded now: a song playing, or a film or video open, paused or not (it keeps its place until it is left) */
 const tvBusy = (p = tvPlayer()) => !!p && (p.tagName === "VIDEO" || !p.paused);
 
-/** OK: press what the focus is on. A list of choices (sound, subtitles, quality) moves to its next one: its own
-    menu wants a mouse, and a phone's press can't open it */
+/** OK: press what the focus is on. A list opens as a sheet with all its choices, a box opens the keyboard, a slider is taken
+    hold of: a browser's own menus want a mouse, and a phone's press can't open them */
 function tvOk(el) {
-  if (el?.tagName !== "SELECT") return el?.click();
-  el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
-  el.dispatchEvent(new Event("change", { bubbles: true }));
+  if (el?.tagName === "SELECT") tvPick(el);
+  else if (el?.type === "range") tvGrip(el);
+  else if (el?.matches(TV_TEXT)) tvKeyboard(el);
+  else el?.click();
 }
 
 /** the one way anything changes this TV: a key (its own remote's, or a phone's), play and pause, seeking, volume,
     typing, a cast */
 function tvDo(m) {
   const p = tvPlayer(), t0 = performance.now();
+  tvParked = null;
   switch (m.cmd) {
     case "key":
       if (m.key !== "home" && tvScreenKey(m.key)) break; // a screen with its own keys: Home's rows, the player (tvhome.js)
       if (m.key === "back") tvBack();
       else if (m.key === "home") go("#/");
-      else if (m.key === "enter") tvOk(document.activeElement);
+      else if (m.key === "enter") { tvMeasure(); tvOk(document.activeElement); }
       else tvMove(m.key);
       break;
-    case "toggle": if (p) p.paused ? tvPlay(p) : p.pause(); break;
-    case "play": if (p) tvPlay(p); break;
+    case "toggle": if (!p) tvStart(); else p.paused ? tvPlay(p) : p.pause(); break;
+    case "play": p ? tvPlay(p) : tvStart(); break;
     case "pause": p?.pause(); break;
     case "seek": if (p) p.currentTime = Math.max(0, m.to ?? p.currentTime + (m.by || 0)); break;
-    case "skip": (m.by || 1) > 0 ? dockSkip() : dockBack(); break;
+    case "skip": if (!tvBox()) (m.by || 1) > 0 ? dockSkip() : dockBack(); else if ((m.by || 1) > 0) tvNext(); else p.currentTime = 0; break; // a film: the next episode, or its start
     case "volume": {
       const v = Math.min(1, Math.max(0, m.to ?? (p?.volume ?? dock.audio.volume) + (m.by || 0)));
       for (const el of new Set([p, dock.audio, dock.spare].filter(Boolean))) { el.volume = v; if (v > 0 && (m.by || 0) >= 0) el.muted = false; } // the dock's two players keep the same level; turning it up takes a mute off
@@ -217,8 +406,9 @@ function tvDo(m) {
     case "sleep": tvSleepEnd = m.by < 0; tvSleep = m.by > 0 ? Date.now() + m.by * 60e3 : 0; if (tvSleepEnd) tvDoze(tvPlayer()); break; // in so many minutes; under 0: when what plays ends
     case "type": tvAwake(); tvType(m.text || "", m.key === "enter"); break;
     case "cast": tvCast(m.cast || {}); break;
-    case "stop": p?.pause(); dockStop(); break;
+    case "stop": p?.pause(); dockStop(); if (tvBox()) tvBack(); break; // a film is left, its place kept
   }
+  if (m.key === "enter") setTimeout(tvLand, 80); // what was pressed is gone (Stay here, a closed question): the focus goes on to what is there
   tvActed(m, t0);
 }
 
@@ -276,7 +466,7 @@ function tvResume() {
   };
   document.addEventListener("playing", (e) => { tvHeld.delete(e.target); if (!tvHeld.size) $("#tvAsk")?.remove(); }, true);
   addEventListener("keydown", (e) => { // first, before the TV's own keys: this key starts the sound instead (Back still just closes the question)
-    if (!tvHeld.size || !e.isTrusted || /^(Escape|Backspace|BrowserBack|GoBack|XF86Back)$/.test(e.key)) return;
+    if (!tvHeld.size || !e.isTrusted || ["GoBack", "Backspace"].includes(tvKeyName(e))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     tvResume();
@@ -335,7 +525,7 @@ function tvReport(now = false) {
     length: p && isFinite(p.duration) ? Math.floor(p.duration) : 0, volume: p ? Math.round(p.volume * 100) / 100 : 1,
     ...(p?.muted ? { muted: true } : {}), ...(tvHeld.size ? { blocked: true } : {}), ...(tvSilent(p) ? { silent: true } : {}), ...tvAck,
     image: x?.image || (p && p !== dock.audio ? p.getAttribute("poster") : "") || "", // its picture, and below: is it still loading, does the screen want text, when it sleeps
-    ...(p && !p.paused && p.readyState < 3 ? { waiting: true } : {}), ...(document.activeElement?.matches?.("input:not([type=range]):not([type=checkbox]), textarea") || $("#tvSearch") ? { input: true } : {}),
+    ...(p && !p.paused && p.readyState < 3 ? { waiting: true } : {}), ...(tvTyping || document.activeElement?.matches?.(TV_TEXT) || $("#tvSearch") ? { input: true } : {}),
     ...(tvSleep ? { sleep: Math.round(tvSleep / 1000) } : {}), ...(tvSleepEnd ? { sleepEnd: true } : {}),
   };
   const focus = p && !p.paused ? null : tvFocused(); // while something plays, that is what the screen shows
