@@ -27,7 +27,7 @@ const tvWaits = () => !!$("#view .note.wait, #view [aria-busy=true], #view .skel
 const tvHere = () => $$("#side .side-group.on .side-head, #side .side-head[aria-current]").find(tvShown); // the section you are in
 
 /** what lies over the page and keeps the keys to itself: a question, a sheet, a menu, the queue, a PIN's pad, the sign-in screen */
-const tvLayer = () => $("#tvAsk") || $$("dialog[open]").pop() || $$("#queueMenu, .popover, [data-overlay], #queuePanel, #tvWhoPin").filter(tvShown).pop()
+const tvLayer = () => $("#tvAsk") || $$("dialog[open]").pop() || $$("#queueMenu, .popover, [data-overlay], #queuePanel, #tvWhoPin").filter((el) => !el.closest("[hidden]") && tvShown(el)).pop()
   || ($("#gate")?.childElementCount ? $("#gate") : null);
 
 /** on a TV the focus is never on nothing: when a page has just painted, or what held the focus is gone, it lands on what is
@@ -46,7 +46,7 @@ function tvLand(all) {
   }
   if (tvBehind) { const back = all.includes(tvBehind) && tvBehind; tvBehind = null; if (back) return back.focus({ preventScroll: true }); }
   if ($("#view > .note.wait")) return; // the page isn't here yet
-  if (tvSpot && tvSpot.n === history.state?.n && !tvSpot.el.isConnected) { // it was taken out or drawn again: the nearest thing to where it was
+  if (tvSpot?.x != null && tvSpot.n === history.state?.n && !tvSpot.el.isConnected) { // it was taken out or drawn again: the nearest thing to where it was
     const far = (el) => { const r = el.getBoundingClientRect(); return Math.hypot(r.left - tvSpot.x, r.top + scrollY - tvSpot.y); };
     const near = all.filter((el) => el.closest(tvSpot.view ? "#view" : "#view, #pages")).sort((a, b) => far(a) - far(b))[0];
     if (near) { near.focus({ preventScroll: true }); return tvShow(near); }
@@ -63,9 +63,15 @@ document.addEventListener("focusin", (e) => {
   if (e.target !== tvSlider) tvGrip(null);
   if (e.target !== tvWritten) tvWritten = null;
   if (e.target.matches(TV_TEXT)) e.target.inputMode = "none"; // the TV's own keyboard would come up at a touch of the arrows: OK opens Parlor's (tvKeyboard)
-  const r = e.target.getBoundingClientRect();
-  tvSpot = { n: history.state?.n, el: e.target, view: !!e.target.closest("#view"), x: r.left, y: r.top + scrollY };
+  tvSpot = { n: history.state?.n, el: e.target, view: !!e.target.closest("#view") };
 });
+
+/** where that is on the page, measured in a quiet moment (tvscreens.js): in the press itself it would have the page laid out twice */
+function tvMeasure() {
+  if (!tvSpot || tvSpot.x != null || !tvSpot.el.isConnected) return;
+  const r = tvSpot.el.getBoundingClientRect();
+  Object.assign(tvSpot, { x: r.left, y: r.top + scrollY });
+}
 
 let tvLeft = null; // what had the focus when Left went to the menu: Right goes back to it
 const TV_ROWS = ".jstrip, .pstrip, .strip, .vstrip, .people, .gshelf";
@@ -199,7 +205,7 @@ function tvMediaKey(name) {
   }
   const press = {
     MediaPlayPause: () => tvDo({ cmd: "toggle" }), MediaPlay: () => tvDo({ cmd: "play" }), MediaPause: () => tvDo({ cmd: "pause" }),
-    MediaStop: () => (film ? tvBack() : tvDo({ cmd: "stop" })), MediaRewind: () => jump(-30), MediaFastForward: () => jump(30),
+    MediaStop: () => tvDo({ cmd: "stop" }), MediaRewind: () => jump(-30), MediaFastForward: () => jump(30),
     MediaTrackNext: () => tvDo({ cmd: "skip", by: 1 }), MediaTrackPrevious: () => tvDo({ cmd: "skip", by: -1 }),
     ChannelUp: () => tvPage("up"), ChannelDown: () => tvPage("down"), Subtitle: () => film && tvSubtitles(),
   }[name];
@@ -362,7 +368,7 @@ function tvDo(m) {
       if (m.key !== "home" && tvScreenKey(m.key)) break; // a screen with its own keys: Home's rows, the player (tvhome.js)
       if (m.key === "back") tvBack();
       else if (m.key === "home") go("#/");
-      else if (m.key === "enter") tvOk(document.activeElement);
+      else if (m.key === "enter") { tvMeasure(); tvOk(document.activeElement); }
       else tvMove(m.key);
       break;
     case "toggle": if (!p) tvStart(); else p.paused ? tvPlay(p) : p.pause(); break;
@@ -384,7 +390,7 @@ function tvDo(m) {
     case "sleep": tvSleepEnd = m.by < 0; tvSleep = m.by > 0 ? Date.now() + m.by * 60e3 : 0; if (tvSleepEnd) tvDoze(tvPlayer()); break; // in so many minutes; under 0: when what plays ends
     case "type": tvAwake(); tvType(m.text || "", m.key === "enter"); break;
     case "cast": tvCast(m.cast || {}); break;
-    case "stop": p?.pause(); dockStop(); break;
+    case "stop": p?.pause(); dockStop(); if (tvBox()) tvBack(); break; // a film is left, its place kept
   }
   if (m.key === "enter") setTimeout(tvLand, 80); // what was pressed is gone (Stay here, a closed question): the focus goes on to what is there
   tvActed(m, t0);

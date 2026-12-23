@@ -343,7 +343,7 @@ function tvScreenKey(key) {
   if (tvLayer()) return false; // what lies over the page has the keys: the arrows walk it, Back closes it
   return tvPlayerKey(key) || tvDockKey(key) || tvRailKey(key) || tvhKey(key);
 }
-setInterval(() => { if (onTv() && !$("#tvIdle")) tvLand(); }, 400); // what changes the page without a key (an answer that came late, a film's end, a phone) loses the focus for a moment, not for good
+setInterval(() => { if (onTv() && !$("#tvIdle")) { tvLand(); tvMeasure(); } }, 400); // what changes the page without a key (an answer that came late, a film's end, a phone) loses the focus for a moment, not for good
 
 /* ---------- Who's watching: the people this TV can act as (tv.py); picked, the TV starts again as them ---------- */
 
