@@ -332,7 +332,7 @@ dialog.sheet p { margin: 6px 0 0; } dialog.sheet .dim { font-size: var(--t-s); }
 @media (max-width: 899px) {
   body:not(.tv) .detail.pic { padding-top: min(52vw, 46vh); }
   body:not(.tv) .detail.pic::before { height: min(72vw, 62vh); background: var(--photo) center 25% / cover; -webkit-mask-image: linear-gradient(#000 45%, rgb(0 0 0 / .55) 68%, transparent); mask-image: linear-gradient(#000 45%, rgb(0 0 0 / .55) 68%, transparent); }
-  body:not(.tv) .detail.pic .d-txt { margin: -44px calc(-1 * var(--edge)) 0; padding: 44px var(--edge) 0; background: linear-gradient(transparent, color-mix(in oklab, var(--bg) 78%, transparent) 46px, var(--bg)); } /* the words' own ground: any picture, dark or light */
+  body:not(.tv) .detail.pic .d-txt { margin: -44px calc(-1 * var(--edge)) 0; padding: 44px var(--edge) 0; background: linear-gradient(transparent, color-mix(in oklab, var(--bg) 78%, transparent) 46px, var(--bg)); box-shadow: 0 var(--s4) 0 var(--bg); } /* the words' own ground: any picture, dark or light, down to the buttons */
   body:not(.tv) .detail.pic .art { display: none; } /* the wide picture is the film's face here */
   body:not(.tv) .detail.own { grid-template: "art txt" "more more" / 124px minmax(0, 1fr); padding-top: calc(var(--bar-h) + var(--safe-t) + var(--s2)); }
   body:not(.tv) .detail.own::before { background: linear-gradient(color-mix(in oklab, var(--tint) 55%, var(--bg)), var(--bg)); }

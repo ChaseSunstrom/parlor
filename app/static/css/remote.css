@@ -9,8 +9,8 @@
 .dot.on { background: var(--ok); opacity: 1; }
 /* a person's round picture: their initial on a colour of their own */
 .avatar { display: inline-grid; place-items: center; flex: none; width: 2.4em; height: 2.4em; border-radius: 50%; font-weight: 800; color: var(--on-accent); background: oklch(.82 .13 calc(var(--h) * 1deg)); }
-.who { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
-.who:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+button.who { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
+button.who:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ---------- a list of TVs: the row is its remote, what else it can do is behind its ⋯ */
 .tvs-page { max-width: 720px; } @media (min-width: 900px) { .tvs-page { margin: 0; } }
@@ -44,7 +44,7 @@
 .rothers select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; } .rothers select option { background: var(--raise); color: var(--text); } .rothers:focus-within { outline: 3px solid var(--accent); outline-offset: -2px; }
 .rhead .icon-btn { margin-right: -10px; }
 .rhead .dot { flex: none; margin: 0 4px 0 2px; }
-.who .avatar { font-size: .875rem; }
+button.who .avatar { font-size: .875rem; }
 .remote [data-r], .remote .pad { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }  /* a press acts at the touch: it is never the start of a scroll */
 .remote:is(.off, .held) :is(.pad, .rkeys, .rplay, .rvol) { opacity: .45; }  /* off, or someone else has it: a press still says so */
 .remote.idle:not(.off, .held) .rplay { opacity: .5; }

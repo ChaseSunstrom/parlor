@@ -46,10 +46,10 @@
 .addline .why { flex-basis: 100%; }
 label.pickfile { cursor: pointer; }
 /* facts: a name, what it is; an address or a folder breaks where it must */
-.facts { margin: var(--s3) 0 0; }
-dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s4); font-size: .9375rem; }
-dl.facts dt { color: var(--dim); }
-dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+.settings .facts { margin: var(--s3) 0 0; }
+.settings dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s4); font-size: .9375rem; }
+.settings dl.facts dt { color: var(--dim); }
+.settings dl.facts dd { margin: 0; overflow-wrap: anywhere; }
 .settings p a { color: var(--accent-ink); font-weight: 600; }
 .settings code { font-size: .92em; overflow-wrap: anywhere; }
 /* keys, devices, services */

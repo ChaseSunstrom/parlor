@@ -7,7 +7,7 @@ const vm = require("vm");
 const dir = path.join(__dirname, "..", "app", "static", "js");
 const src = (f) => fs.readFileSync(path.join(dir, f), "utf8");
 const load = (extra = "") => vm.runInNewContext(`${src("nav.js")}\n${extra}\n({ NAV, navAt, sideHtml, tabsHtml, subnavHtml })`,
-  { ICON: new Proxy({}, { get: (_, k) => `<i data-icon="${String(k)}"></i>` }), tvMe: null, esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
+  { ICON: new Proxy({}, { get: (_, k) => `<i data-icon="${String(k)}"></i>` }), tvMe: null, TV_MODE: false, esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) });
 const { NAV, navAt, sideHtml, tabsHtml, subnavHtml } = load();
 
 // every link in the nav opens a real page

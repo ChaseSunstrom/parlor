@@ -130,7 +130,7 @@ body:not(.tv) dialog.sheet.queue::before { flex: none; margin-bottom: 0; }
 #torError[hidden] { display: none; }
 
 /* ---------- on a TV: a row's words and its button are a stop each; the ring round the words has room */
-body.tv .reqs { max-width: 980px; } body.tv .reqs li { min-height: 96px; }
+body.tv .reqs { max-width: none; } body.tv .reqs li { min-height: 96px; }
 body.tv .reqs a.t { margin: -4px -8px; padding: 4px 8px; border-radius: 8px; font-size: var(--t-m); } body.tv .reqs .icon-btn { width: 52px; height: 52px; background: var(--tone); color: var(--text); } body.tv .reqs .acts { margin: 0; gap: 14px; padding-right: 8px; }
 body.tv .askfind { width: auto; min-height: 56px; margin: 14px 0; padding: 0 28px 0 22px; color: var(--text); }
 body.tv .askmiss, body.tv .askwhom { font-size: var(--t-m); min-height: 64px; } body.tv .askwhom { width: fit-content; }

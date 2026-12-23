@@ -7,8 +7,11 @@
 let tvKnown = [], tvSets = []; // this account's paired TVs; the TV sets that play a film in their own player (cast.py)
 
 /** after sign-in, on anything but a TV: which TVs there are, so On TV shows where it can do something */
+let tvHeard = 0; // how often the list was read since: a slow first answer never wipes out a TV paired meanwhile
 async function remoteBoot() {
-  [tvKnown, tvSets] = await Promise.all([api("/api/tv").then((r) => r.tvs, () => []), api("/api/tv/hw").then((r) => r.sets.filter((x) => x.plays), () => [])]);
+  const heard = tvHeard, [tvs, sets] = await Promise.all([api("/api/tv").then((r) => r.tvs, () => []), api("/api/tv/hw").then((r) => r.sets.filter((x) => x.plays), () => [])]);
+  if (heard === tvHeard) tvKnown = tvs;
+  tvSets = sets;
   document.querySelectorAll(".ontv").forEach((b) => { b.hidden = !(tvKnown.length || tvSets.length); });
   tvBar();
 }
@@ -21,6 +24,7 @@ async function showTvs(t, [id, all] = []) {
   const { tvs } = await api("/api/tv");
   if (t !== ticket) return;
   tvKnown = tvs;
+  tvHeard++;
   tvBar();
   const now = (x) => (!x.online ? "Off, or not showing Parlor" : x.state?.title ? `${x.state.playing ? "Playing" : "Paused"}: ${x.state.title}` : "On");
   paint(t, `<section class="home"><h1>TVs</h1></section><div class="wrap tvs-page">
@@ -88,7 +92,10 @@ function tvAdd(code = "", fresh = false) {
       d.close();
       toast(`${r.name} is yours: it signs in by itself in a moment`);
       remoteBoot(); // known at once: On TV and Play on TV show everywhere
-      setTimeout(() => /^#\/tvs($|\/pair)/.test(location.hash) && (location.hash === "#/tvs" ? route() : location.replace("#/tvs")), 2500);
+      setTimeout(() => { // the TV has signed in by now, and only then is it in the list: wherever this phone is, it hears of it
+        if (/^#\/tvs($|\/pair)/.test(location.hash)) location.hash === "#/tvs" ? route() : location.replace("#/tvs");
+        else remoteBoot();
+      }, 2500);
     } catch (err) { said(err.message); }
   });
 }
@@ -210,7 +217,7 @@ async function showRemote(t, id, everyone) {
       : !on ? "Off" : !s.page ? "On, starting" : r.lag > 400 ? "On, slow to answer" : "On";
     $("#rAs").textContent = on && !r.lost && r.as ? ` · ${r.as} is watching` : "";
     $("#rLag").textContent = r.lag == null ? "" : `It answers in ${r.lag < 1000 ? `${r.lag} ms` : `${(r.lag / 1000).toFixed(1)} s`}.`;
-    $("#rWhere").textContent = !on ? "" : s.title ? (s.waiting ? "Loading…" : s.playing ? "Playing" : "Paused") : `On its screen: ${tvPlace(at)}`;
+    $("#rWhere").textContent = !on ? "" : s.title ? (s.waiting ? "Loading…" : s.playing ? "Playing" : "Paused") : `On its screen${f?.title === tvPlace(at) ? "" : `: ${tvPlace(at)}`}`;
     $("#rTitle").textContent = on || s.title ? s.title || f?.title || "Nothing playing" : "";
     $("#rBy").textContent = !on && x ? "It is off, or not showing Parlor. It comes back here by itself." : s.by || (f && f.kind) || "";
     $("#rLine").hidden = !s.title;
@@ -644,6 +651,7 @@ function tvBar() {
     else if (m.type === "gone") { tvs = tvs.filter((y) => y !== x); tvLock(`tv${x.id}`, null); }
     else return;
     tvKnown = tvs;
+    tvHeard++;
     for (const y of tvs) tvLock(`tv${y.id}`, tvNow(y), tvActs(y.id));
     const on = tvs.find((x) => x.online && x.state?.title);
     if (!byId("tvBar")) document.body.insertAdjacentHTML("beforeend", `<div class="tvbar" id="tvBar" hidden><i class="tvbar-at"></i><a><span class="tvbar-art">${ICON.screen}<img alt="" hidden></span><span><b></b><small></small></span></a><button class="icon-btn"></button></div>`);

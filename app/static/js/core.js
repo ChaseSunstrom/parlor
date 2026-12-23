@@ -296,6 +296,8 @@ const paint = (t, html) => {
   const hid = $("#pages").hidden;
   $("#pages").hidden = !html.includes(ROW);
   if (hid && html.includes(ROW)) rowInView();
+  const at = navAt(location.hash, current);
+  $("#back").hidden = atRoot(at) && (innerWidth >= 900 || html.includes(ROW) || at.own || location.hash.length < 3); // on a phone a page with neither its section's row nor Back would be a dead end
   barTitle(html);
   if (paint.t === t || keepScroll || document.body.classList.contains("tv") || html.includes('class="reader"')) return; // a page rises in once, as it first opens: not
   // as it redraws in place (keepScroll), not on a TV (its chip is slow), not a book's reader (fixed, and epub.js measures it at once)
@@ -352,7 +354,7 @@ async function route() {
   if (depth == null) for (const n of places.keys()) if (n > hops) places.delete(n); // a new way on: what lay ahead is gone
   here = location.hash;
   current = entry.section;
-  document.body.dataset.section = current;
+  document.body.dataset.section = navAt(location.hash, current).group === "you" ? "settings" : current; // the accent: everything under You is You's, a video's history too
   if (history.state?.n == null) history.replaceState({ ...history.state, n: ++hops }, ""); else hops = history.state.n; // how deep in Parlor this page is: Back never leaves it
   drawNav();
   input.placeholder = SECTIONS[current] || SECTIONS.home;

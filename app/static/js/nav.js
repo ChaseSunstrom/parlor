@@ -38,8 +38,8 @@ function navAt(hash, section) {
   return { group, href: own ? null : best?.href ?? null, own, under: !!best?.under };
 }
 
-/** a group's pages. A TV adds phones where a phone adds TVs: the same place in the menu, its own page */
-const pagesOf = (g) => (g.pages || []).map((p) => (p[1] === "#/tvs" && tvMe ? ["Add a remote", "#/tvremote", "Work this TV from your phone", "screen"] : p));
+/** a group's pages. A TV adds phones where a phone adds TVs: the same place in the menu, its own page; and it keeps nothing on itself */
+const pagesOf = (g) => (g.pages || []).filter((p) => !(TV_MODE && p[1] === "#/offline")).map((p) => (p[1] === "#/tvs" && (tvMe || TV_MODE) ? ["Add a remote", "#/tvremote", "Work this TV from your phone", "screen"] : p));
 const isHere = (href, at) => href === at.href || (href === "#/tvremote" && at.href === "#/tvs");
 
 const groupHref = (g) => g.href || g.pages[0][1];

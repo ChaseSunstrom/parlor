@@ -828,7 +828,7 @@ document.addEventListener("click", (e) => {
   const more = e.target.closest("[data-tiles-more]");
   if (!more) return;
   const row = more.parentElement;
-  sheet({ title: $("#view h1")?.textContent || "More", items: $$(".behind", row).filter((x) => !x.hidden).map((x) => [$(".i", x)?.outerHTML || FICON.none, x.title && !x.matches("[data-later]") ? x.title : x.textContent.trim(), () => x.click()]) });
+  sheet({ title: $("#view h1")?.textContent || "More", items: $$(".behind", row).filter((x) => !x.hidden).map((x) => [$(".i", x)?.outerHTML || FICON.none, x.title && !x.matches("[data-later]") ? x.title.replace(/ \([A-Z]\)$/, "") : x.textContent.trim(), () => x.click()]) });
 });
 
 /** on a phone the bar's name waits until the page's own has gone under it: a page is named once */

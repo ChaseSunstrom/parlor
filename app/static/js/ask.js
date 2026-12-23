@@ -100,13 +100,13 @@ function askRow(k, x) {
 /** what an admin picks from: a release a line, its whole name to read */
 const askPicks = new Map();
 function pickRelease(k, x) {
-  const d = sheet({ label: "Pick a release", html: `<div class="sheet-head"><strong>Pick a release</strong></div><div class="sheet-list gpicks">${x.picks.map((p, i) => `<button class="mpick" data-pick="${i}">
+  const d = sheet({ label: "Pick a release", html: `<div class="sheet-head"><strong>Pick a release</strong></div><div class="sheet-list gpicks">${x.picks.map((p, i) => `<button class="mpick" data-release="${i}">
       <span><b>${esc(p.title)}</b><small>${esc([p.size ? bytes(p.size) : "", p.seeders != null ? plural(p.seeders, "seeder") : "", p.indexer, (p.kind || "").replace("_", " ")].filter(Boolean).join(" · "))}</small>${p.sure ? `<small class="sure-one">${ICON.ok}Passes every check</small>` : ""}</span></button>`).join("")}</div>` });
   d.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-pick]");
+    const b = e.target.closest("[data-release]");
     if (!b) return;
     d.close();
-    askAgain(k, x.id, "pick", "Downloading that one", { pick: +b.dataset.pick, title: x.picks[+b.dataset.pick].title });
+    askAgain(k, x.id, "pick", "Downloading that one", { pick: +b.dataset.release, title: x.picks[+b.dataset.release].title });
   });
 }
 async function askAgain(k, id, what, said, body) {

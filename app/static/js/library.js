@@ -73,7 +73,7 @@ const smallArt = (src) => (src || "").replace(/maxWidth=\d+/, "maxWidth=128");
 /** a row that didn't come, where it would have been: "couldn't load" isn't "nothing there" */
 const shelfFailed = (title) => `<div class="shelf-head"><h2>${esc(title)}</h2></div><p class="row-failed">Couldn't load this just now. <button class="ghost small" data-again>Try again</button></p>`;
 document.addEventListener("click", (e) => {
-  if (e.target.closest("[data-again]")) { keepScroll = true; route(); }
+  if (e.target.closest(".row-failed [data-again]")) { keepScroll = true; route(); }
   const swap = e.target.closest("a[data-swap]"); // the same kind of page beside this one (another season): Back leaves them all at once
   if (!swap || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
   e.preventDefault();
