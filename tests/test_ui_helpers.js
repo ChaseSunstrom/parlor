@@ -134,7 +134,7 @@ console.log("only Parlor's own files ok");
   let undo;
   const ctx = { del: (u) => (calls.push(u), Promise.resolve()), post: (u, b) => (calls.push([u, b.video.id, b.position]), Promise.resolve()), forgetLast() {}, route() {}, toast: (_, act) => { undo = act; } };
   require("vm").runInNewContext(grab(home, "const hhVideo =", ";\n") + grab(home, "function hhForget", "\n}\n") + "this.hhForget = hhForget;", ctx);
-  ctx.hhForget({ id: "vid1", title: "A" }, 300, { remove() {}, parentElement: { insertBefore() {} } }).then(() => undo[1]()).then(() => {
+  ctx.hhForget({ id: "vid1", title: "A" }, 300, { remove() {}, parentElement: { isConnected: true, insertBefore() {} } }).then(() => undo[1]()).then(() => {
     assert.strictEqual(JSON.stringify(calls), JSON.stringify(["/api/me/history/vid1", ["/api/me/history", "vid1", 300]]), "from Home a video leaves the history, and Undo puts it back where it was");
   }).catch((err) => { console.error(err); process.exit(1); });
   assert.ok(grab(watch, "async function ytContinue", "\n}\n").includes("forget: true"), "and its own page");

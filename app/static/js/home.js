@@ -160,8 +160,7 @@ async function showDashboard(t) {
 /* You: your lists, what this device and this Parlor keep, and settings, in one place (the phone's "more" page) */
 async function showYou(t) {
   const tile = ([label, href, note, icon]) => `<a class="you-tile" href="${href}"><span class="ic">${ICON[icon || "user"]}</span><span><b>${esc(label)}</b><small>${esc(note || "")}</small></span></a>`;
-  const pages = NAV.find((g) => g.key === "you").pages.filter(([, href]) => !(onTv() && href === "#/offline")) // a TV keeps nothing on itself
-    .map((p) => (p[1] === "#/tvs" && onTv() ? ["Add a remote", "#/tvremote", "Work this TV from your phone", "screen"] : p)); // a TV adds phones; a phone adds TVs
+  const pages = pagesOf(NAV.find((g) => g.key === "you")).filter(([, href]) => !(onTv() && href === "#/offline")); // a TV keeps nothing on itself
   const tabs = $$(".nav a").map((a) => a.dataset.nav), rest = NAV.filter((g) => g.key !== "you" && tabs.length && !tabs.includes(g.key)); // a section with no tab of its own is found here
   paint(t, `<section class="home"><h1>${esc(ME?.name || "You")}</h1></section>
     <div class="wrap"><div class="you-grid">${pages.map(tile).join("")}${rest.map((g) => tile([g.label, groupHref(g), "", g.icon])).join("")}
