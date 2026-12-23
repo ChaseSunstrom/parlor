@@ -13,7 +13,7 @@ button.who { display: grid; place-items: center; flex: none; width: 44px; height
 button.who:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ---------- a list of TVs: the row is its remote, what else it can do is behind its ⋯ */
-.tvs-page { max-width: 720px; } @media (min-width: 900px) { .tvs-page { margin: 0; } }
+.tvs-page { max-width: 720px; } @media (min-width: 900px) { .tvs-page { margin: 0; } } .tvs-page:has(> .nothing) { max-width: none; }
 .tvs-page > .ghost { margin-top: var(--s4); }
 .tvrows { list-style: none; margin: var(--s2) 0 0; padding: 0; }
 .tvrows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
