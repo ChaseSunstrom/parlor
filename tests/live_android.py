@@ -88,9 +88,9 @@ mkdir -p /tmp/avd/p.avd
 printf 'avd.ini.encoding=UTF-8\\npath=/tmp/avd/p.avd\\ntarget=android-34\\n' > /tmp/avd/p.ini
 printf '%s\\n' image.sysdir.1=system-images/android-34/google_apis/x86_64/ abi.type=x86_64 hw.cpu.arch=x86_64 hw.cpu.ncore=2 \\
   hw.ramSize=2048 hw.lcd.width=1080 hw.lcd.height=2340 hw.lcd.density=440 hw.keyboard=yes hw.gpu.enabled=yes \\
-  hw.gpu.mode=swiftshader_indirect disk.dataPartition.size=4G > /tmp/avd/p.avd/config.ini
+  hw.gpu.mode=swangle_indirect disk.dataPartition.size=4G > /tmp/avd/p.avd/config.ini
 # -HardwareDecoder: a film is decoded by Android itself; the emulator's own decoder now and then hangs the whole of it
-/opt/android-sdk/emulator/emulator -avd p -feature -HardwareDecoder -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on \\
+/opt/android-sdk/emulator/emulator -avd p -feature -HardwareDecoder -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -accel on \\
   -memory 2048 -cores 2 -ports {CONSOLE},{CONSOLE + 1} > /tmp/emu.log 2>&1 &
 export ANDROID_SERIAL=emulator-{CONSOLE}
 adb wait-for-device
@@ -335,7 +335,11 @@ try:
     tab.call("Runtime.evaluate", expression="fullToggle(document.querySelector('.player'), document.querySelector('#jfVideo'))", userGesture=True)
     time.sleep(4)
     wide = tab.js("[screen.width, screen.height, !!document.fullscreenElement]")
-    bars = adb("shell", "dumpsys window | grep -E 'InsetsSource.*type=statusBars.*visible=true' | head -1")
+    for _ in range(10):  # a busy PC is slow to turn the screen
+        bars = adb("shell", "dumpsys window | grep -E 'InsetsSource.*type=statusBars.*visible=true' | head -1")
+        if not bars.strip():
+            break
+        time.sleep(1)
     (OUT / "3c-full.png").write_bytes(subprocess.run(["docker", "exec", "-e", f"ANDROID_SERIAL=emulator-{CONSOLE}", NAME, "adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(3)
