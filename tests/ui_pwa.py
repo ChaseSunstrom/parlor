@@ -291,7 +291,7 @@ with sync_playwright() as pw:
     page.evaluate("jfVideo.currentTime = 8")
     page.wait_for_function("jfVideo.currentTime > 8.3 && !jfVideo.paused", timeout=10000)
     page.evaluate("jfVideo.pause()")  # its place is kept at 8 s (the film is 12 s long)
-    page.select_option("#jfSubs", "0")
+    page.evaluate("jfSubs.value = '0'; jfSubs.dispatchEvent(new Event('change'))")  # the list is behind Options (tests/ui_players.py opens it)
     page.wait_for_function("jfVideo.textTracks[0]?.activeCues?.length === 1", timeout=10000)
     cue = page.evaluate("jfVideo.textTracks[0].activeCues[0].text")
     page.screenshot(path=str(OUT / "offline-film-desk.png"))
@@ -333,7 +333,7 @@ with sync_playwright() as pw:
     page.wait_for_selector("#deviceText", timeout=30000)
     checks["back online the bar goes and Parlor carries on"] = "Install" in page.inner_text("#deviceText") or "browser" in page.inner_text("#deviceText")
 
-    # the phone: the queue is a sheet over the dock, no sideways scroll
+    # the phone: the queue is part of the whole player, over all of the screen, no sideways scroll
     phone = b.new_context(viewport={"width": 390, "height": 844}, color_scheme="dark", is_mobile=True, has_touch=True)
     phone.add_cookies(ctx.cookies())
     pp = phone.new_page()
@@ -352,11 +352,8 @@ with sync_playwright() as pw:
     pp.wait_for_timeout(500)
     pp.screenshot(path=str(OUT / "queue-phone.png"))
     box = pp.locator("#queuePanel").bounding_box()
-    print("phone sheet:", box, pp.locator("#dock").bounding_box(), pp.evaluate("[document.documentElement.scrollWidth, innerWidth]"))
-    dock = pp.locator("#dock").bounding_box()  # the dock floats off the edges on a phone (T-0203), and the sheet with it
-    checks["on a phone the queue is a sheet above the dock, as wide as it, no sideways scroll"] = (
-        pp.evaluate("document.documentElement.scrollWidth <= innerWidth + 1") and box["width"] >= dock["width"] - 1
-        and box["y"] + box["height"] <= dock["y"])
+    checks["on a phone the song's bar opens all that plays, over the whole screen, no sideways scroll"] = (
+        pp.evaluate("document.documentElement.scrollWidth <= innerWidth + 1 && queuePanel.scrollWidth <= innerWidth + 1") and box == {"x": 0, "y": 0, "width": 390, "height": 844})
     b.close()
 
     # on plain http at a name other than this computer, Settings says install and offline need https, and no worker runs

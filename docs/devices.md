@@ -30,7 +30,7 @@ The Android app (below) works over plain http too.
 
 ## The queue
 
-Every song's and album's **⋯** has **Play next** and **Add to queue**. The queue button in the player shows it.
+Every song's and album's **⋯** has **Play next** and **Add to queue**. The queue button in the player shows it. On a phone a tap on the song's bar, or a swipe up, opens all that plays: the cover, a line to move along, previous and next, shuffle, repeat and the queue; a drag down or Back closes it.
 
 - **Reorder**: drag a song by its grip, or move it with the arrow keys.
 - **Remove**: take a song out.

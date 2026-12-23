@@ -18,11 +18,11 @@ The player streams through your server:
 - **Separate streams**: YouTube serves HD video and audio separately, and its stream links only work from the address that asked for them. Parlor fetches both, in byte ranges, and the player keeps them in step.
 - **What works**: seeking, quality changes (144p to 4K, HDR when your browser can show it), captions, playback speed, picture-in-picture and your system's media keys.
 
-- **SponsorBlock**: sponsors, self-promotion and "like and subscribe" segments are skipped (with Undo), and the seek bar shows every marked segment, the chapters and YouTube's "most replayed" curve. Choose categories in Settings. Lookups use a hash prefix, so SponsorBlock never learns which video you're watching.
+- **SponsorBlock**: sponsors, self-promotion and "like and subscribe" segments are skipped (with Undo), and the seek map under the picture shows every marked segment, the chapters and YouTube's "most replayed" curve (drag along it, or press where you want to be). Choose categories in Settings. Lookups use a hash prefix, so SponsorBlock never learns which video you're watching.
 - **Resume**: videos pick up where you left off, on any device.
 - **Keys**: Space or K to play and pause, J and L to skip 10 s, ← and → for 5 s, ↑ and ↓ for volume, M to mute, F for full screen, T for theater mode, I for the small player, C for captions, < and > for speed, 0–9 to jump, Shift+N for the next video, / to search.
-- **Small, in the corner**: leave a film or video while it plays and it keeps playing small in the bottom-right corner as you use the rest of Parlor. Its buttons pause it, put it back full size on its own page (Back does too) and close it, which stops it and keeps its place. The corner-picture button beside full screen, or I, does it on purpose; on a TV that button is the only way, since Back leaves a film there.
-- **Full screen**: the button on the picture's top right (it shows when the pointer moves), F or Esc leaves it.
+- **Small**: leave a film or video while it plays and it goes on small as you use the rest of Parlor: on a phone a bar above the tabs (tap it to go back, swipe it away to stop), on a computer a window you can drag to any corner (a click goes back). Closing it stops it and keeps its place. **Small**, or I, does it on purpose. On a TV, Back leaves a film.
+- **Full screen**: the button on the picture. A phone turned on its side while a film plays fills its screen by itself, and turned back leaves it. The arrow at the top left, F or Esc leaves it too.
 - **Live streams** play here too, with going back and Go live: see [Live](#live).
 
 ## Browsing

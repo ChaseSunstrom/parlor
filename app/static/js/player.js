@@ -784,6 +784,9 @@ function filmOptions(tools, anchor, title = "") {
     return d;
   };
   const lists = $$("select", tools).filter((x) => !x.hidden && !x.disabled && x.options.length > 1);
+  const video = document.querySelector("#view .player video"), away = []; // what the browser's own controls had: the film in a window over other apps, or on an Apple TV
+  if (video && document.pictureInPictureEnabled && !NATIVE) away.push(["In a window over other apps", () => video.requestPictureInPicture().catch(() => toast("This browser won't do that for this one"))]);
+  if (video?.webkitShowPlaybackTargetPicker && window.WebKitPlaybackTargetAvailabilityEvent) away.push(["AirPlay", () => video.webkitShowPlaybackTargetPicker()]);
   const choose = (sel) => {
     const now = sel.selectedIndex;
     const d = open(sel.getAttribute("aria-label"), [...sel.options].map((o, i) => [i === now ? ICON.ok : FICON.none, o.text, () => { sel.selectedIndex = i; sel.dispatchEvent(new Event("change", { bubbles: true })); }]));
@@ -793,6 +796,7 @@ function filmOptions(tools, anchor, title = "") {
   };
   open(title || "Options", [
     ...lists.map((sel) => [FICON.none, sel.getAttribute("aria-label"), () => choose(sel), false, sel.dataset.now ?? sel.options[sel.selectedIndex]?.text ?? ""]),
+    ...away.map(([name, go_]) => [FICON.none, name, go_]),
     ...$$("[data-opt]", tools).filter((x) => !x.hidden).map((x) => [FICON.none, x.textContent.trim(), () => x.click(), false, x.hasAttribute("aria-pressed") ? (x.getAttribute("aria-pressed") === "true" ? "On" : "Off") : ""]),
   ]).classList.add("bare");
 }
