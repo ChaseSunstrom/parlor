@@ -49,6 +49,7 @@ import activity
 import stack
 import thin
 import vault
+import wal
 import yt
 
 log = logging.getLogger("parlor")
@@ -170,6 +171,8 @@ async def guard(request: Request, call_next):
     path = request.url.path
     if path.startswith(("/api/", "/music/api/", "/rest/", "/qbit/", "/games/", "/cast/")) and not security.is_open(path):
         return errors.answer(423, "Parlor is locked: enter the passphrase")
+    if wal.stopped and path.startswith(("/api/", "/music/", "/rest/", "/qbit/", "/games/", "/cast/", "/hooks/", "/lookup/")) and path != "/api/health":
+        return errors.answer(503, wal.stopped, "database_stopped", "")
     if path.startswith(("/api/", "/music/api/")) and (key := request.headers.get("x-api-key") or _bearer(request)):
         # another program, with an API key: no cookies are involved, so no cross-site header is needed either
         user, refused = await anyio.to_thread.run_sync(api.user_for_key, key, request.method, path)
@@ -217,6 +220,8 @@ def _bearer(request: Request) -> str:
 
 @app.exception_handler(Exception)
 def failed(_: Request, exc: Exception):
+    if isinstance(exc, wal.Stopped):
+        return errors.answer(503, str(exc), "database_stopped", "")
     log.exception("request failed")
     return errors.answer(500, "Something went wrong on the server; its log has the details.")
 
@@ -297,6 +302,7 @@ def start():
     auth.purge()  # sessions nobody came back to
     vault.lock_down(core.DATA)
     private.sweep()  # what a crash mid-change left behind
+    core.start_watch()  # the database's WAL is where it belongs, looked at every few seconds
     core.start_backups()  # a copy of the database each night, the last 7 kept
     music.others_busy = yt.busy  # music's yt-dlp update waits for video downloads too
     yt.heal_soon = music.heal_soon  # one yt-dlp healer for both

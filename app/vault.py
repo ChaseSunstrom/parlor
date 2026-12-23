@@ -213,6 +213,13 @@ def connect(path: Path, **kw):
     return conn
 
 
+def connect_copy(path: Path):
+    """A copy of Parlor's database, encrypted or plain as it is, to look whether it is whole."""
+    with open(path, "rb") as f:
+        plain = f.read(16) == PLAIN
+    return sqlite3.connect(path) if plain else _keyed(sqlcipher.connect(str(path)))
+
+
 def _tables(conn):
     names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
     return {n: conn.execute(f'SELECT count(*) FROM "{n}"').fetchone()[0] for n in names}
@@ -294,7 +301,7 @@ def read(path: Path) -> bytes:
         raise WrongKey(f"{path.name} can't be opened with this key") from exc
 
 
-OWN = ("yeerr.db", "yeerr.db-wal", "yeerr.db-shm", "yeerr.db.plain-backup", "yt-downloads.json", "cookies", "cache", "covers", "backups", "key")
+OWN = ("yeerr.db", "yeerr.db-wal", "yeerr.db-shm", "yeerr.db.plain-backup", "yt-downloads.json", "cookies", "cache", "covers", "backups", "key", wal.NOTICE)
 
 
 def lock_down(folder: Path):

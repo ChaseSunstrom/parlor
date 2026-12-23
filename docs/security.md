@@ -36,15 +36,16 @@ Everything Parlor itself writes is encrypted at rest, all with one random 256-bi
   - After every restart Parlor stays locked, downloads and music apps included, until someone opens it in a browser and enters the passphrase (five wrong ones a minute, then it waits).
   - There's no recovery: forget the passphrase and only a backed-up key opens the data.
   - Turning it off puts the plain key back.
-- **A copy every night**: after 3 am Parlor writes a copy of the database to `backups/yeerr-YYYY-MM-DD.db` in the data folder and keeps the last 7. The copy is encrypted with the same key, so it opens only with `db.key`; back that up as above. To go back to one, stop Parlor and put the file in place of `yeerr.db`. It is on the same disk as the database, so it covers a mistake or a broken file, not a lost disk: copy `backups/` elsewhere for that.
-- **If the database's WAL is deleted**: while Parlor runs, `yeerr.db-wal` and `yeerr.db-shm` sit beside `yeerr.db`, and Parlor writes its newest changes there first. If something deletes them while it runs, Parlor keeps writing to the deleted WAL. Nothing else can read those changes, and a plain restart loses them. Each hour Parlor checks for this, and its log says `yeerr.db-wal was deleted while Parlor runs`. To restart without losing anything:
-  1. Wait until nothing is playing.
-  2. On the server, pause Parlor's process: `kill -STOP <pid of uvicorn>`.
-  3. Copy its WAL out of `/proc`: `ls -l /proc/<pid>/fd` shows `yeerr.db-wal (deleted)`, then `cp /proc/<pid>/fd/<n> /root/yeerr.db-wal`.
-  4. Stop the container (`docker compose stop parlor`).
-  5. Put the copy in the data folder as `yeerr.db-wal`, remove `yeerr.db-shm`, and start Parlor.
+- **A copy every night**: after 3 am Parlor writes a copy of the database to `backups/yeerr-YYYY-MM-DD.db` in the data folder and keeps the last 7. The copy is encrypted with the same key, so it opens only with `db.key`; back that up as above. To go back to one, stop Parlor, put the file in place of `yeerr.db`, and remove `yeerr.db-wal` and `yeerr.db-shm` (they belong to the old file, and would damage this one). It is on the same disk as the database, so it covers a mistake or a broken file, not a lost disk: copy `backups/` elsewhere for that.
+- **If the database's WAL is deleted**: while Parlor runs, `yeerr.db-wal` and `yeerr.db-shm` sit beside `yeerr.db`, and Parlor writes its newest changes there first. Parlor holds a lock that keeps other programs which open the database from deleting them. Nothing stops an `rm` or a cleanup script, so Parlor looks every few seconds.
+  - **It saves itself when it can.** Writing stops, the deleted WAL (Parlor still has it open) is checked together with the database and put back, and Parlor restarts: a few seconds in which nothing answers and what is playing stops. Admins then see one sentence about it in Parlor. With lock at boot on, it waits for the passphrase after that restart.
+  - **It stops when it can't know what is right**: when another program wrote a WAL of its own, or the copy isn't whole. Every page then says that Parlor stopped using its database, and Docker shows the container as unhealthy. The database isn't changed any more, and everything Parlor held is in `recover-<date>-<time>` in the data folder: `yeerr.db`, and the WAL as `yeerr.db-wal` (or `-wal-1`, `-wal-2` when there were two, and `yeerr.db-wal-on-disk` for another program's). To carry on:
+    1. Stop the container (`docker compose stop parlor`), and keep the `recover-` folder.
+    2. Take last night's copy: put `backups/yeerr-YYYY-MM-DD.db` in place of `yeerr.db`, and remove `yeerr.db-wal` and `yeerr.db-shm`.
+    3. Start Parlor. What changed since that night is only in the `recover-` folder, and may be damaged there.
+  - **When a disk is full** Parlor can't save the WAL. Its log says so, and it tries again every half minute: make room, and don't restart it before.
 
-  SQLite reads the WAL back in on its first open.
+  To look at the database yourself, look at a copy from `backups/`.
 - `ENCRYPT=0` keeps a new install plain; a database that's already encrypted stays encrypted and keeps opening with its key.
 - **What it protects against:** a stolen disk, a copied backup or another user on the server reading Parlor's data. It doesn't protect against someone who controls the running server: an admin who changes Parlor's code can read what it opens.
 - **What isn't covered:** the apps' own configs and your media, which Jellyfin, the *arrs and qBittorrent read and write directly. Encrypt the disk they're on instead:

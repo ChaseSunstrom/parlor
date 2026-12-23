@@ -22,6 +22,7 @@ import bookreq  # noqa: E402
 import core  # noqa: E402
 import gamereq  # noqa: E402
 import music  # noqa: E402
+import wal  # noqa: E402
 
 bookreq.start = gamereq.start = lambda: None  # the tests step the request workers themselves: a live one would step in between
 
@@ -32,7 +33,7 @@ def _no_restart():
 
 # a test that turns healing on must never pip-install into the dev venv or end the run (exit 3): tests of them patch their own
 music.update_ytdlp = lambda pre=False: False
-music.restart = _no_restart
+music.restart = wal.restart = _no_restart
 
 H = {"X-Requested-With": "parlor"}
 
