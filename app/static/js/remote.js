@@ -331,8 +331,8 @@ async function showRemote(t, id, everyone) {
     send({ cmd: "type", text: $("#rText").value, key: "enter" }).then((ok) => { if (ok) found("Sent to the TV"); });
   });
   $("#rFound").addEventListener("click", (e) => {
-    const show = e.target.closest("[data-show], [data-season]");
-    if (show) return remoteShow(show.dataset.show || show.dataset.of, show.dataset.season);
+    const show = e.target.closest("[data-rshow], [data-season]");
+    if (show) return remoteShow(show.dataset.rshow || show.dataset.of, show.dataset.season);
     const b = e.target.closest("[data-found]");
     if (!b) return;
     const [kind, item] = b.dataset.found.split(":");
@@ -352,7 +352,7 @@ async function remoteFind(t, q) {
   if (t !== ticket || !box || byId("rText").value.trim() !== q) return; // typed on since
   const items = found?.items || found || [];
   box.hidden = !q || !libraryOpen();
-  box.innerHTML = items.length ? items.map((x) => `<li><button type="button" ${x.type === "Series" ? `data-show="${esc(x.id)}"` : `data-found="jf:${esc(x.id)}"`}>${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : `<i>${esc((x.series || x.name)[0])}</i>`}
+  box.innerHTML = items.length ? items.map((x) => `<li><button type="button" ${x.type === "Series" ? `data-rshow="${esc(x.id)}"` : `data-found="jf:${esc(x.id)}"`}>${x.image ? `<img src="${esc(x.image)}" alt="" loading="lazy">` : `<i>${esc((x.series || x.name)[0])}</i>`}
       <span><b>${esc(x.type === "Episode" ? x.series || x.name : x.name)}</b><small class="dim">${esc([TVH_KIND[x.type], x.type === "Episode" ? [epCode(x), x.name].filter(Boolean).join(" · ") : x.year].filter(Boolean).join(" · "))}</small></span>
       ${x.type === "Series" ? chev(0) : ICON.play}</button></li>`).join("")
     : `<li class="dim">Nothing in the library for “${esc(q)}”. Send searches everything, on the TV.</li>`;

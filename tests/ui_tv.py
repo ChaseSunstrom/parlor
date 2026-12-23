@@ -588,8 +588,8 @@ with sync_playwright() as pw:
         phone.wait_for_function("remote.tv.state.page === '#/' && !remote.tv.state.input", timeout=10000)
         sheet(phone, "#rFind")
         phone.fill("#rText", "Harbour")
-        phone.wait_for_selector(f"#rFound [data-show='{jfs.SERIES}']", timeout=10000)
-        phone.click(f"#rFound [data-show='{jfs.SERIES}']")
+        phone.wait_for_selector(f"#rFound [data-rshow='{jfs.SERIES}']", timeout=10000)
+        phone.click(f"#rFound [data-rshow='{jfs.SERIES}']")
         phone.wait_for_selector(f"#rFound [data-found='jf:{jfs.EP2}']", timeout=10000)
         picker = phone.evaluate("""[[...document.querySelectorAll('#rFound [data-season]')].map((b) => [b.textContent.trim(), b.getAttribute('aria-pressed')]),
           [...document.querySelectorAll("#rFound [data-found^='jf:']")].map((b) => b.querySelector('b').textContent), !!document.querySelector("#rFound [data-found^='item:']")]""")
