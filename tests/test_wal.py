@@ -52,7 +52,7 @@ class Place(unittest.TestCase):
         self.data.mkdir()
         self.db = self.data / "yeerr.db"
         for p in (mock.patch.object(core, "DATA", self.data), mock.patch.object(vault, "KEY_DIR", self.keys),
-                  mock.patch.dict(os.environ, {"ENCRYPT": "1"})):
+                  mock.patch.dict(os.environ, {"ENCRYPT": "1"}), mock.patch.object(core.readable, "last", "")):
             p.start()
             self.addCleanup(p.stop)
         self.end()
@@ -246,11 +246,33 @@ os._exit(9)
 
 
 class Said(Place):
+    def test_health_fails_when_a_query_fails_and_recovers(self):
+        c = env.client()
+        self.assertEqual(c.get("/api/health").json(), {"ok": True})
+        with mock.patch.object(core, "one", side_effect=MemoryError()), self.assertLogs("parlor.core", "ERROR") as said:
+            for _ in range(3):
+                self.assertEqual(c.get("/api/health").status_code, 503)
+        self.assertEqual(len(said.output), 1, "said once, not every 30 seconds")
+        self.assertEqual(c.get("/api/health").status_code, 200)
+
+    def test_health_reads_the_file_not_a_connection_s_memory(self):
+        core.set_setting("a", "1")
+        core.db().execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        self.assertTrue(core.readable())
+        with open(self.db, "r+b") as f:
+            f.write(b"x" * self.db.stat().st_size)
+        self.assertEqual(core.setting("a"), "1", "this connection still remembers")
+        self.assertEqual(env.client().get("/api/health").status_code, 503)
+
+    def test_health_answers_while_parlor_waits_for_its_passphrase(self):
+        with mock.patch.object(vault, "locked", return_value=True):
+            self.assertEqual(env.client().get("/api/health").status_code, 200)
+
     def test_a_stopped_parlor_says_so_in_one_sentence_everywhere(self):
         core.db()
         with mock.patch.object(wal, "stopped", wal.STOPPED):
             c = env.client()
-            for path in ("/api/me", "/api/auth/state", "/music/api/playlists"):
+            for path in ("/api/me", "/api/auth/state", "/music/api/playlists", "/api/health"):
                 r = c.get(path)
                 self.assertEqual((r.status_code, r.json()["detail"]), (503, wal.STOPPED), path)
 

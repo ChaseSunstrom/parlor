@@ -46,6 +46,7 @@ Everything Parlor itself writes is encrypted at rest, all with one random 256-bi
   - **When a disk is full** Parlor can't save the WAL. Its log says so, and it tries again every half minute: make room, and don't restart it before.
 
   To look at the database yourself, look at a copy from `backups/`.
+- **Healthy means the database answers**: `/api/health` asks it a plain question, so a Parlor that can't read its database is unhealthy in `docker ps`, and the log says why once.
 - `ENCRYPT=0` keeps a new install plain; a database that's already encrypted stays encrypted and keeps opening with its key.
 - **What it protects against:** a stolen disk, a copied backup or another user on the server reading Parlor's data. It doesn't protect against someone who controls the running server: an admin who changes Parlor's code can read what it opens.
 - **What isn't covered:** the apps' own configs and your media, which Jellyfin, the *arrs and qBittorrent read and write directly. Encrypt the disk they're on instead:

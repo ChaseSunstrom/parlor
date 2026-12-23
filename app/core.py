@@ -321,6 +321,31 @@ def start_watch():
     threading.Thread(target=loop, daemon=True, name="db-watch").start()
 
 
+def readable() -> bool:
+    """a plain question to the database gets its answer: what every page needs, so what "healthy" means. Asked on this
+    thread's connection and on a fresh one, which reads the file: an open one may answer from memory while the file is broken"""
+    ask = "SELECT key FROM settings LIMIT 1"
+    try:
+        one(ask)
+        with wal.lock:
+            wal_look()
+            fresh = vault.connect(DATA / "yeerr.db", timeout=5)
+        try:
+            fresh.execute(ask).fetchone()
+        finally:
+            fresh.close()
+        why = ""
+    except Exception as exc:  # MemoryError is what SQLCipher makes of a page it can't read
+        why = type(exc).__name__
+    if why != readable.last:
+        readable.last = why
+        log.error("Parlor can't read its database (%s): every page fails until it can", why) if why else log.warning("Parlor reads its database again")
+    return not why
+
+
+readable.last = ""
+
+
 def notice() -> dict:
     """what an admin still has to be told about the database ({} when nothing)"""
     return wal.notice(DATA / "yeerr.db", vault.read)

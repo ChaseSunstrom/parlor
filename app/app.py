@@ -247,6 +247,9 @@ app.add_middleware(thin.Thin)  # outermost: what travels, and how long it took
 
 @app.get("/api/health")
 def health():
+    """Healthy means a plain query works (Docker's health check asks this). While Parlor waits for its passphrase there is nothing to ask."""
+    if not vault.locked() and not core.readable():
+        return errors.answer(503, wal.stopped or "Parlor can't read its database.", "database_down", "An admin finds the reason in Parlor's log.")
     return {"ok": True}
 
 
