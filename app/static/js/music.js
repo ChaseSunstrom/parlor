@@ -70,7 +70,7 @@ async function showHome(t) {
   input.value = "";
   const head = `<section class="home"><h1>Music</h1>${musicChips()}</section>`;
   if (!keepScroll) paint(t, head + musicWait());
-  const feed = await api("/music/api/home").catch((err) => { paint(t, head + errorBox(err)); if (t === ticket) onFailed(); });
+  const feed = await api("/music/api/home").catch((err) => { paint(t, head + errorBox(err)); });
   if (!feed) return;
   await libraryKnown();
   if (t !== ticket) return;
@@ -112,9 +112,9 @@ async function showAlbum(t, id) {
   await libraryKnown();
   const kind = KIND[a.type] || "Album", by = creditText(a.artists), first = a.artists.find((x) => x.id);
   const owned = a.tracks.filter((x) => have.has(x.id)).length;
-  const page = hero({ kind, title: a.name, image: a.image, tintColor: a.color, action: songsBar(a.tracks, { kind: "album", id: a.id, title: a.name, subtitle: by, image: a.image }, kind.toLowerCase()),
+  const page = heroUp(first && by, first && `#/artist/${first.id}`, { kind, title: a.name, image: a.image, tintColor: a.color, action: songsBar(a.tracks, { kind: "album", id: a.id, title: a.name, subtitle: by, image: a.image }, kind.toLowerCase()),
     meta: [onTv() ? by : first ? kind : "", a.year, `${plural(a.total, "song")}, ${minutes(a.tracks)} min`, owned && (owned === a.tracks.length ? "All in your library" : `${owned} in your library`)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("") });
-  paint(t, (first ? upTo(page, by, `#/artist/${esc(first.id)}`) : page) + `<div class="wrap">${rows(a.tracks, { album: false })}${a.label ? `<p class="fine">${esc(a.label)}</p>` : ""}</div>`);
+  paint(t, page + `<div class="wrap">${rows(a.tracks, { album: false })}${a.label ? `<p class="fine">${esc(a.label)}</p>` : ""}</div>`);
 }
 
 async function showPlaylist(t, id) {
@@ -196,13 +196,9 @@ async function completeArtist(name) {
   });
 }
 
-/** queue what is missing by these artists: a big thing, so it is said first what comes */
-function askComplete(names) {
-  sheet({ title: names.length > 1 ? `Download everything missing by your ${plural(names.length, "artist")}? Songs you have are skipped.` : `Download everything missing by ${names[0]}? Songs you have are skipped.`, items: [
-    unorganized > 0 && [ICON.shelf, `Tidy the folder first: ${plural(unorganized, "song")} could come twice`, tidySheet],
-    [ICON.dl, names.length > 1 ? "Download them all" : "Download them", () => completeArtists(names)],
-  ].filter(Boolean) });
-}
+/** what is missing by these artists: a big thing, so what comes is said first */
+const askComplete = (names) => sure(names.length > 1 ? `Download everything by ${plural(names.length, "artist")}?` : `Download everything by ${names[0]}?`,
+  `Every album and single they made. Songs you have are skipped${unorganized ? `, but ${plural(unorganized, "song")} not in a folder yet would come twice: tidy the folder first` : ""}.`, "Download", () => completeArtists(names), { danger: false });
 async function completeArtists(names) {
   let queued = 0;
   const missed = [];
@@ -226,8 +222,7 @@ async function showLibrary(t, [artist, album] = []) {
   const songs = (librarySongs = await loadLibrary().finally(() => clearTimeout(slow)));
   if (one) return showLocalAlbum(t, songs, artist, album);
   const all = shelves(songs).flatMap((a) => a.albums), artists = new Set(songs.map((s) => s.album_artist)).size;
-  const lists = `<a class="ghost small" href="#/playlists">${ICON.queue}Playlists</a>`;
-  if (!songs.length) return paint(t, `${head}<div class="picks"><span class="n"></span>${lists}</div></section>${stateBox({ icon: ICON.disc, title: "Your music folder is empty", text: noDownloads() ? "What is put in it shows here." : "Find something you like and download it: it lands here.", action: findButton("Find music") })}`);
+  if (!songs.length) return paint(t, `${head}</section>${stateBox({ icon: ICON.disc, title: "Your music folder is empty", text: noDownloads() ? "What is put in it shows here." : "Find something you like and download it: it lands here.", action: findButton("Find music") })}`);
   const render = (q) => {
     const needle = q.trim().toLowerCase(), has = (text) => (text || "").toLowerCase().includes(needle);
     const hits = needle ? all.filter((a) => has(a.artist) || has(a.album) || a.songs.some((s) => has(s.name))) : all;
@@ -236,7 +231,7 @@ async function showLibrary(t, [artist, album] = []) {
   paint(t, `${head}
       <div class="picks mine"><span class="n">${plural(all.length, "album")}<i class="wideonly"> by ${plural(artists, "artist")}, ${plural(songs.length, "song")}</i></span>
         <input class="filter" id="filter" type="search" placeholder="Artist, album or song" aria-label="Filter your library" autocomplete="off">
-        <button class="ghost-round" id="filterOpen" aria-label="Filter your library" aria-expanded="false" aria-controls="filter">${ICON.find}</button>${lists}
+        <button class="ghost-round" id="filterOpen" aria-label="Filter your library" aria-expanded="false" aria-controls="filter">${ICON.find}</button>
         ${onTv() || noDownloads() ? "" : `<button class="ghost-round" id="libMore" aria-label="More for your library" aria-haspopup="dialog">${ICON.more}</button>`}</div></section>
     <div class="wrap" id="shelf">${render("")}</div>`);
   const box = $("#filter");
@@ -449,22 +444,14 @@ document.addEventListener("click", (e) => {
 const musicChips = () => subnav();
 
 // which songs you already have; the first scan of a big folder can take a while, so a page waits for it at most 1.5 s
-/** on a TV a page that failed has the focus on Try again, not on the links over it */
-function onFailed() {
-  setTimeout(() => {
-    const at = document.activeElement, b = $("[data-failed] button", stage);
-    if (onTv() && b && (at === document.body || at?.closest("#pages"))) b.focus({ preventScroll: true });
-  }, 0);
-}
-const failing = (fn) => (t, parts) => fn(t, parts).catch((err) => { if (t === ticket) onFailed(); throw err; });
 let libraryOnce;
 const libraryKnown = () => Promise.race([libraryOnce ||= loadLibrary().catch(() => { libraryOnce = null; }), sleep(1500)]);
-page("music", failing((t, parts) => (parts[0] === "search" && parts[1] ? showSearch(t, parts.slice(1).join("/")) : showHome(t))), "music");
-page("album", failing((t, parts) => showAlbum(t, parts.join("/"))), "music");
-page("playlist", failing((t, parts) => showPlaylist(t, parts.join("/"))), "music");
-page("artist", failing((t, parts) => showArtist(t, parts.join("/"))), "music");
-page("library", failing((t, parts) => showLibrary(t, parts)), "music");
-page("playlists", failing((t) => showPlaylists(t)), "music");
+page("music", (t, parts) => (parts[0] === "search" && parts[1] ? showSearch(t, parts.slice(1).join("/")) : showHome(t)), "music");
+page("album", (t, parts) => showAlbum(t, parts.join("/")), "music");
+page("playlist", (t, parts) => showPlaylist(t, parts.join("/")), "music");
+page("artist", (t, parts) => showArtist(t, parts.join("/")), "music");
+page("library", (t, parts) => showLibrary(t, parts), "music");
+page("playlists", (t) => showPlaylists(t), "music");
 
 /* ---------- requests through Lidarr: it finds, downloads and keeps the best copy ---------- */
 

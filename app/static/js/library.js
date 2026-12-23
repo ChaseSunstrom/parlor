@@ -24,7 +24,6 @@ async function jfReady(t) {
   paint(t, `<section class="home"><h1>Library</h1>${subnav()}</section>` + stateBox({ icon: ICON.shelf, title: jfStatus.configured ? "The library doesn't answer" : "No library yet", failed: jfStatus.configured,
     text: ME?.admin && !jfStatus.configured ? "Add Jellyfin's address and an API key in Settings. Parlor's own stack does it for you." : esc(why),
     action: ME?.admin && !jfStatus.configured ? `<a class="primary small" href="#/settings">Open Settings</a>` : `<button class="primary small" onclick="route()">Try again</button>` }));
-  if (t === ticket) onFailed();
   return false;
 }
 
@@ -216,7 +215,7 @@ async function showJfSearch(t, q) {
 }
 
 const JF_ID = /^[0-9a-f]{32}$/i;
-page("jf", failing(async (t, [what = "", ...rest]) => {
+page("jf", async (t, [what = "", ...rest]) => {
   if (["view", "item", "play", "read"].includes(what) && !JF_ID.test(rest[0] || "")) return paint(t, stateBox({ title: "Not in your library", text: "That address leads to nothing here.", action: `<a class="primary small" href="#/jf">Open the library</a>` }));
   if (!what && !keepScroll) jfHomeWait(t);
   if (what === "play" && document.body.classList.contains("offline") && offFind({ jf: rest[0] })?.film) return showJfPlay(t, rest); // no Jellyfin to ask: the device's copy
@@ -241,4 +240,4 @@ page("jf", failing(async (t, [what = "", ...rest]) => {
   if (what === "read") return showJfRead(t, rest);
   if (what === "search") return showJfSearch(t, rest.join("/"));
   return showJfHome(t);
-}), "library");
+}, "library");

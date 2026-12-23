@@ -432,7 +432,7 @@ def main():
                 desk.click("#steamLink .primary")
             print("link:", put.value.status, put.value.text()[:200])
             try:
-                desk.wait_for_selector("#g-steam .gshelf .gcard", timeout=15000)
+                desk.wait_for_selector("#g-steam .card", timeout=15000)
             except Exception:
                 print("STEAM SECTION:", desk.evaluate("fetch('/api/games/steam').then(r => r.text())")[:600], desk.inner_text("body")[-300:])
                 raise
@@ -464,7 +464,7 @@ def main():
             shoot(desk, "live", "desktop", "#/live", ".grid .tcard:nth-child(4)", tall=1000)
             shoot(desk, "twitch", "desktop", "#/live/tw/speedy", "#chat li:nth-child(6)", lambda q: q.wait_for_function(
                 "(() => { const v = document.querySelector('#video'); return v && v.currentTime > 1; })()", timeout=30000))
-            shoot(desk, "games", "desktop", "#/games", "#g-retro .gcard.retro", tall=1300)
+            shoot(desk, "games", "desktop", "#/games", "#g-retro .card.retro", tall=1300)
             # a YouTube live in Parlor's player, with its own picture (the YouTube and Twitch addresses differ, so nothing is cached across)
             picture = live_standin.SEG / "radio.png"
             art("Rainy night radio", 640, 360, 4).save(picture)

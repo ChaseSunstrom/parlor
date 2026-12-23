@@ -190,7 +190,7 @@ try:
         checks["Play here instead closes mpv"] = wait("mpv stayed open", lambda: mpv(page)["playing"] is None, 10) and not inside("pgrep", "-x", "mpv").strip()
 
         # a retro game in RetroArch: the save on Parlor is there when it starts, and the game's change goes back
-        card = 'a.gcard.retro[data-file="Pixel Green.nes"]'
+        card = '.card.retro a[data-file="Pixel Green.nes"]'
         put = page.evaluate("fetch('%s', { method: 'PUT', headers: { 'X-Requested-With': 'parlor' }, body: new Uint8Array(8192).fill(90) }).then((r) => r.status)" % SAVE)
         page.goto("parlor://app/#/games")
         page.click(card, timeout=15000)

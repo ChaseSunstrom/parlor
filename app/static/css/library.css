@@ -90,6 +90,7 @@ body.tv .picks .filter { display: none; }
 .jcard.steam .jart { aspect-ratio: 460 / 215; } .card.steam > .card-more { top: calc(100cqw * 215 / 460 - 2px); } /* the shape Steam's own pictures have: a crop cuts the game's name */
 body.tv .steamgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); } @media (min-width: 900px) { body:not(.tv) .steamgrid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); } }
 body.tv .jstrip.steam { grid-auto-columns: 232px; }
+.gsec:first-child > .shelf-head:first-child { margin-top: var(--s2); }
 .gamespage > .gmore { margin-top: var(--s4); } .gamespage > .gmore:first-child { margin-top: 0; }
 .nothing + .gamespage { max-width: 560px; margin: 0 auto; }
 .gsetup h2 { margin-top: 0; } .gsetup .actions { margin-top: var(--s3); } .note-inline { margin: 6px 0 0; }
