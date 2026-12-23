@@ -5,6 +5,8 @@ import json
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -91,6 +93,26 @@ class Quick(unittest.TestCase):
         with mock.patch.object(music, "jobs", jobs):
             self.assertEqual(self.c.get("/music/api/downloads").json(), json.loads(json.dumps(music.downloads())))
         self.assertEqual(client().get("/music/api/downloads").status_code, 401)
+
+    def test_an_hour_old_home_is_shown_at_once_and_made_again_behind_it(self):
+        made, gate = [], threading.Event()
+
+        def build():
+            made.append(1)
+            gate.wait(5)
+            music._home.update(data={"chart": ["new"]}, at=time.time())
+            return music._home["data"]
+        with mock.patch.dict(music._home, {"data": {"chart": ["old"]}, "at": time.time() - 4000}), mock.patch.object(music, "_build_home", build):
+            t = time.monotonic()
+            for _ in range(3):
+                self.assertEqual(self.c.get("/music/api/home").json(), {"chart": ["old"]})
+            self.assertLess(time.monotonic() - t, 2)
+            gate.set()
+            for _ in range(100):
+                if self.c.get("/music/api/home").json() == {"chart": ["new"]}:
+                    break
+                time.sleep(0.02)
+            self.assertEqual((self.c.get("/music/api/home").json(), len(made)), ({"chart": ["new"]}, 1))
 
     def test_the_tags_are_read_before_anyone_opens_the_page(self):
         with mock.patch.object(musicpages, "library") as ready:

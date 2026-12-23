@@ -1,10 +1,11 @@
 """The music folder's pages, quick on a big folder. music.py is music-fndr's own file, copied in whole: these routes stand in
-front of three of its, with the same answers. The library is worked out again only when a file changed (it took over a
+front of four of its, with the same answers. The library is worked out again only when a file changed (it took over a
 second each time with 5,000 songs, and fifteen for the first person after a restart), a cover goes out as big as it is
 shown (it was the original, often a megabyte for a tile), and the downloads list is written without a detour."""
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
@@ -60,6 +61,28 @@ def downloads():
     with music.lock:
         body = json.dumps([music.view(j) for j in music.jobs], separators=(",", ":"))
     return Response(body, media_type="application/json")
+
+
+_refreshing = threading.Lock()
+
+
+@router.get("/music/api/home")
+def home():
+    """Charts, new releases and playlists. Older than an hour it is shown as it is and made again behind the page: Spotify
+    takes up to a quarter of a minute for it, and somebody waited for that every hour."""
+    kept = music._home["data"]
+    if not kept or time.time() - music._home["at"] < 3600:
+        return music.home()
+    if _refreshing.acquire(blocking=False):
+        def again():
+            try:
+                music.home()
+            except Exception:
+                music.log.exception("couldn't make the music page again")
+            finally:
+                _refreshing.release()
+        threading.Thread(target=again, daemon=True, name="music-home").start()
+    return kept
 
 
 def start() -> threading.Thread:
