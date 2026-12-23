@@ -224,8 +224,9 @@ with sync_playwright() as pw:
     page.wait_for_function("offMine().some((e) => e.title === 'First Light' && e.error)", timeout=30000)
     broke = page.evaluate("offMine().find((e) => e.title === 'First Light')")
     page.goto(BASE + "/#/offline")
-    page.wait_for_selector("[data-off-retry]", timeout=30000)
-    page.click("[data-off-retry]")
+    page.wait_for_selector("[data-off]:has-text('First Light') .bad", timeout=30000)
+    page.click("[data-off]:has-text('First Light') [data-off-more]")
+    page.click("dialog.sheet >> text=Try saving again")
     album(page, "Harbor")
     menu(page, ".jtracks [data-local-more='1']", "save")
     page.goto(BASE + "/#/yt/downloads")
@@ -261,12 +262,16 @@ with sync_playwright() as pw:
     # no network: Parlor still opens, on its Offline page, with the queue in the dock; back online the bar goes
     ctx.set_offline(True)
     page.reload()
+    page.wait_for_selector("h1:has-text(\"Can't reach Parlor\"), h1:has-text(\"You're offline\")", timeout=30000)  # by what the browser knows of its network
+    said_once = not page.is_visible(".offbar")  # the page's own head says it
+    page.evaluate("location.hash = '#/you'")
     page.wait_for_selector(".offbar", state="visible", timeout=30000)
-    page.wait_for_selector("h1:has-text(\"You're offline\")", timeout=30000)
+    page.evaluate("location.hash = '#/offline'")
+    page.wait_for_selector(".offalbum", timeout=30000)
     page.wait_for_timeout(500)
     page.screenshot(path=str(OUT / "offline-desk.png"))
     checks["offline, the app opens on its Offline page with the queue in the dock"] = (
-        page.evaluate("location.hash") == "#/offline" and page.inner_text("#dockTitle") == playing and page.locator("#gateForm").count() == 0)
+        said_once and page.inner_text("#dockTitle") == playing and page.locator("#gateForm").count() == 0)
     # the saved album plays in the dock from the device, seeking included; then the music folder's song; then the video
     page.click(".offalbum:has-text('Quiet Hours') [data-off-album]")
     page.wait_for_function("dock.audio.src.startsWith('blob:') && !dock.audio.paused && dock.audio.currentTime > 0.3", timeout=15000)
@@ -275,7 +280,7 @@ with sync_playwright() as pw:
     checks["offline, the saved Jellyfin album plays from the device, seeking included"] = page.evaluate(NOW) == "First Light"
     page.click(".offalbum:has-text('Harbor') [data-off-play]")
     page.wait_for_function(f"{NOW} === 'Pier' && dock.audio.src.startsWith('blob:') && dock.audio.currentTime > 0.3", timeout=15000)
-    page.click(".vcard[data-off]:has-text('An offline one') a.t")
+    page.click("[data-off]:has-text('An offline one') a")
     page.wait_for_selector("#offVideo", timeout=10000)
     page.wait_for_function("document.querySelector('#offVideo').currentTime > 0.3", timeout=15000)
     page.evaluate("document.querySelector('#offVideo').currentTime = 6")
@@ -286,7 +291,7 @@ with sync_playwright() as pw:
     # the saved film (opened from the Offline page) plays in the Library player from the device: seeking, its subtitle
     # file, and the place it got to kept until Jellyfin answers; the episode plays too, with no subtitles to offer
     page.goto(BASE + "/#/offline")
-    page.click(".vcard[data-off]:has-text('Night Train') a.t")
+    page.click("[data-off]:has-text('Night Train') a")
     page.wait_for_function("window.jfVideo?.src.startsWith('blob:') && jfVideo.currentTime > 0.3", timeout=15000)
     page.evaluate("jfVideo.currentTime = 8")
     page.wait_for_function("jfVideo.currentTime > 8.3 && !jfVideo.paused", timeout=10000)
@@ -301,16 +306,17 @@ with sync_playwright() as pw:
         cue == "The night train never stops" and [b["position"] for b in kept.values() if b["id"] == jfs.FILM] == [8])
     page.goto(BASE + "/#/offline")
     page.click("#mini [data-mini='close']")  # the paused film went small in the corner, over the last row: closed, as a person would
-    middle(page, ".vcard[data-off]:has-text('Harbour Lights') a.t")  # and the last card sits under the music's bar until scrolled up
-    page.click(".vcard[data-off]:has-text('Harbour Lights') a.t")
+    middle(page, "[data-off]:has-text('Harbour Lights') a")  # and the last card sits under the music's bar until scrolled up
+    page.click("[data-off]:has-text('Harbour Lights') a")
     page.wait_for_function("window.jfVideo?.src.startsWith('blob:') && jfVideo.currentTime > 0.3", timeout=15000)
     checks["offline, the saved episode plays too"] = page.evaluate("jfVideo.duration > 5 && $('#jfSubs').hidden")
     # removing one frees its space
     page.goto(BASE + "/#/offline")
-    page.wait_for_selector(".vcard[data-off] [data-off-drop]", timeout=10000)
+    page.wait_for_selector("[data-off]:has-text('An offline one') [data-off-more]", timeout=10000)
     before = page.evaluate(OPFS)
-    page.click(".vcard[data-off]:has-text('An offline one') [data-off-drop]")
-    page.wait_for_selector(".vcard[data-off]:has-text('An offline one')", state="detached", timeout=10000)
+    page.click("[data-off]:has-text('An offline one') [data-off-more]")
+    page.click("dialog.sheet >> text=Remove from this device")
+    page.wait_for_selector("[data-off]:has-text('An offline one')", state="detached", timeout=10000)
     after = page.evaluate(OPFS)
     print(f"saved on the device: {before} bytes, {after} after removing the video ({(core.VIDEOS / rel).stat().st_size} bytes)")
     checks["removing one frees its space"] = before - after == (core.VIDEOS / rel).stat().st_size and len(page.evaluate("offMine()")) == 5
