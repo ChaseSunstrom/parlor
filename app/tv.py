@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field, StringConstraints
 import auth
 import core
 import pwa
+from errors import Trouble
 from core import LINKED, _digest as _hash, db, me, one, rows  # the same digest as sessions.token, which tvs.session points at
 
 log = logging.getLogger("parlor.tv")
@@ -115,7 +116,7 @@ def pair(body: Pair, request: Request, user=Depends(me)):
     cur = db().execute("UPDATE tv_codes SET user_id = ?, name = ? WHERE (code = ? OR (before = ? AND created >= ?)) AND user_id IS NULL AND created >= ?",
                        (user["id"], body.name, code, code, _now() - LAST_MINUTE, _now() - CODE_LIFE))
     if cur.rowcount != 1:
-        raise HTTPException(404, "That code isn't right, or it has run out: the TV shows a fresh one")
+        raise Trouble(404, "That code isn't right, or it has run out: the TV shows a fresh one", "wrong_code", "Type the code the TV shows now.")
     return {"ok": True, "name": body.name}
 
 
@@ -133,7 +134,7 @@ def claim(body: Claim, request: Request, response: Response):
             return {"paired": True, "name": mine["name"]}
         if row or _now() - _claimed.get(_hash(body.claim), 0) < 10:  # that other answer is still on its way to it: ask again
             return {"paired": False}
-        raise HTTPException(404, "This code has run out")
+        raise Trouble(404, "This code has run out", "wrong_code", "")
     if db().execute("DELETE FROM tv_codes WHERE code = ?", (row["code"],)).rowcount != 1:
         return {"paired": False}  # claimed this very moment by its other question: once only
     for k in [k for k, at in _claimed.items() if _now() - at > 10]:
@@ -274,7 +275,7 @@ def link(body: Link, request: Request, user=Depends(me)):
     sql = "SELECT tv_id FROM tv_links WHERE code = ? AND created >= ?" if body.peek else "DELETE FROM tv_links WHERE code = ? AND created >= ? RETURNING tv_id"
     row = one(sql, code, _now() - CODE_LIFE)
     if not row:
-        raise HTTPException(404, "That code isn't right, or it has run out: the TV shows a fresh one")
+        raise Trouble(404, "That code isn't right, or it has run out: the TV shows a fresh one", "wrong_code", "Type the code the TV shows now.")
     t = one("SELECT t.id, t.name, t.user_id, u.name AS owner FROM tvs t JOIN users u ON u.id = t.user_id WHERE t.id = ?", row["tv_id"])
     if body.peek:
         return {"tv": {"id": t["id"], "name": t["name"], "owner": t["owner"]}}
@@ -368,12 +369,12 @@ def _pick(t: dict, body: Pick, user: dict, by_tv: bool, address: str) -> Optiona
     if asked:
         keys = (f"pin:{target}", f"pinip:{address}")  # wrong tries count against the person and against the address
         if auth._throttled(*keys):
-            raise HTTPException(429, "Too many wrong PINs. Wait a few minutes and try again.")
+            raise Trouble(429, "Too many wrong PINs. Wait a few minutes and try again.", "slow_down", "")
         if not body.pin:
-            raise HTTPException(403, f"{row['name']} has a PIN: enter it")
+            raise Trouble(403, f"{row['name']} has a PIN: enter it", "pin_needed", "")
         if not core.check_password(body.pin, row["pin"]):
             auth._failed(*keys)
-            raise HTTPException(403, "That PIN isn't right")
+            raise Trouble(403, "That PIN isn't right", "wrong_pin", "Try again.")
     db().execute("UPDATE tvs SET viewer_id = ? WHERE id = ?", (None if target == owner else target, t["id"]))
     return None if target == owner else {"id": row["id"], "name": row["name"]}
 
@@ -421,7 +422,7 @@ def _not_held(t: dict, user: dict, everyone: bool = False):
             now["at"] = _now()
         return
     if t["user_id"] != user["id"] and not (everyone and user["admin"]):
-        raise HTTPException(409, f"{h['name']} has the remote: they let go, or it's free after 15 minutes without a press")
+        raise Trouble(409, code="remote_held", detail=f"{h['name']} has the remote: they let go, or it's free after 15 minutes without a press")
 
 
 class HoldBody(BaseModel):
@@ -595,7 +596,7 @@ async def do(tid: int, body: Do, request: Request, everyone: bool = False, user=
         await asyncio.sleep(0.1)  # heard from just now: its stream dropped and comes back by itself in two seconds
     listening = hub.tvs.get(tid)
     if not listening or not hub.online(tid):
-        raise HTTPException(409, f"{t['name']} is off or not showing Parlor")
+        raise Trouble(409, f"{t['name']} is off or not showing Parlor", "tv_off", "Turn the TV on and open Parlor there, then try again.", True)
     n, waiting = next(hub.number), hub.sent[tid]
     waiting[n] = time.monotonic()
     for old in list(waiting)[:-50]:  # a TV that never answers: only the last few are kept

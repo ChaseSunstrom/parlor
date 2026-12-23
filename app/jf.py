@@ -11,19 +11,21 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import quote, urlencode
 
-import requests
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
+import wire as requests  # the same calls, over connections kept open
 from core import me, one, setting
+from errors import Trouble
 from music import AUDIO
 from yt import Cache, send_file
 
 router = APIRouter(prefix="/api/jf")
 log = logging.getLogger("parlor.jf")
 T = 10_000_000  # Jellyfin ticks per second
+DOWN = "jellyfin_down"  # its code when it is off, too busy, or something else answers in its place
 _users = Cache(60, 2)  # Jellyfin's user list, so a page of requests asks once
 
 # --- talking to Jellyfin -------------------------------------------------------------
@@ -31,7 +33,7 @@ _users = Cache(60, 2)  # Jellyfin's user list, so a page of requests asks once
 def _conf():
     url, key = setting("jellyfin_url").rstrip("/"), setting("jellyfin_key")
     if not (url and key):
-        raise HTTPException(503, "Jellyfin isn't set up: an admin adds its address and an API key in Settings")
+        raise Trouble(503, "Jellyfin isn't set up: an admin adds its address and an API key in Settings", "not_set_up", retry=False)
     return url, key
 
 
@@ -44,7 +46,7 @@ def fetch(method, path, headers=None, device="parlor", **kw):
         return requests.request(method, url + path, headers={**(headers or {}), "Authorization": auth},
                                 timeout=(5, 60), allow_redirects=False, **kw)
     except requests.RequestException as exc:
-        raise HTTPException(502, "Couldn't reach Jellyfin") from exc
+        raise Trouble(502, "Couldn't reach Jellyfin", DOWN) from exc
 
 
 def need(r):
@@ -53,14 +55,22 @@ def need(r):
         return r
     r.close()
     if r.status_code == 404:
-        raise HTTPException(404, "Jellyfin doesn't have that")
+        raise Trouble(404, "Jellyfin doesn't have that", "not_in_library")
     if r.status_code in (401, 403):
-        raise HTTPException(502, "Jellyfin refused Parlor's API key")
-    raise HTTPException(502, f"Jellyfin answered {r.status_code}")
+        raise Trouble(502, "Jellyfin refused Parlor's API key", "jellyfin_key", "An admin puts a new key in Settings.", False)
+    raise Trouble(502, f"Jellyfin answered {r.status_code}", DOWN)
 
 
 def call(method, path, **kw):
     return need(fetch(method, path, **kw))
+
+
+def said(r):
+    """the JSON in an answer; a proxy's own page in its place means Jellyfin isn't there"""
+    try:
+        return r.json()
+    except ValueError as exc:
+        raise Trouble(502, "Something else answered in Jellyfin's place", DOWN) from exc
 
 
 def either(method, new, old, **kw):
@@ -75,21 +85,21 @@ def who(user) -> dict:
     limits = one("SELECT libraries, jf_own FROM users WHERE id = ?", user["id"]) or {}
     if not user.get("admin") and limits.get("libraries") is not None and (
             limits["libraries"] == "[]" or not (user["jellyfin_id"] or limits["jf_own"])):
-        raise HTTPException(403, "No Jellyfin library is open to your account; ask an admin")
+        raise Trouble(403, "No Jellyfin library is open to your account; ask an admin", "no_library")
     link, via = user["jellyfin_id"], "signin"
     if not link:
         link, via = (one("SELECT jf_user FROM users WHERE id = ?", user["id"]) or {}).get("jf_user"), "link"
     if not link:
         link, via = setting("jellyfin_user"), "default"
     if not link:
-        raise HTTPException(409, "No Jellyfin user is linked to your account; ask an admin to link one or set a default")
-    users = _users.get("all") or _users.put("all", call("GET", "/Users").json())
+        raise Trouble(409, "No Jellyfin user is linked to your account; ask an admin to link one or set a default", "no_jellyfin_user", "Ask an admin.")
+    users = _users.get("all") or _users.put("all", said(call("GET", "/Users")))
     want = link.replace("-", "").lower()
     for u in users:
         if u["Id"].replace("-", "").lower() == want or u["Name"].lower() == link.lower():
             return {"id": u["Id"], "name": u["Name"], "via": via}
     where = "Settings → Jellyfin and signing in" if via == "default" else "Settings → People"
-    raise HTTPException(404, f"Jellyfin has no user called {link}" + ("" if via == "signin" else f"; an admin changes it in {where}"))
+    raise Trouble(404, f"Jellyfin has no user called {link}" + ("" if via == "signin" else f"; an admin changes it in {where}"), "no_jellyfin_user", "Ask an admin.")
 
 
 ID = re.compile(r"[0-9a-fA-F]{32}")
@@ -127,7 +137,7 @@ def card(i):
 
 
 def cards(r):
-    return [card(i) for i in (r.json().get("Items") or [])]
+    return [card(i) for i in (said(r).get("Items") or [])]
 
 
 # --- browsing --------------------------------------------------------------------------
@@ -137,15 +147,15 @@ def status(user=Depends(me)):
     if not (setting("jellyfin_url") and setting("jellyfin_key")):
         return {"configured": False, "connected": False}
     try:
-        info = call("GET", "/System/Info").json()
+        info = said(call("GET", "/System/Info"))
     except HTTPException as exc:
-        return {"configured": True, "connected": False, "error": exc.detail}
+        return {"configured": True, "connected": False, "error": exc.detail, "code": getattr(exc, "code", DOWN)}
     out = {"configured": True, "connected": True, "version": info.get("Version"), "server": info.get("ServerName"), "user": None}
     try:
         w = who(user)
         out.update(user={"id": w["id"], "name": w["name"]}, via=w["via"])
     except HTTPException as exc:
-        out["error"] = exc.detail
+        out.update(error=exc.detail, code=getattr(exc, "code", None))
     return out
 
 
@@ -181,7 +191,7 @@ def items(parent: str = "", types: str = "", sort: str = "", order: str = "", st
             params[key] = value
     if types or params.get("searchTerm"):
         params["recursive"] = "true"
-    r = call("GET", "/Items", params=params).json()
+    r = said(call("GET", "/Items", params=params))
     return {"items": [card(i) for i in r.get("Items") or []], "total": r.get("TotalRecordCount", 0), "start": start}
 
 
@@ -191,7 +201,7 @@ def latest(parent: str = "", limit: int = Query(20, ge=1, le=100), user=Depends(
     params = {"userId": uid, "limit": limit, "fields": "Overview"}
     if parent:
         params["parentId"] = hexid(parent, "folder")
-    return [card(i) for i in either("GET", "/Items/Latest", f"/Users/{uid}/Items/Latest", params=params).json()]
+    return [card(i) for i in said(either("GET", "/Items/Latest", f"/Users/{uid}/Items/Latest", params=params))]
 
 
 @router.get("/resume")
@@ -207,7 +217,7 @@ def nextup(limit: int = Query(20, ge=1, le=100), user=Depends(me)):
 
 
 def get_item(iid, uid):
-    return either("GET", f"/Items/{iid}", f"/Users/{uid}/Items/{iid}", params={"userId": uid}).json()
+    return said(either("GET", f"/Items/{iid}", f"/Users/{uid}/Items/{iid}", params={"userId": uid}))
 
 
 @router.get("/item/{iid}")
@@ -275,7 +285,7 @@ def playback(iid: str, body: Play = Play(), user=Depends(me)):
     for key, value in (("MediaSourceId", body.media_source), ("AudioStreamIndex", body.audio_index)):
         if value is not None:
             ask[key] = value
-    info = call("POST", f"/Items/{iid}/PlaybackInfo", params={"userId": uid}, json=ask, device=f"parlor-{user['id']}").json()
+    info = said(call("POST", f"/Items/{iid}/PlaybackInfo", params={"userId": uid}, json=ask, device=f"parlor-{user['id']}"))
     if info.get("ErrorCode"):
         raise HTTPException(409, f"Jellyfin can't play this: {info['ErrorCode']}")
     sources = info.get("MediaSources") or []
@@ -294,7 +304,7 @@ def playback(iid: str, body: Play = Play(), user=Depends(me)):
         raise HTTPException(502, "Jellyfin sent a stream address Parlor won't serve")
     streams = src.get("MediaStreams") or []
     try:  # Jellyfin 10.10+ finds intros and credits; an older server has no such route and nothing is offered
-        found = [] if audio else call("GET", f"/MediaSegments/{iid}").json().get("Items") or []
+        found = [] if audio else said(call("GET", f"/MediaSegments/{iid}")).get("Items") or []
     except HTTPException:
         found = []
     segments = sorted(({"type": s["Type"].lower(), "start": secs(s.get("StartTicks")), "end": secs(s.get("EndTicks"))} for s in found

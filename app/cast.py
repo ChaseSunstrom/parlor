@@ -36,6 +36,7 @@ import tv
 import tvhw
 import core
 from core import me
+from errors import Trouble
 from tvhw import Failed, Refused
 
 router = APIRouter(prefix="/api/tv")
@@ -280,7 +281,7 @@ def _playing(sid: int) -> dict:
         return _link(token)
     except HTTPException:
         _on.pop(sid, None)
-        raise HTTPException(409, NOTHING) from None
+        raise Trouble(409, NOTHING, "nothing_playing") from None
 
 
 def _save(link: dict, at: float, length: float, ended: bool = False):

@@ -33,6 +33,7 @@ from starlette.background import BackgroundTask
 
 import core
 import vault
+from errors import LATER, Trouble
 from core import admin, db, dumps, me, one, rows
 
 log = logging.getLogger("parlor.yt")
@@ -108,18 +109,18 @@ def extract(url, user_id=None, report=None, **extra):
                 continue
             low = msg.lower()
             if "sign in to confirm you" in low and "bot" in low:
-                raise HTTPException(503, "YouTube wants this server to prove it isn't a bot. Add your YouTube cookies in "
-                                         "Settings, or try again later.") from exc
+                raise Trouble(503, "YouTube wants this server to prove it isn't a bot. Add your YouTube cookies in "
+                                   "Settings, or try again later.", "youtube_blocked", "Add your YouTube cookies in Settings.") from exc
             if LIMITED.search(low):
-                raise HTTPException(429, "YouTube is rate-limiting this server for now (too many requests from it). "
-                                         "It usually clears within an hour.") from exc
+                raise Trouble(429, "YouTube is rate-limiting this server for now (too many requests from it). "
+                                   "It usually clears within an hour.", "youtube_busy", "Try again later.") from exc
             if heal_soon(str(exc)):
-                raise HTTPException(503, "YouTube changed something; Parlor is updating yt-dlp to match. "
-                                         "Try again in a few minutes.") from exc
+                raise Trouble(503, "YouTube changed something; Parlor is updating yt-dlp to match. "
+                                   "Try again in a few minutes.", "youtube_updating", LATER) from exc
             if "sign in" in low and not has_cookies(user_id or 0):
-                raise HTTPException(403, f"{msg} Add your YouTube cookies in Settings to watch videos that need a sign-in.") from exc
+                raise Trouble(403, f"{msg} Add your YouTube cookies in Settings to watch videos that need a sign-in.", "youtube_sign_in", "Add your YouTube cookies in Settings.") from exc
             code = 404 if any(w in low for w in ("unavailable", "private", "not exist", "removed", "terminated", "404")) else 502
-            raise HTTPException(code, msg) from exc
+            raise Trouble(code, msg, "video_gone" if code == 404 else "youtube_down") from exc
         finally:
             if opts.get("cookiefile"):
                 Path(opts["cookiefile"]).unlink(missing_ok=True)

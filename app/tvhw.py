@@ -33,6 +33,7 @@ from websockets.sync.client import connect
 
 import core
 import tv
+from errors import Trouble
 from core import admin, db, me, one, rows
 
 router = APIRouter(prefix="/api/tv")
@@ -80,21 +81,21 @@ _quiet = logging.getLogger("parlor.tvhw.ws")
 _quiet.disabled = True  # websockets logs each address it opens at DEBUG, and a Samsung's carries its token
 
 
-class Refused(HTTPException):
+class Refused(Trouble):
     """an address Parlor won't connect to, or a button this set doesn't have"""
 
     def __init__(self, detail: str):
-        super().__init__(400, detail)
+        super().__init__(400, detail, "not_for_this_tv", "", False)
 
 
-class Unpaired(HTTPException):
+class Unpaired(Trouble):
     def __init__(self, detail: str = "Pair this TV first: Settings → TVs → Pair, then accept on the TV"):
-        super().__init__(409, detail)
+        super().__init__(409, detail, "tv_unpaired", "Pair it in Settings → TVs, and accept on the TV.", False)
 
 
-class Failed(HTTPException):
+class Failed(Trouble):
     def __init__(self, detail: str = OFF):
-        super().__init__(502, detail)
+        super().__init__(502, detail, "tv_silent", "Check that the TV is on, then try again.", True)
 
 
 class Off(Exception):
@@ -419,7 +420,7 @@ def _run(s, key, call, wait):
     ip = "" if s["kind"] == "cec" else checked_ip(s["host"])
     lock = _busy[s["id"]]  # held here by name: removing the set meanwhile forgets it from _busy
     if not lock.acquire(timeout=wait):
-        raise HTTPException(429, "That TV is still busy with the last button")
+        raise Trouble(429, "That TV is still busy with the last button", "tv_busy", "Wait a few seconds, then press again.")
     try:
         return call(ip)
     except Off:

@@ -9,8 +9,7 @@ import os
 import re
 from pathlib import Path
 
-import requests
-
+import wire as requests  # the same calls, over connections kept open
 from core import setting
 
 STACK = Path(os.environ.get("STACK_DIR", "/stack"))  # the apps' config folders, read-only

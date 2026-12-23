@@ -8,16 +8,18 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Union
 from urllib.parse import quote
 
-import requests
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+import wire as requests  # the same calls, over connections kept open
 from core import admin, db, me, one, setting
+from errors import Trouble
 from yt import Cache
 
 log = logging.getLogger("parlor.seerr")
 router = APIRouter(prefix="/api/seerr")
 IMG = "https://image.tmdb.org/t/p"
+DOWN = "seerr_down"  # its code when it is off, too busy, or something else answers in its place
 
 # Seerr's numbers for where a title is
 MEDIA = {1: "unknown", 2: "pending", 3: "processing", 4: "partial", 5: "available", 6: "blocked", 7: "deleted"}
@@ -27,23 +29,28 @@ REQUEST = {1: "pending", 2: "approved", 3: "declined", 4: "failed", 5: "complete
 def call(method, path, *, as_user=None, params=None, json=None, timeout=20):
     url, key = setting("seerr_url").rstrip("/"), setting("seerr_key")
     if not url or not key:
-        raise HTTPException(503, "Seerr isn't connected yet. An admin can add its address and API key in Settings.")
+        raise Trouble(503, "Seerr isn't connected yet. An admin can add its address and API key in Settings.", "not_set_up", retry=False)
     headers = {"X-Api-Key": key, "Accept": "application/json"}
     if as_user:
         headers["X-Api-User"] = str(as_user)  # Seerr acts as this user: their quotas, permissions and name
     try:
         r = requests.request(method, f"{url}/api/v1/{path}", headers=headers, params=params, json=json, timeout=timeout)
     except requests.RequestException as exc:
-        raise HTTPException(502, f"Couldn't reach Seerr at {url}: {type(exc).__name__}") from exc
+        raise Trouble(502, "Couldn't reach Seerr", DOWN) from exc
     if r.status_code == 401 or (r.status_code == 403 and not as_user):
-        raise HTTPException(502, "Seerr refused the API key. Check it in Settings.")
+        raise Trouble(502, "Seerr refused the API key. Check it in Settings.", "seerr_key", "An admin puts a new key in Settings.", False)
     if not r.ok:
         try:
             msg = r.json().get("message") or r.text
         except ValueError:
             msg = r.text
-        raise HTTPException(r.status_code if r.status_code in (403, 404, 409, 422) else 502, f"Seerr: {msg[:300]}")
-    return r.json() if r.content else None
+        if r.status_code not in (403, 404, 409, 422):
+            raise Trouble(502, f"Seerr: {msg[:300]}", DOWN)
+        raise Trouble(r.status_code, f"Seerr: {msg[:300]}", {403: "seerr_refused", 409: "already_requested"}.get(r.status_code))
+    try:
+        return r.json() if r.content else None
+    except ValueError as exc:  # a proxy's own page
+        raise Trouble(502, "Something else answered in Seerr's place", DOWN) from exc
 
 
 def img(path, size="w342"):
@@ -88,13 +95,13 @@ def cards(results):
 @router.get("/status")
 def status(_=Depends(me)):
     if not setting("seerr_url") or not setting("seerr_key"):
-        return {"connected": False, "reason": "not set up"}
+        return {"connected": False, "reason": "not set up", "code": "not_set_up"}
     try:
         s = call("GET", "status", timeout=8)
         call("GET", "settings/main", timeout=8)  # needs the key, so this checks it
         return {"connected": True, "version": s.get("version")}
     except HTTPException as exc:
-        return {"connected": False, "reason": exc.detail}
+        return {"connected": False, "reason": exc.detail, "code": getattr(exc, "code", DOWN)}
 
 
 _discover = Cache(1800, 50)
