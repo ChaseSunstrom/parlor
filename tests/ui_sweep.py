@@ -38,7 +38,7 @@ PAGES = [("home", "#/", "main h1"), ("search", "#/search/night", ":is(.card, .vc
          ("library", "#/jf", ".jcard"), ("films", "#/jf/movies", ".jcard"), ("shows", "#/jf/shows", ".jcard"), ("albums", "#/jf/music", ".jcard"), ("books", "#/jf/books", ".jcard"),
          ("film", f"#/jf/item/{rs.jfs.FILM}", ".hero .primary"), ("games", "#/games", "main h1"),
          ("watch", "#/yt/home", ":is(.card, .vcard)"), ("subs", "#/yt/subs", ":is(.card, .vcard)"), ("live", "#/live", "main h1"), ("recommended", "#/yt/rec", ":is(.card, .vcard)"),
-         ("music", "#/music", ".tile"), ("your-music", "#/library", "main h1"), ("playlists", "#/playlists", "main h1"),
+         ("music", "#/music", ":is(.card, .tile)"), ("your-music", "#/library", "main h1"), ("playlists", "#/playlists", "main h1"),
          ("request", "#/request", ".pcard[data-book]"), ("ask-search", "#/request/search/lantern", ".pcard"),
          ("ask-films", "#/media", ".pcard"), ("ask-music", "#/lidarr", "main h1"), ("ask-games", "#/gamereq", ".pcard[data-game]"), ("ask-books", "#/bookreq", ".pcard[data-book]"),
          ("asked", "#/requests", "main h1"), ("asked-films", "#/requests/mine", "main .picks"), ("collections", "#/sets", "main h1"), ("downloads", "#/torrents", "main h1"),
