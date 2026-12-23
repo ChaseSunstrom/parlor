@@ -54,7 +54,7 @@ NO_START = 60  # seconds a TV has to start a film before Parlor says it didn't
 LIFE = 12 * 3600  # seconds a link lasts: a long film, paused for dinner
 KNOWN = 600  # seconds a player's address is remembered
 SAVE_EVERY = 10  # seconds between saves of where the film got to
-FOLLOW, QUIET = 15, 300  # seconds between Parlor's own looks at a TV nobody's phone is asking about, and at one that doesn't answer
+FOLLOW, QUIET, FRESH = 15, 300, 60  # seconds between Parlor's own looks at a TV nobody's phone is asking about, and at one that doesn't answer; how long a place the film stands at is news
 MAX_LINKS = 200
 SOUND = {"aac", "ac3", "eac3", "mp3", "mp2"}  # sound a TV's own player plays; TrueHD, DTS and FLAC play silent on many (a real LG)
 PICTURE = {"h264", "hevc", "mpeg2video", "mpeg4", "vc1"}  # AV1 is newer than many TVs
@@ -223,7 +223,7 @@ def _clock(secs: float) -> str:
 # --- the link a TV fetches the film by ----------------------------------------------------------
 
 _recalled = False
-IN_MEMORY = ("saved", "sent", "moved", "woke", "waking", "asked", "after")  # of a link: about this run of Parlor only
+IN_MEMORY = ("saved", "sent", "moved", "woke", "waking", "asked", "after", "kept", "since")  # of a link: about this run of Parlor only
 
 
 def _recall():
@@ -237,7 +237,7 @@ def _recall():
         db.execute("DELETE FROM cast_links WHERE until < ?", (time.time(),))
         for r in core.rows("SELECT token, link FROM cast_links"):
             try:
-                link = {**json.loads(r["link"]), "saved": 0.0, "sent": time.monotonic(), "moved": time.monotonic(), "woke": 0.0}
+                link = {**json.loads(r["link"]), "saved": 0.0, "sent": time.monotonic(), "moved": time.monotonic(), "woke": 0.0, "kept": None}  # None: its place now is where to start from, not news
                 sid = link["sid"]
             except (ValueError, KeyError, TypeError):  # one bad row mustn't stop every film
                 _drop(r["token"])
@@ -288,24 +288,26 @@ def _playing(sid: int) -> dict:
 
 def _save(link: dict, at: float, length: float, ended: bool = False):
     """where the film got to, on the Jellyfin user who sent it: at most every few seconds, and watched once it ends
-    near its end. Best effort: the film plays on whatever Jellyfin says."""
-    now = time.monotonic()
-    if not ended and (at <= 0 or now - link["saved"] < SAVE_EVERY):
+    near its end. Best effort: the film plays on whatever Jellyfin says. A film that stands still has nothing to save: it may
+    have been paused hours ago and watched on elsewhere, and its old place would take that one back."""
+    now, length = time.monotonic(), length or link["runtime"]
+    finished = bool(ended and length and at >= 0.9 * length)
+    if link.get("kept", -1) is None:  # the first look after a restart of Parlor: it may have stood here all night
+        link["kept"] = at
+    if not finished and (at <= 0 or at == link.get("kept") or now - link.get("since", now) > FRESH or (not ended and now - link["saved"] < SAVE_EVERY)):
         return
     link["saved"] = now
-    length = length or link["runtime"]
     if link.get("yt"):  # a Watch video: its place is in Parlor's own history
         if at > 0:
-            done = ended and length and at >= 0.9 * length
             yt.db().execute("INSERT INTO history(user_id, video_id, item, position, watched) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET "
-                            "position = excluded.position, watched = excluded.watched", (link["uid"], link["yt"], link["card"], 0 if done else at, time.time()))
+                            "position = excluded.position, watched = excluded.watched", (link["uid"], link["yt"], link["card"], 0 if finished else at, time.time()))
+        link["kept"] = at
         return
-    save = {"Played": True, "PlaybackPositionTicks": 0} if ended and length and at >= 0.9 * length else {"PlaybackPositionTicks": round(at * jf.T)}
-    if ended and not save.get("Played") and at <= 0:
-        return
+    save = {"Played": True, "PlaybackPositionTicks": 0} if finished else {"PlaybackPositionTicks": round(at * jf.T)}
     try:
         jf.either("POST", f"/UserItems/{link['iid']}/UserData", f"/Users/{link['jf']}/Items/{link['iid']}/UserData",
                   params={"userId": link["jf"]}, json=save)
+        link["kept"] = at  # only once Jellyfin took it: one that is down for a moment is asked again
     except HTTPException as e:
         log.warning("couldn't save where a film on a TV got to: %s", e.detail)
 
@@ -776,11 +778,11 @@ def playing(sid: int, user=Depends(me)):
     if sid not in _on:
         return {"playing": None}
     _playing(sid)["asked"] = time.monotonic()
-    return _look(s)
+    return _look(s, again=True)
 
 
-def _look(s: dict) -> dict:
-    """ask the set where the film is and note it: its place saved, its end seen, a frozen one sent again"""
+def _look(s: dict, again: bool = False) -> dict:
+    """ask the set where the film is and note it: its place saved, its end seen, a frozen one sent `again`"""
     sid = s["id"]
     link = _playing(sid)
 
@@ -810,11 +812,13 @@ def _look(s: dict) -> dict:
         now = time.monotonic()
         if state != "playing" or at != link.get("at"):  # paused/starting, or the time moved (even a seek): not frozen
             link["moved"] = now
+        if at != link.get("at"):
+            link["since"] = now
         link["seen"], link["at"] = True, at
         _save(link, at, length)
         # it says playing, gave a real time that stood still, isn't near the end, and the link can be re-sent:
         # the stream was cut (a restart). Send it back from there. HTTPException covers a busy set (429) too.
-        if (state == "playing" and ":" in rel and at < length - 5 and link.get("url")
+        if (again and state == "playing" and ":" in rel and at < length - 5 and link.get("url")
                 and now - link.get("moved", now) > STALL and now - link.get("woke", 0) > STALL):
             link["woke"] = now
 
@@ -832,7 +836,8 @@ def _look(s: dict) -> dict:
 
 def follow(now: float):
     """The films on TV sets nobody's phone is asking about: a phone in a pocket stopped the place being saved, so an
-    evening's film started over the next day. A set that doesn't answer is asked again only every five minutes."""
+    evening's film started over the next day. It only looks: sending a film again is for when somebody asks, as the set may
+    be on another app, or off, by now. A set that doesn't answer is asked again only every five minutes."""
     for sid, token in list(_on.items()):
         link = _links.get(token)
         if not link or now - link.get("asked", 0) < 2 * FOLLOW or now < link.get("after", 0) or "waking" in link:
@@ -843,7 +848,10 @@ def follow(now: float):
             continue
         try:
             _look(s)
-        except HTTPException:  # off, or busy with a button
+        except HTTPException as exc:  # off; or busy with a button somebody presses just now
+            link["after"] = now + (FOLLOW if exc.status_code == 429 else QUIET)
+        except Exception:  # this one's own trouble: the other sets are followed all the same
+            log.exception("couldn't follow the film on TV set %s", sid)
             link["after"] = now + QUIET
 
 

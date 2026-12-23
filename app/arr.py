@@ -9,6 +9,8 @@ import os
 import re
 from pathlib import Path
 
+from fastapi import HTTPException
+
 import wire as requests  # the same calls, over connections kept open
 from core import setting
 
@@ -23,12 +25,22 @@ _keys: dict = {}  # app -> (config.xml mtime, key)
 
 
 class ArrError(Exception):
-    """A plain-words failure talking to an app."""
+    """A plain-words failure talking to an app. `plain`: the same for anybody's page, when the words have a path in them"""
+
+    def __init__(self, said: str, plain: str = ""):
+        super().__init__(said)
+        self.plain = plain or said
 
 
 def shown(exc) -> str:
-    """an ArrError for anybody's page: without the app's address, which is the admin's business (the log and the setup have it)"""
-    return re.sub(r" at https?://\S+", "", str(exc))
+    """What went wrong, for anybody's page: without an app's address or a path on the server, which are the admin's business
+    (the log and the setup have them). An error nobody put in words is its kind only: its text can hold anything."""
+    said = exc.plain if isinstance(exc, ArrError) else str(exc.detail) if isinstance(exc, HTTPException) else type(exc).__name__
+    return unaddressed(said)
+
+
+def unaddressed(text: str) -> str:
+    return re.sub(r"https?://[^\s)]+", "an app of Parlor's", re.sub(r" at https?://[^\s)]+", "", str(text or "")))
 
 
 def url(app) -> str:
@@ -59,7 +71,8 @@ def call(app, method, path, timeout=30, **kw):
     """One API call; errors come back as ArrError in plain words."""
     k = key(app)
     if not k:
-        raise ArrError(f"{APPS[app]['label']}'s API key wasn't found (no {config_file(app)} and none in Settings)")
+        raise ArrError(f"{APPS[app]['label']}'s API key wasn't found (no {config_file(app)} and none in Settings)",
+                       f"{APPS[app]['label']} isn't set up here yet: its API key is missing")
     try:
         r = requests.request(method, f"{url(app)}/api/{APPS[app]['api']}{path}", headers={"X-Api-Key": k}, timeout=timeout, **kw)
     except requests.RequestException as exc:

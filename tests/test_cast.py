@@ -300,11 +300,92 @@ class Plays(Case):
         self.assertEqual(self.jf.saves[-1][2], {"Played": True, "PlaybackPositionTicks": 0}, "it ended while nobody looked: watched")
         self.assertEqual(cast._links, {})
 
+    def test_a_film_that_stands_still_never_takes_back_a_place_reached_elsewhere(self):
+        """paused on the TV, watched on in bed on the phone: the TV's old place was written again every 15 seconds"""
+        p, sid = self.player()
+        self.play(sid)
+        self.do(sid, do="pause")
+        link = cast._links[cast._on[sid]]
+        with mock.patch.object(cast, "SAVE_EVERY", 0):
+            cast.follow(1e9)
+            for n in range(5):
+                cast.follow(1e9 + 15 * n)
+                self.now(sid)
+            self.assertEqual(len(self.jf.saves), 1, "looked at by Parlor and by the page: nothing new to save")
+            p.at = 630
+            self.now(sid)
+            self.assertEqual(self.jf.saves[-1][2], {"PlaybackPositionTicks": 630 * jf.T}, "it moved: that is news")
+            link["kept"], link["since"] = 620, link["since"] - 3600  # the last seconds weren't saved, and that was an hour ago
+            self.do(sid, do="stop")
+        self.assertEqual(len(self.jf.saves), 2, "stopped hours later: its old place isn't written then either")
+
+    def test_a_film_paused_at_its_end_is_watched_when_it_is_stopped(self):
+        p, sid = self.player()
+        self.play(sid)
+        p.at = 5900
+        self.do(sid, do="pause")
+        self.now(sid)
+        cast._links[cast._on[sid]]["since"] -= 3600
+        self.do(sid, do="stop")
+        self.assertEqual(self.jf.saves[-1][2], {"Played": True, "PlaybackPositionTicks": 0})
+
+    def test_a_film_paused_through_a_restart_of_parlor(self):
+        p, sid = self.player()
+        self.play(sid)
+        self.do(sid, do="pause")
+        cast._links.clear(), cast._on.clear()
+        cast._recalled = False
+        cast._recall()
+        with mock.patch.object(cast, "SAVE_EVERY", 0):
+            cast.follow(1e9)
+            self.assertEqual(self.jf.saves, [], "it may have stood there all night")
+            p.at = 615
+            cast.follow(1e9 + 15)
+        self.assertEqual(self.jf.saves[-1][2], {"PlaybackPositionTicks": 615 * jf.T})
+
+    def test_a_watch_video_that_stands_still_isnt_watched_again_and_again(self):
+        link = {"yt": "a" * 11, "uid": 1, "card": "{}", "saved": 0.0, "runtime": 100.0, "since": time.monotonic()}
+        with mock.patch.object(cast, "SAVE_EVERY", 0), mock.patch.object(yt, "db") as db:
+            for _ in range(4):
+                cast._save(link, 40, 100)
+            self.assertEqual(db.return_value.execute.call_count, 1)
+
+    def test_nobody_looking_never_sends_a_film_to_the_tv_again(self):
+        p, sid = self.player()
+        self.play(sid)
+        with mock.patch.object(cast, "STALL", 0):
+            for n in range(3):
+                cast.follow(1e9 + 15 * n)
+                time.sleep(0.02)
+            self.assertEqual(p.did().count("SetAVTransportURI"), 1, "the TV may be on another app, or off, by now")
+            self.now(sid)
+            self.assertEqual(p.did().count("SetAVTransportURI"), 2, "a phone asks: then it is")
+
+    def test_one_sets_trouble_doesnt_stop_the_others(self):
+        (_, a), (_, b) = self.player(), self.player()
+        cast._links.update({n: {"sid": s, "until": time.time() + 99} for n, s in (("x", a), ("y", b))})
+        cast._on.update({a: "x", b: "y"})
+        asked, wrong = [], [RuntimeError("a row of someone deleted")]
+
+        def look(s, again=True):
+            asked.append(s["id"])
+            if s["id"] == a and wrong[0]:
+                raise wrong[0]
+        with mock.patch.object(cast, "_look", look):
+            cast.follow(1e9)
+            cast.follow(1e9 + 15)
+            self.assertEqual(asked, [a, b, b], "and it is left alone for a while itself")
+            wrong[0], asked[:] = tvhw.Trouble(429, "busy", "tv_busy"), []
+            cast.follow(2e9)
+            wrong[0] = None
+            cast.follow(2e9 + cast.FOLLOW)
+        self.assertEqual(asked, [a, b, a, b], "a press on a phone costs one look, not five minutes")
+
     def test_a_tv_that_is_off_is_left_alone_for_a_while(self):
         p, sid = self.player()
         self.play(sid)
         asked = []
-        with mock.patch.object(cast, "_look", side_effect=lambda s: asked.append(s["id"]) or (_ for _ in ()).throw(tvhw.Failed())):
+        with mock.patch.object(cast, "_look", side_effect=lambda s, again=True: asked.append(s["id"]) or (_ for _ in ()).throw(tvhw.Failed())):
             for t in (0, 15, 30, cast.QUIET - 1, cast.QUIET + 1):
                 cast.follow(1e9 + t)
         self.assertEqual(len(asked), 2)

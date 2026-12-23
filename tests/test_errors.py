@@ -112,6 +112,43 @@ class Shape(unittest.TestCase):
             self.assertNotIn("secret", str(self.bad(quiet.get("/api/jf/views"), 500, "broken")))
 
 
+class Addresses(unittest.TestCase):
+    """where the apps are and what is on the server's disk is the admin's business"""
+
+    def test_nothing_of_it_in_what_everybody_reads(self):
+        import musicreq
+        from fastapi import HTTPException
+        said = "Lidarr didn't answer at http://10.9.8.7:8686 (ConnectTimeout)"
+        self.assertEqual(arr.shown(arr.ArrError(said)), "Lidarr didn't answer (ConnectTimeout)")
+        self.assertEqual(arr.shown(HTTPException(502, "Moved to http://10.9.8.7/x, it says")), "Moved to an app of Parlor's it says")
+        self.assertEqual(arr.shown(requests.ConnectionError("host='10.9.8.7'")), "ConnectionError")
+        c = signed_in("addresses")
+        with mock.patch.object(arr, "key", lambda a: ""):
+            r = c.get("/api/arr/music/search?q=x")
+        self.assertEqual(r.status_code, 502)
+        self.assertNotIn("config.xml", r.text)
+        uid = core.one("SELECT id FROM users WHERE name = 'addresses'")["id"]
+        core.db().execute("DELETE FROM music_requests")
+        self.addCleanup(lambda: core.db().execute("DELETE FROM music_requests"))
+        musicreq.add(uid, {"artist_id": 1, "album_id": 2, "title": "x", "id": 2, "type": "album"})
+        with mock.patch.object(arr, "call", side_effect=arr.ArrError(said)), mock.patch.object(arr, "key", lambda a: "k"):
+            musicreq.tick()
+        why = core.one("SELECT why FROM music_requests")["why"]
+        self.assertIn("Lidarr didn't answer", why)
+        self.assertNotIn("10.9.8.7", why)
+        self.assertNotIn("10.9.8.7", musicreq.view({**core.one("SELECT * FROM music_requests"), "why": said})["why"], "one written before this")
+
+    def test_qbittorrent_and_a_search_that_broke(self):
+        import api
+        import qbit
+        with mock.patch.object(qbit, "_send", side_effect=requests.ConnectionError("refused")), self.assertRaises(qbit.HTTPException) as e:
+            qbit.api("GET", "/x")
+        self.assertNotIn("http", e.exception.detail)
+        with mock.patch.dict(api.FINDERS, {"library": mock.Mock(side_effect=RuntimeError("http://10.9.8.7 broke"))}):
+            r = signed_in("admin").get("/api/v1/search?q=x&in=library")
+        self.assertEqual(r.json()["errors"], {"library": "went wrong (RuntimeError)"})
+
+
 class Log(unittest.TestCase):
     def setUp(self):
         self.c = signed_in("admin")

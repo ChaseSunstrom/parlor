@@ -168,7 +168,7 @@ def search(q: str = Query(..., min_length=1, max_length=200), in_: str = Query("
         except HTTPException as exc:
             errors[futures[f]] = exc.detail
         except Exception as exc:  # noqa: BLE001  (one source down never sinks the others)
-            errors[futures[f]] = str(exc)[:200] or type(exc).__name__
+            errors[futures[f]] = f"went wrong ({type(exc).__name__})"  # never its own words: they can hold an app's address
     for f in late:
         errors[futures[f]] = f"didn't answer in {LIMIT:.0f} s"
     return {"items": items, "errors": errors}

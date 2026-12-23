@@ -137,7 +137,7 @@ def claim(body: Claim, request: Request, response: Response):
         raise Trouble(404, "This code has run out", "wrong_code", "")
     if db().execute("DELETE FROM tv_codes WHERE code = ?", (row["code"],)).rowcount != 1:
         return {"paired": False}  # claimed this very moment by its other question: once only
-    for k in [k for k, at in _claimed.items() if _now() - at > 10]:
+    for k in [k for k, at in list(_claimed.items()) if _now() - at > 10]:
         _claimed.pop(k, None)
     _claimed[row["claim"]] = _now()
     response.delete_cookie(PAIRING, path="/api/tv")
@@ -456,6 +456,7 @@ class Hub:
         self.seen: dict = {}  # tv id -> when it last said anything (it does every few seconds)
         self.sent: dict = defaultdict(dict)  # tv id -> {a command's number: when it was passed on}, until the TV answers it
         self.hold: dict = {}  # tv id -> {"id", "name", "at"}: who keeps the remote, and their last press (in memory: a restart lets go)
+        self.lines: dict = {}  # tv id -> [the lock its presses go through one after the other, how many are in line]
         self.number = itertools.count(1)
         self.loop = None  # the loop the event streams run on (set by the first stream)
 
@@ -592,8 +593,26 @@ async def do(tid: int, body: Do, request: Request, everyone: bool = False, user=
     if body.cmd == "cast" and not body.cast:
         raise HTTPException(422, "What to cast?")
     end = time.monotonic() + BACK
-    while not hub.tvs.get(tid) and _now() - hub.seen.get(tid, 0) < 3 * PING and time.monotonic() < end:
-        await asyncio.sleep(0.1)  # heard from just now: its stream dropped and comes back by itself in two seconds
+    line = hub.lines.setdefault(tid, [asyncio.Lock(), 0])  # first come, first served: a phone sends each press at once, and OK must not overtake Down
+    line[1] += 1
+    try:
+        waited = line[0].locked()
+        async with line[0]:
+            while not hub.tvs.get(tid) and _now() - hub.seen.get(tid, 0) < 3 * PING and time.monotonic() < end:
+                waited = True
+                await asyncio.sleep(0.1)  # heard from just now: its stream dropped and comes back by itself in two seconds
+            if waited:  # up to four seconds later: is it still this person's to press?
+                t = await anyio.to_thread.run_sync(allowed)
+            return _pass_on(t, body, user)
+    finally:
+        line[1] -= 1
+        if not line[1]:
+            hub.lines.pop(tid, None)
+
+
+def _pass_on(t: dict, body: Do, user: dict) -> dict:
+    """the command onto the TV's stream, at once"""
+    tid = t["id"]
     listening = hub.tvs.get(tid)
     if not listening or not hub.online(tid):
         raise Trouble(409, f"{t['name']} is off or not showing Parlor", "tv_off", "Turn the TV on and open Parlor there, then try again.", True)

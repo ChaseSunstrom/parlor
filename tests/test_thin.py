@@ -11,6 +11,7 @@ from yeerr_test_env import H, client, signed_in
 
 import core
 import music
+import thin
 import yt
 
 
@@ -61,6 +62,20 @@ class Travels(unittest.TestCase):
         self.assertEqual((r.status_code, body), (304, b""))
         r, body = self.raw("/icon-192.png")
         self.assertNotIn("content-encoding", r.headers, "a picture is packed already")
+
+    def test_two_files_of_one_size_and_time_keep_their_own_words(self):
+        """what an image build leaves: whole seconds, so two files' etags can be the same"""
+        import os
+        from starlette.applications import Starlette
+        from starlette.routing import Mount
+        from starlette.staticfiles import StaticFiles
+        d = env.TMP / "two"
+        d.mkdir(exist_ok=True)
+        for n in "ab":
+            (d / f"{n}.js").write_text(n * 2000)
+            os.utime(d / f"{n}.js", (1_700_000_000, 1_700_000_000))
+        c = env.TestClient(thin.Thin(Starlette(routes=[Mount("/", StaticFiles(directory=d))])))
+        self.assertEqual((c.get("/a.js").text, c.get("/b.js").text), ("a" * 2000, "b" * 2000))
 
     def test_pieces_of_a_film_are_untouched(self):
         f = core.VIDEOS / "a.mp4"

@@ -4,6 +4,7 @@ time on a server with some history, for a list that hardly ever changes."""
 import gzip
 import hashlib
 import re
+import threading
 import time
 from collections import OrderedDict
 
@@ -18,17 +19,20 @@ TEXT = re.compile(r"(text/(?!event-stream)|application/(json|javascript|manifest
 # answers that are nobody's business but the asker's get no tag, so a browser isn't invited to keep them
 SECRET = ("/api/settings", "/api/private", "/api/vault", "/api/me/", "/api/users", "/api/auth", "/api/stack", "/api/tv/")
 WAITS = re.compile(r"/api/(tv/events|live/.*chat|tv/sets/\d+/test|private/)|/games/|/qbit/")  # long on purpose
-_packed: OrderedDict = OrderedDict()  # a file of the page's, packed once: its etag -> the bytes
+_packed: OrderedDict = OrderedDict()  # a file of the page's, packed once: a digest of its words -> the bytes. Never by its etag: that is only a time and a size, and two files can share them
+
+_lock = threading.Lock()  # small ones are packed on the loop, big ones in a thread
 
 
-def pack(body: bytes, tag: str) -> bytes:
-    if tag and tag in _packed:
-        return _packed[tag]
-    out = gzip.compress(body, 6 if tag else 4, mtime=0)
-    if tag:
-        _packed[tag] = out
-        while len(_packed) > 100:
-            _packed.popitem(last=False)
+def pack(body: bytes, key: bytes) -> bytes:
+    if key and (kept := _packed.get(key)):
+        return kept
+    out = gzip.compress(body, 6 if key else 4, mtime=0)
+    if key:
+        with _lock:
+            _packed[key] = out
+            while len(_packed) > 100:
+                _packed.popitem(last=False)
     return out
 
 
@@ -77,7 +81,7 @@ class Thin:
                     start["status"], whole = 304, b""
             h.add_vary_header("Accept-Encoding")
             if whole and re.search(r"\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))", asked.get("accept-encoding", "")):
-                key = tag if file else ""
+                key = hashlib.blake2b(whole, digest_size=16).digest() if file else b""
                 small = pack(whole, key) if len(whole) < 100_000 or key in _packed else await anyio.to_thread.run_sync(pack, whole, key)
                 if len(small) < len(whole):
                     whole = small
