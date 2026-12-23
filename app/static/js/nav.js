@@ -5,7 +5,7 @@ const NAV = [
   { key: "home", label: "Home", icon: "home", href: "#/" },
   { key: "library", label: "Library", icon: "shelf", pages: [["All", "#/jf"], ["Films", "#/jf/movies"], ["Shows", "#/jf/shows"], ["Music", "#/jf/music"], ["Books", "#/jf/books"], ["Games", "#/games"]] },
   { key: "watch", label: "Watch", icon: "tv", pages: [["For you", "#/yt/home"], ["Subscriptions", "#/yt/subs"], ["Live", "#/live"]] },
-  { key: "music", label: "Music", icon: "disc", pages: [["Discover", "#/music"], ["Your library", "#/library"], ["Playlists", "#/playlists"]] },
+  { key: "music", label: "Music", icon: "disc", pages: [["Discover", "#/music"], ["Your library", "#/library"]] },
   // everything you can ask for on one page (films, shows, music, games, books), and one list of what was asked for
   { key: "media", label: "Request", icon: "plus", pages: [["Browse", "#/request"], ["Your requests", "#/requests"]] },
   { key: "you", label: "You", icon: "user", href: "#/you", pages: [["Watch later", "#/yt/later", "Videos you saved", "clock"], ["History", "#/yt/history", "Everything you've watched", "clock"],
@@ -17,7 +17,7 @@ const TABS = 6; // the phone tab bar: the first sections, then You (all six toda
 const ALIASES = { "#/yt": "#/yt/home", "": "#/", "#": "#/" };
 // pages opened from a menu page and not listed themselves: that menu page lights up for them, and they get Back
 const UNDER = { "#/media": "#/request", "#/lidarr": "#/request", "#/gamereq": "#/request", "#/bookreq": "#/request", "#/sets": "#/request", "#/set": "#/request",
-  "#/yt/rec": "#/yt/home", "#/yt/continue": "#/yt/home", "#/jf/artists": "#/jf/music", "#/tvremote": "#/tvs" };
+  "#/playlists": "#/library", "#/yt/rec": "#/yt/home", "#/yt/continue": "#/yt/home", "#/jf/artists": "#/jf/music", "#/tvremote": "#/tvs" };
 const SECTION_GROUP = { settings: "you", games: "library", musicreq: "media", gamereq: "media", bookreq: "media" }; // a page's section, when no nav link matches the address
 
 /** the nav group and page link for an address: the longest link that the address starts with */
