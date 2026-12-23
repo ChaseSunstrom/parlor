@@ -15,7 +15,6 @@ from collections import Counter
 
 import anyio
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
@@ -27,10 +26,12 @@ import auth
 import bulk
 import cast
 import core
+import errors
 import jf
 import library
 import live
 import music  # music-fndr, whole (vendored by scripts/vendor-music.sh)
+import musicpages
 import musicreq
 import private
 import gamelookup
@@ -46,6 +47,7 @@ import qbit
 import subsonic
 import activity
 import stack
+import thin
 import vault
 import yt
 
@@ -167,33 +169,42 @@ async def guard(request: Request, call_next):
     websites can't send without a CORS preflight (which is never granted)."""
     path = request.url.path
     if path.startswith(("/api/", "/music/api/", "/rest/", "/qbit/", "/games/", "/cast/")) and not security.is_open(path):
-        return JSONResponse({"detail": "Parlor is locked: enter the passphrase"}, status_code=423)
+        return errors.answer(423, "Parlor is locked: enter the passphrase")
     if path.startswith(("/api/", "/music/api/")) and (key := request.headers.get("x-api-key") or _bearer(request)):
         # another program, with an API key: no cookies are involved, so no cross-site header is needed either
         user, refused = await anyio.to_thread.run_sync(api.user_for_key, key, request.method, path)
         if refused:
-            return JSONResponse({"detail": refused[1]}, status_code=refused[0])
+            return errors.answer(*refused, "bad_key" if refused[0] == 401 else "key_not_allowed", "")
         lacking = await anyio.to_thread.run_sync(acl.allowed, user, path, request.method)
         if lacking:
-            return JSONResponse({"detail": f"{lacking} isn't open to your account; ask an admin"}, status_code=403)
+            return errors.answer(403, f"{lacking} isn't open to your account; ask an admin", "section_closed")
         request.state.user = user
         return await call_next(request)
     if path.startswith(("/music/docs", "/music/redoc", "/music/openapi.json")):  # music-fndr's own docs: signed-in people only
         if not await anyio.to_thread.run_sync(core.session_user, core.session_cookie(request)):
-            return JSONResponse({"detail": "Sign in first"}, status_code=401)
+            return errors.answer(401, "Sign in first")
     if path.startswith(("/api/", "/music/api/")):
         if request.method not in ("GET", "HEAD") and request.headers.get("x-requested-with") not in core.HEADERS:
-            return JSONResponse({"detail": f"Missing X-Requested-With: {core.HEADER}"}, status_code=403)
+            return errors.answer(403, f"Missing X-Requested-With: {core.HEADER}", "missing_header", "")
         if path not in PUBLIC:
             user = await anyio.to_thread.run_sync(core.session_user, core.session_cookie(request))
             if not user:
-                return JSONResponse({"detail": "Sign in first"}, status_code=401)
+                return errors.answer(401, "Sign in first")
             if user["tv"] and path.startswith(TV_NEVER):
-                return JSONResponse({"detail": "Not from a TV: do this from your own phone or computer"}, status_code=403)
+                return errors.answer(403, "Not from a TV: do this from your own phone or computer", "not_from_a_tv", "")
             lacking = await anyio.to_thread.run_sync(acl.allowed, user, path, request.method)
             if lacking:
-                return JSONResponse({"detail": f"{lacking} isn't open to your account; ask an admin"}, status_code=403)
+                return errors.answer(403, f"{lacking} isn't open to your account; ask an admin", "section_closed")
+            renew = user.pop("renew", False)
             request.state.user = user
+            response = await call_next(request)
+            # the browser keeps the cookie 30 days from when it was given: given again while the device is in use, or it is signed
+            # out mid-use on day 31. Not on a picture (kept for weeks) nor on an answer that signs this device out
+            if renew and response.status_code < 400 and "set-cookie" not in response.headers and "max-age" not in response.headers.get("cache-control", ""):
+                token = core.session_cookie(request)
+                if await anyio.to_thread.run_sync(core.renew, token):
+                    core.set_cookie(response, request, token)
+            return response
     return await call_next(request)
 
 
@@ -207,7 +218,26 @@ def _bearer(request: Request) -> str:
 @app.exception_handler(Exception)
 def failed(_: Request, exc: Exception):
     log.exception("request failed")
-    return JSONResponse({"detail": "Something went wrong on the server; its log has the details."}, status_code=500)
+    return errors.answer(500, "Something went wrong on the server; its log has the details.")
+
+
+@music.app.middleware("http")
+async def spotify_failed(request: Request, call_next):
+    """The music routes' last word when Spotify answers with something they can't read, or not at all. Caught here: that app's
+    own handler answers and then raises again, and inside Parlor that cut the answer off before its words (an empty 502)."""
+    try:
+        return await call_next(request)
+    except Exception as e:
+        exc = e
+        log.exception("a music request failed")
+    if "429" in str(getattr(exc, "error", None) or ""):
+        return errors.answer(502, "Spotify is rate-limiting this server; it usually clears up within an hour", "spotify_busy", errors.LATER)
+    return errors.answer(502, "Spotify didn't answer as expected", "spotify_down")
+
+
+errors.install(app)
+errors.install(music.app)
+app.add_middleware(thin.Thin)  # outermost: what travels, and how long it took
 
 
 @app.get("/api/health")
@@ -245,6 +275,7 @@ app.include_router(cast.links)  # /cast/<name>: the link that TV fetches the fil
 app.include_router(tvhw.router)  # /api/tv/sets, /api/tv/hw: the TV set's own power, input and volume (before tv's /api/tv/{id})
 app.include_router(tv.router)  # /api/tv: pairing TVs, casting and the remote
 app.include_router(tv.page)  # /tv: Parlor on a TV
+app.include_router(musicpages.router)  # the music folder's pages, before music's own
 app.mount("/music", music.app)  # its API answers at /music/api/...
 
 
@@ -271,12 +302,14 @@ def start():
     yt.heal_soon = music.heal_soon  # one yt-dlp healer for both
     yt.restarting = lambda: music.healing.is_set() or music.restart_wanted.is_set()
     music.start_worker()  # a mounted app's own startup hook doesn't run
+    musicpages.start()  # reads the songs' tags before anyone opens the page
     yt.start()
     library.start()  # keeps the music index (for /rest) current
     bulk.start()  # carries on with whole-set requests a restart interrupted
     bookreq.start()  # follows book requests: Prowlarr, qBittorrent, the Books library
     gamereq.start()  # follows game requests through Questarr
     musicreq.start()  # follows music requests through Lidarr, YouTube as the fallback
+    cast.start()  # follows a film on a TV set with no phone looking: its place is kept
     if stack.on():
         stack.read_keys_from_disk()
         stack.start(retries=10)  # what needs no password; the apps may still be starting

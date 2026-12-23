@@ -115,7 +115,7 @@ class SearchAndGet(unittest.TestCase):
                                           "albums": [{"id": "alb1", "name": "Rec", "artists": [{"name": "Band"}], "year": "2001", "image": "a.jpg"}],
                                           "artists": [], "playlists": []},
             (activity, "music_search"): lambda q, _=None: {"items": [{"type": "album", "id": "b1392450-e666-3926-a536-22c65f834433", "title": "Rec", "artist": "Band", "year": 2001}]},
-            (jf, "items"): mock.Mock(side_effect=RuntimeError("Jellyfin is down")),
+            (jf, "items"): mock.Mock(side_effect=jf.HTTPException(502, "Jellyfin is down")),
         }
         for (mod, name), fn in fakes.items():
             p = mock.patch.object(mod, name, fn)

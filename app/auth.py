@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from core import (COOKIE, OLD_COOKIE, session_cookie, _digest, admin, check_password, db, drop_session, SESSION_DAYS, hash_password, me, new_session, one, rows, unpick,
                   set_cookie, set_setting, setting, valid_name, valid_password)
 import stack
+from errors import Trouble
 
 router = APIRouter(prefix="/api")
 log = logging.getLogger("parlor.auth")
@@ -123,7 +124,7 @@ def login(body: Login, request: Request, response: Response):
     else:
         check_password(body.password, "scrypt$00$00")  # same work either way, so timing doesn't reveal names
     _failed(*keys)
-    raise HTTPException(401, "Wrong name or password")
+    raise Trouble(401, "Wrong name or password", "wrong_password", "Check both and try again.")
 
 
 def jellyfin_login(name: str, password: str) -> Optional[int]:
@@ -136,12 +137,15 @@ def jellyfin_login(name: str, password: str) -> Optional[int]:
         r = requests.post(f"{base}/Users/AuthenticateByName", json={"Username": name, "Pw": password},
                           headers={"Authorization": auth}, timeout=15)
     except requests.RequestException as exc:
-        raise HTTPException(502, f"Couldn't reach Jellyfin: {exc}") from exc
+        raise Trouble(502, "Couldn't reach Jellyfin to check your password", "jellyfin_down") from exc
     if r.status_code in (400, 401, 403):
         return None
     if not r.ok:
-        raise HTTPException(502, f"Jellyfin answered {r.status_code}")
-    data = r.json()
+        raise Trouble(502, f"Jellyfin answered {r.status_code}", "jellyfin_down")
+    try:
+        data = r.json()
+    except ValueError as exc:  # a proxy's own page
+        raise Trouble(502, "Something else answered in Jellyfin's place", "jellyfin_down") from exc
     try:  # we only needed to know the password is right; don't leave a session behind in Jellyfin
         requests.post(f"{base}/Sessions/Logout", headers={"Authorization": f'{auth}, Token="{data["AccessToken"]}"'}, timeout=5)
     except requests.RequestException:

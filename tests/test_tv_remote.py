@@ -201,6 +201,56 @@ class Remote(unittest.TestCase):
         self.assertEqual(httpx.post(f"{BASE}/api/tv/{tid}/do", json={"cmd": "toggle"}, cookies=self.owner.cookies).status_code, 403,
                          "commands need the header other sites can't send")
 
+    def test_a_press_while_the_tv_reconnects_waits_for_it(self):
+        """an event stream that drops comes back by itself two seconds later: a press or a film sent in between was refused as "off\""""
+        t, tid = paired_tv(self.owner)
+        remote = Listen(self.owner)
+        remote.next("tvs")
+        with mock.patch.dict(tv.hub.seen, {tid: tv._now()}):  # heard from just now, no stream
+            back = []
+            threading.Timer(0.8, lambda: back.append(Listen(t))).start()
+            started = time.perf_counter()
+            r = self.owner.post(f"/api/tv/{tid}/do", json={"cmd": "toggle"})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertGreater(time.perf_counter() - started, 0.4)
+            self.assertEqual(back[0].next("do")["cmd"], "toggle")
+        remote.close()
+
+    def test_presses_made_while_it_reconnects_arrive_in_order(self):
+        """the phone sends each press at once: Up, Right, Down, OK arrived as Right, Down, Up, OK"""
+        t, tid = paired_tv(self.owner)
+        keys, answers = ["up", "right", "down", "enter", "left", "back"], []
+        with mock.patch.dict(tv.hub.seen, {tid: tv._now()}):
+            def press(k):
+                answers.append(self.owner.post(f"/api/tv/{tid}/do", json={"cmd": "key", "key": k}).status_code)
+            ts = [threading.Thread(target=press, args=(k,)) for k in keys]
+            for x in ts:
+                x.start()
+                time.sleep(0.035)
+            time.sleep(0.2)
+            screen = Listen(t)
+            self.assertEqual([screen.next("do")["key"] for _ in keys], keys)
+            for x in ts:
+                x.join()
+        self.assertEqual(answers, [200] * len(keys))
+        self.assertEqual(tv.hub.lines, {}, "nobody in line: nothing kept")
+
+    def test_a_press_that_waited_is_checked_again(self):
+        t, tid = paired_tv(self.owner)
+        guest = session("remoteguest")
+        gid = core.one("SELECT id FROM users WHERE name = 'remoteguest'")["id"]
+        core.db().execute("INSERT INTO tv_remotes(tv_id, user_id, created) VALUES (?, ?, 1)", (tid, gid))
+        with mock.patch.dict(tv.hub.seen, {tid: tv._now()}):
+            got = []
+            x = threading.Thread(target=lambda: got.append(guest.post(f"/api/tv/{tid}/do", json={"cmd": "toggle"}).status_code))
+            x.start()
+            time.sleep(0.4)
+            core.db().execute("DELETE FROM tv_remotes WHERE tv_id = ?", (tid,))  # taken off the TV meanwhile
+            screen = Listen(t)
+            x.join()
+        self.assertEqual(got, [404])
+        screen.close()
+
     def test_a_tv_that_goes_quiet_shows_as_off(self):
         with mock.patch.object(tv, "PING", 0.5):
             t, tid = paired_tv(self.owner)

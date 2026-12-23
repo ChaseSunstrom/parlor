@@ -12,10 +12,13 @@ from pydantic import BaseModel
 
 import arr
 from core import me
+from errors import Trouble
+from yt import Cache
 
 log = logging.getLogger("parlor.activity")
 router = APIRouter(prefix="/api/arr")
 MEDIA = ("sonarr", "radarr", "lidarr")
+_queue = Cache(3, 1)  # every open page asks for the downloads: the apps are asked once for all of them
 INCLUDE = {"sonarr": {"includeSeries": "true", "includeEpisode": "true"}, "radarr": {"includeMovie": "true"},
            "lidarr": {"includeArtist": "true", "includeAlbum": "true"}}
 EVENTS = {"grabbed": "Grabbed", "downloadFolderImported": "Imported", "trackFileImported": "Imported", "albumImportIncomplete": "Partly imported",
@@ -34,7 +37,7 @@ def each(apps, fn):
     with ThreadPoolExecutor(max(1, len(apps))) as pool:
         for app, res in zip(apps, pool.map(lambda a: _try(fn, a), apps)):
             if isinstance(res, arr.ArrError):
-                errors.append(str(res))
+                errors.append(arr.shown(res))
             else:
                 out[app] = res
     return out, errors
@@ -105,6 +108,10 @@ def state(r):
 
 @router.get("/queue")
 def queue(_=Depends(me)):
+    return _queue.once("all", _downloads)
+
+
+def _downloads():
     def one(app):
         return arr.call(app, "GET", "/queue", params={"pageSize": 200, **INCLUDE[app]}, timeout=8).get("records", [])
     found, errors = each(present(), one)
@@ -202,7 +209,7 @@ def music_search(q: str, _=Depends(me)):
     try:
         found = arr.call("lidarr", "GET", "/search", params={"term": q}, timeout=60)
     except arr.ArrError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        raise Trouble(502, arr.shown(exc), "lidarr_down") from exc
     return {"items": [c for c in map(lidarr_card, found or []) if c and c["id"]]}
 
 
@@ -261,6 +268,6 @@ def music_request(body: MusicRequest, user=Depends(me)):
     try:
         got = request_music(body.type, body.id)
     except arr.ArrError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        raise Trouble(502, arr.shown(exc), "lidarr_down") from exc
     musicreq.add(user["id"], got)  # followed from here: Lidarr first, YouTube if Lidarr can't
     return got
