@@ -11,7 +11,7 @@ class Ports(unittest.TestCase):
         for f in sorted(HERE.glob("*.py")):
             text = f.read_text()
             with self.subTest(f.name):
-                self.assertIsNone(re.search(r"remote-debugging-port=\d", text), "a DevTools port with a number is another run's browser")
+                self.assertIsNone(re.search(r"remote-debugging-port=[1-9]", text), "a DevTools port with a number is another run's browser")
                 self.assertIsNone(re.search(r"uvicorn\.(?:run|Config)\([^\n]*port=[1-9]", text), "a server's port is a free one: 0, or one asked for")
                 self.assertIsNone(re.search(r"connect_over_cdp\([^)\n]*:\d{4}", text), "only a browser this test started")
 

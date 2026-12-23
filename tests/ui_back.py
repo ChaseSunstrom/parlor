@@ -78,7 +78,9 @@ with sync_playwright() as pw:
     p.screenshot(path=str(OUT / "undo.png"))
     p.click(".toast button")
     p.wait_for_timeout(500)
-    checks["a title taken off Continue watching comes back with Undo"] = gone and p.locator(".jstrip .card .t").first.inner_text() == first
+    item = p.evaluate("(id) => api(`/api/jf/item/${id}`)", p.locator(".jstrip .card .card-a").first.get_attribute("href").split("/")[3])
+    print("its place at the server:", item.get("position"))
+    checks["a title taken off Continue watching comes back with Undo, its place too"] = bool(item.get("position")) and gone and p.locator(".jstrip .card .t").first.inner_text() == first
 
     t = look.screen(browser, "tv", errors, viewport={"width": 1920, "height": 1080})
     look.pair(p, t, base)
