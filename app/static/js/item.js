@@ -16,8 +16,15 @@ const watchBar = (x, last = "") => {
   return actBar(`<a class="primary" href="#/jf/play/${esc(x.id)}">${ICON.play}<span>${esc(words)}</span></a>`,
     [on && act(ICON.start, "Start over", { href: `#/jf/play/${esc(x.id)}/start` }), toggles(x), tvButton("data-cast-jf", x.id), !onTv() && saveButton(x), last]);
 };
-/** what a page's thing belongs to stands over its name and leads there: a season's show, an album's artist. On a TV it is the last button of the row instead */
-const upTo = (html, text, href) => (onTv() || !text ? html : html.replace(/<div class="kind">.*?<\/div>/, () => `<a class="kind up" href="${href}">${esc(text)}${ICON.chev}</a>`));
+/** a page's head with what its thing belongs to over the name, leading there: a season's show, an album's artist. On a TV that is the last button of the row instead */
+const heroUp = (up, href, head) => { // hero() writes its kind as words: the link takes that line's place in the page's own nodes, not in its HTML
+  if (onTv() || !up) return hero(head);
+  const t = document.createElement("template");
+  t.innerHTML = hero(head);
+  const a = Object.assign(document.createElement("a"), { className: "kind up", href, innerHTML: `${esc(up)}${ICON.chev}` });
+  t.content.querySelector(".kind").replaceWith(a);
+  return t.innerHTML;
+};
 const upButton = (text, href) => onTv() && act(ICON.shelf, text, { href });
 
 const epShown = new Map(); // the episodes on the page, by id: what a row's ⋯ is about
@@ -72,7 +79,7 @@ function trackRows(tracks, album, art = false) {
 let jfShown = null; // the film or episode on the page: what Save on this device saves
 /** once saved (or saving) it's a link to Saved for offline, where it's removed */
 const saveButton = (x) => (offMine().some((e) => e.jf === x.id && !e.error)
-  ? act(ICON.dl, offFind({ jf: x.id }) ? "Saved" : "Saving", { href: "#/offline", attrs: 'title="Saved on this device"' }).replace('class="act"', 'class="act on"')
+  ? `<a class="act on" href="#/offline" title="Saved on this device">${ICON.dl}<span>${offFind({ jf: x.id }) ? "Saved" : "Saving"}</span></a>`
   : act(ICON.dl, "Save", { attrs: `data-jf-save="${esc(x.id)}" title="Save on this device"` }));
 
 /** what the device keeps of a film or an episode it saves */
@@ -82,6 +89,9 @@ const filmToSave = (x) => ({ jf: x.id, title: x.type === "Episode" ? `${x.series
 const seasonsOf = new Map(); // a show's seasons, once known: the way from one to the next
 const missed = (x, row) => !!x.failed?.includes(row); // what Jellyfin didn't give of this page
 
+/** who is in it; a TV has their names in the head instead, faces lead nowhere with a remote */
+const castRow = (x) => (x.people?.length ? `<div class="shelf-head cast"><h2>Cast and crew</h2></div>${peopleRow(x.people)}` : "");
+
 async function showJfItem(t, [id, , ...order]) {
   const x = await api(`/api/jf/item/${encodeURIComponent(id)}`);
   if (t !== ticket) return;
@@ -89,7 +99,7 @@ async function showJfItem(t, [id, , ...order]) {
   const similar = x.similar?.length ? shelf("More like this", jstrip(x.similar)) : missed(x, "similar") ? shelfFailed("More like this") : "";
   if (x.type === "Movie" || x.type === "Video" || x.type === "MusicVideo") {
     return paint(t, hero({ kind: x.type === "Movie" ? "Film" : "Video", title: x.name, image: x.image, poster: true, backdrop: x.backdrop, meta: jmeta(x),
-      blurb: x.overview, people: x.people, action: watchBar(x) }) + `<div class="wrap">${shelf("Cast and crew", peopleRow(x.people)).replace("shelf-head", "shelf-head cast")}${similar}</div>`);
+      blurb: x.overview, people: x.people, action: watchBar(x) }) + `<div class="wrap">${castRow(x)}${similar}</div>`);
   }
   if (x.type === "Series") {
     const n = x.next_up, first = x.seasons?.find((s) => s.season !== 0) || x.seasons?.[0];
@@ -97,23 +107,23 @@ async function showJfItem(t, [id, , ...order]) {
     const action = actBar(n ? `<a class="primary" href="#/jf/play/${esc(n.id)}">${ICON.play}<span>${n.position ? "Resume" : "Play"} ${esc(epCode(n))}</span></a>` // all of it seen: its episodes, to see again
       : first ? `<a class="primary" href="#/jf/item/${esc(first.id)}">${ICON.tv}<span>Episodes</span></a>` : "", [toggles(x)]);
     return paint(t, hero({ kind: "Show", title: x.name, image: x.image, poster: true, backdrop: x.backdrop, meta: jmeta(x), blurb: x.overview, people: x.people, action }) +
-      `<div class="wrap">${n ? `<h2>Next up</h2>${episodeRows([n])}` : missed(x, "next_up") ? shelfFailed("Next up") : ""}${shelf("Seasons", jstrip(x.seasons))}${shelf("Cast and crew", peopleRow(x.people)).replace("shelf-head", "shelf-head cast")}${similar}</div>`);
+      `<div class="wrap">${n ? `<h2>Next up</h2>${episodeRows([n])}` : missed(x, "next_up") ? shelfFailed("Next up") : ""}${shelf("Seasons", jstrip(x.seasons))}${castRow(x)}${similar}</div>`);
   }
   if (x.type === "Season") {
     if (x.series_id && !seasonsOf.has(x.series_id)) await Promise.race([sleep(1500), api(`/api/jf/item/${x.series_id}`).then((s) => seasonsOf.set(x.series_id, s.seasons || []), () => {})]);
     if (t !== ticket) return;
     const next = x.episodes.find((e) => !e.played) || x.episodes[0], all = seasonsOf.get(x.series_id) || [], show = `#/jf/item/${esc(x.series_id)}`;
-    return paint(t, upTo(hero({ kind: x.series || "Season", title: x.name, image: x.image, poster: true, backdrop: x.backdrop, meta: `<span>${plural(x.episodes.length, "episode")}</span>`, blurb: x.overview,
-      action: actBar(next ? `<a class="primary" href="#/jf/play/${esc(next.id)}">${ICON.play}<span>${next.position ? "Resume" : "Play"} ${esc(epCode(next))}</span></a>` : "", [toggles(x), upButton("The show", show)]) }), x.series || "The show", show) +
+    return paint(t, heroUp(x.series || "The show", show, { kind: x.series || "Season", title: x.name, image: x.image, poster: true, backdrop: x.backdrop, meta: `<span>${plural(x.episodes.length, "episode")}</span>`, blurb: x.overview,
+      action: actBar(next ? `<a class="primary" href="#/jf/play/${esc(next.id)}">${ICON.play}<span>${next.position ? "Resume" : "Play"} ${esc(epCode(next))}</span></a>` : "", [toggles(x), upButton("The show", show)]) }) +
       `<div class="wrap">${all.length > 1 ? `<nav class="chips seasonrow" aria-label="Seasons">${all.map((s) => `<a data-swap href="#/jf/item/${esc(s.id)}"${s.id === x.id ? ' aria-current="true"' : ""}>${esc(s.name)}</a>`).join("")}</nav>` : ""}
         ${x.episodes.length ? `<h2${all.length > 1 ? ' class="vh"' : ""}>Episodes</h2>${episodeRows(x.episodes)}` : stateBox({ icon: ICON.tv, title: "No episodes here yet" })}</div>`);
   }
   if (x.type === "Episode") {
     const season = x.season_id ? await api(`/api/jf/item/${x.season_id}`).catch(() => null) : null, show = `#/jf/item/${esc(x.series_id)}`;
     if (t !== ticket) return;
-    const page = hero({ kind: [x.series, epCode(x)].filter(Boolean).join(" · "), title: x.name, image: x.image, backdrop: x.backdrop, meta: jmeta(x), blurb: x.overview,
+    const page = heroUp(x.series_id && `${x.series || "The show"} · ${epCode(x)}`, show, { kind: [x.series, epCode(x)].filter(Boolean).join(" · "), title: x.name, image: x.image, backdrop: x.backdrop, meta: jmeta(x), blurb: x.overview,
       action: watchBar(x, x.series_id && upButton("The show", show)) });
-    return paint(t, (x.series_id ? upTo(page, `${x.series || "The show"} · ${epCode(x)}`, show) : page) +
+    return paint(t, page +
       `<div class="wrap">${season?.episodes?.length ? shelf(season.name, episodeRows(season.episodes, x.id), `#/jf/item/${esc(x.season_id)}`) : x.season_id && !season ? shelfFailed("The rest of the season") : ""}</div>`);
   }
   if (x.type === "MusicAlbum" || x.type === "Playlist") {
@@ -123,11 +133,11 @@ async function showJfItem(t, [id, , ...order]) {
     const length = tracks.reduce((n, s) => n + (s.runtime || 0), 0), by = (x.artists || []).join(", ");
     const one = x.artists?.length === 1 && !/^(various artists|unknown artist)$/i.test(by) && !list;
     jfAlbum = { album: x, tracks };
-    const page = hero({ kind: list ? "Playlist" : "Album", title: x.name, image: x.image,
+    const page = heroUp(one && by, `#/jf/artist/${encodeURIComponent(by)}`, { kind: list ? "Playlist" : "Album", title: x.name, image: x.image,
       meta: [by && (!one || onTv()) ? `<span>${esc(by)}</span>` : "", one && !onTv() ? "<span>Album</span>" : "", x.year ? `<span>${x.year}</span>` : "", `<span>${plural(tracks.length, "song")}${length ? `, ${Math.max(1, Math.round(length / 60))} min` : ""}</span>`].join(""),
       action: tracks.length ? actBar(`<button class="primary" data-album-play>${ICON.play}<span>Play</span></button>`, [act(ICON.shuffle, "Shuffle", { attrs: "data-album-shuffle" }),
         list ? myList(x) : toggles(x, ["Played", "Mark played"], "Played"), act(ICON.more, "More", { attrs: 'data-album-more title="Play next, add to the queue, save" aria-haspopup="menu" aria-expanded="false"' })]) : "" });
-    return paint(t, (one ? upTo(page, by, `#/jf/artist/${encodeURIComponent(by)}`) : page) +
+    return paint(t, page +
       `<div class="wrap">${tracks.length ? trackRows(tracks, x, list) : missed(x, "tracks") ? shelfFailed("Songs") : stateBox({ icon: ICON.disc, title: `No songs in this ${list ? "playlist" : "album"}` })}</div>`);
   }
   if (x.type === "MusicArtist") {

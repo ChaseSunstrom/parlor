@@ -161,7 +161,7 @@ def _(p, go):
     p.click("#filterOpen")
     p.click("#libMore")
     p.click("dialog.sheet[open] button:has-text('Get missing songs')")
-    p.wait_for_selector("dialog.sheet[open]:has-text('skipped') button:has-text('Download them all')", timeout=4000)
+    p.wait_for_selector("dialog.sheet[open]:has-text('skipped') button:has-text('Download')", timeout=4000)
     return p.locator("#shelf .card").count() == 10
 
 
@@ -179,7 +179,19 @@ def _(p, go):
 def _(p, go):
     go("#/games/steam", "#view .card")
     p.click("#steamMore")
-    return p.locator("dialog.sheet[open] .danger:has-text('Unlink')").is_visible()
+    p.click("dialog.sheet[open] .danger:has-text('Unlink')")
+    return p.locator("dialog.sheet[open]:has-text('Unlink Steam?') [data-no]").is_visible()
+
+
+@check("a game's file name with $, quotes and tags in it stays a name")
+def _(p, go):
+    file = """a$'b"<x>.nes"""
+    p.route("**/api/games/retro", lambda r: r.fulfill(json={"folder": "roms", "systems": [{"id": "nes", "name": "NES", "games": [{"file": file, "name": "$& $` " + file, "play": "/api/games/play/nes/$&$'.nes", "art": None}]}]}))
+    go("#/games/retro", "#g-retro .card")
+    got = p.evaluate("""() => { const a = document.querySelector('#g-retro a'); return { file: a.dataset.file, system: a.dataset.system, href: a.getAttribute('href'), t: a.querySelector('.t').textContent, cards: document.querySelectorAll('#g-retro .card').length,
+      attrs: a.getAttributeNames().sort().join(), odd: document.querySelectorAll('#g-retro x').length, words: document.querySelector('#g-retro').innerText }; }""")
+    clean = got.pop("words").count("data-") == 0
+    return clean and got == {"file": file, "system": "nes", "href": "/api/games/play/nes/$&$'.nes", "t": "$& $` " + file, "cards": 1, "attrs": "class,data-file,data-system,href", "odd": 0}
 
 
 @check("content by 180 px, everything 44 px to press, nothing off the side")

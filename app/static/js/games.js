@@ -2,15 +2,14 @@
    folder played right here (each opens on its own page, retro.js), and a gaming PC streamed to this browser or TV
    (the Moonlight Web bridge at /games/stream/, behind Parlor's sign-in). */
 
-page("games", failing(showGames), "games");
+page("games", showGames, "games");
 
 const hours = (min) => (min >= 60 ? `${Math.round(min / 60).toLocaleString()} h` : `${min} min`);
 /** a game on Steam. It is played on a computer with Steam: its card leads to its page in Steam's store, on a TV to how a PC's games come here */
 function steamCard(g) {
   const store = `https://store.steampowered.com/app/${g.appid}/`, tv = onTv();
-  const html = card({ href: tv ? "#/games/pc" : store, shape: "wide", art: g.art, title: g.name, cls: "steam", more: tv ? null : ["steam", g.appid],
+  return card({ href: tv ? "#/games/pc" : store, shape: "wide", art: g.art, title: g.name, cls: "steam", more: tv ? null : ["steam", g.appid], attrs: tv ? {} : { target: "_blank", rel: "noopener" },
     sub: g.minutes_2weeks != null ? `${hours(g.minutes_2weeks)} in 2 weeks` : g.minutes ? `${hours(g.minutes)} played` : "Not played yet" });
-  return tv ? html : html.replace('class="card-a"', 'class="card-a" target="_blank" rel="noopener"');
 }
 CARD_MORE.steam = (id) => [
   matchMedia("(hover: hover)").matches && [ICON.play, "Play in Steam on this computer", () => { location.href = `steam://rungameid/${id}`; }],
@@ -35,8 +34,7 @@ if (DESKTOP) {
   parlorDesktop.onGameClosed(({ saved }) => { if (saved) toast("Your save is on Parlor"); });
 }
 
-const retroCard = (sys, g) => card({ href: g.play, shape: "square", art: g.art, title: g.name, cls: "retro", play: true })
-  .replace('class="card-a"', `class="card-a" data-system="${esc(sys.id)}" data-file="${esc(g.file)}"`);
+const retroCard = (sys, g) => card({ href: esc(g.play), shape: "square", art: g.art, title: g.name, cls: "retro", play: true, attrs: { "data-system": sys.id, "data-file": g.file } });
 
 /** one line that leads somewhere: a mark, what it is, one line on it */
 const gameLine = (id, icon, title, sub, href) => `<li class="card gsec" id="${id}">${href ? `<a href="${href}">` : `<button type="button" data-steam-setup>`}<span class="mark">${icon}</span>
@@ -71,7 +69,7 @@ async function showGames(t, [part = "", system = ""] = []) {
     paint(t, head("Steam", `<div class="picks"><span class="n">${plural(steam.games.length, "game")} · ${esc(steam.profile.name)}</span>${steam.games.length > 12 && !onTv() ? `<input class="filter" id="steamFind" type="search" placeholder="Find a game" aria-label="Find a game" autocomplete="off">` : ""}${
       onTv() ? "" : `<button class="ghost-round" id="steamMore" aria-label="More for Steam" aria-haspopup="dialog">${ICON.more}</button>`}</div>`)
       + `<div class="wrap gsec" id="g-steam">${steam.games.length ? `<div class="jgrid squares steamgrid" id="steamGrid">${steam.games.map(steamCard).join("")}</div>` : stateBox({ icon: ICON.pad, title: "No games on this account" })}</div>`);
-    $("#steamMore")?.addEventListener("click", () => sheet({ title: "Steam", items: [unlinkLine()] }));
+    $("#steamMore")?.addEventListener("click", () => sheet({ title: "Steam", items: [[ICON.x, "Unlink Steam", unlinkSteam, true]] }));
     $("#steamFind")?.addEventListener("input", (e) => {
       const q = e.target.value.trim().toLowerCase(), hits = steam.games.filter((g) => g.name.toLowerCase().includes(q));
       $("#steamGrid").innerHTML = hits.map(steamCard).join("") || `<p class="fine">No game is called “${esc(e.target.value.trim())}”.</p>`;
@@ -94,7 +92,7 @@ async function showGames(t, [part = "", system = ""] = []) {
   });
 }
 
-const unlinkLine = () => [ICON.x, "Unlink Steam: Parlor forgets your profile and sign-in", () => del("/api/games/steam").then(() => (location.hash === "#/games" ? route() : go("#/games")), (err) => toast(err.message)), true];
+const unlinkSteam = () => sure("Unlink Steam?", "Parlor forgets your profile and your sign-in. Your games stay on Steam.", "Unlink", () => del("/api/games/steam").then(() => { $("dialog[open]")?.close(); location.hash === "#/games" ? route() : go("#/games"); }, (err) => toast(err.message)));
 
 /** signing in to Steam, in a sheet or on Steam's own page: with its phone app, no key and each person for themselves; or with a key an admin gave */
 function steamSetup(box, info, steam, keyed = false) {
@@ -107,8 +105,8 @@ function steamSetup(box, info, steam, keyed = false) {
       : `<form id="steamLink"><label class="field"><span>Your Steam profile (its games must be public)</span><input id="steamProfile" maxlength="200" autocomplete="off" placeholder="steamcommunity.com/id/yourname" required></label>
         <div class="actions"><button class="primary small">Link</button></div></form>`}</details>`}
     ${hasLink ? `<div class="actions"><button class="ghost danger" data-unlink>Unlink Steam</button></div>` : ""}`;
-  const seen = () => box.isConnected, show = () => { box.closest("dialog")?.close(); location.hash === "#/games" ? route() : go("#/games"); };
-  $("[data-unlink]", box)?.addEventListener("click", () => sheet({ title: "Unlink Steam from Parlor?", items: [unlinkLine()] }));
+  const seen = () => box.isConnected, show = () => { box.closest("dialog")?.close(); route(); }; // the games, where the asking was
+  $("[data-unlink]", box)?.addEventListener("click", unlinkSteam);
   $("#steamKey", box)?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {

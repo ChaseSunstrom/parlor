@@ -97,7 +97,7 @@ console.log("only Parlor's own files ok");
 // Spoiler shield: with it on, an episode you haven't watched shows no still and no summary; with it off, or once watched, it does
 {
   const rows = (spoilers) => require("vm").runInNewContext(`(() => { ${grab(js("item.js"), "function episodeRows(", "\n}\n")} return episodeRows; })()`,
-    { esc, hueOf: () => 0, ICON: { play: "", ok: "" }, runtimeText: () => "", left: () => "", pref: (k) => (k === "spoilers" ? spoilers : undefined) });
+    { esc, hueOf: () => 0, epShown: new Map(), ICON: { play: "", ok: "", more: "" }, runtimeText: () => "", left: () => "", pref: (k) => (k === "spoilers" ? spoilers : undefined) });
   const eps = [{ id: "a", name: "One", image: "/a.jpg", overview: "Plot A", played: true }, { id: "b", name: "Two", image: "/b.jpg", overview: "Plot B" },
     { id: "c", name: "Three", image: "/c.jpg", overview: "Plot C", position: 60, runtime: 600 }, { id: "d", name: "Four", image: "/d.jpg", overview: "Plot D" }];
   const off = rows(false)(eps, "d"), on = rows(true)(eps, "d");
@@ -110,6 +110,19 @@ console.log("only Parlor's own files ok");
   console.log("spoiler shield ok");
 }
 
+// a game's file name is anyone's: whatever is in it stays inside its attribute ($' and $& too, which String.replace reads as instructions)
+{
+  const file = `a$'b"<x>.nes`;
+  const html = require("vm").runInNewContext(`(() => { ${grab(js("ui.js"), "const hueOf =", ";\n")} ${grab(js("ui.js"), "const noArt =", ";\n")} ${grab(js("ui.js"), "function card(", "\n}\n")} ${grab(js("games.js"), "const retroCard =", ";\n")} return retroCard; })()`,
+    { esc, artUrl: (x) => x, ICON: { play: "" } })({ id: "nes" }, { file, name: file, play: "/p", art: null });
+  const kept = esc(file);
+  assert.ok(html.includes(` data-system="nes" data-file="${kept}">`), html);
+  assert.strictEqual(html.split(kept).length, 4, "the name in its attribute, on its ground and under it, and nowhere else");
+  assert.strictEqual(html.split("<article").length, 2, "one card");
+  assert.ok(!html.includes("<x>"));
+  console.log("a file name stays a name ok");
+}
+
 // Continue watching: one title goes without leaving the library. A film or episode in Jellyfin goes back to the start, a video loses its history row
 {
   const lib = js("library.js");
@@ -118,7 +131,7 @@ console.log("only Parlor's own files ok");
   const film = { id: "ab12", type: "Movie", name: "Heat", position: 60, runtime: 600 };
   assert.ok(jcard(film, { wide: true, drop: true }).includes('data-card-more="[&quot;jfresume&quot;,&quot;ab12&quot;,60]"'), "a Continue watching card has its ⋯: from the start, watched, remove");
   assert.ok(!jcard(film, { wide: true }).includes("data-card-more"), "other cards don't");
-  assert.ok(grab(lib, 'shelf("Continue watching"', ")").includes("drop: true"), "the library's Continue watching asks for it");
+  assert.ok(grab(lib, 'row("resume", "Continue watching"', ")").includes("drop: true"), "the library's Continue watching asks for it");
   const sent = [];
   let removed = 0, toasted = "";
   const { CARD_MORE } = require("vm").runInNewContext(`const CARD_MORE = {}; ${grab(lib, "CARD_MORE.jfresume =", "\n];\n")} ${grab(lib, "function jfDrop(", "\n}\n")} ({ CARD_MORE })`, {
