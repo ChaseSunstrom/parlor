@@ -78,8 +78,9 @@
 .fsay.on { animation: fsay .7s ease; }
 @keyframes fsay { 15%, 60% { opacity: 1; } }
 /* full screen: the picture and nothing else */
-.player:fullscreen { display: grid; place-items: center; width: 100%; max-height: none; border-radius: 0; background: #000; }
-.player:fullscreen video { width: 100%; height: 100%; }
+.player:fullscreen { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; max-height: none; border-radius: 0; background: #000; } /* one row as high as the screen: without it the row grew to the film's own height, and a long phone cut off the lower part */
+.player:fullscreen video { width: 100%; height: 100%; } .player.fill:fullscreen video { object-fit: cover; } /* player.js filmFill */
+.player:fullscreen { touch-action: none; }
 .player:fullscreen .fbot { padding-bottom: max(var(--s2), var(--safe-b)); }
 .player:fullscreen .fbot .fline { bottom: calc(max(var(--s2), var(--safe-b)) + 32px); }
 .player:fullscreen > .fsexit { display: none; } /* core.js's own, where no controls are */

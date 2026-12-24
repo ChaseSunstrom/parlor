@@ -22,7 +22,7 @@ The player streams through your server:
 - **Resume**: videos pick up where you left off, on any device.
 - **Keys**: Space or K to play and pause, J and L to skip 10 s, ← and → for 5 s, ↑ and ↓ for volume, M to mute, F for full screen, T for theater mode, I for the small player, C for captions, < and > for speed, 0–9 to jump, Shift+N for the next video, / to search.
 - **Small**: leave a film or video while it plays and it goes on small as you use the rest of Parlor: on a phone a bar above the tabs (tap it to go back, swipe it away to stop), on a computer a window you can drag to any corner (a click goes back). Closing it stops it and keeps its place. **Small**, or I, does it on purpose. On a TV, Back leaves a film.
-- **Full screen**: the button on the picture. A phone turned on its side while a film plays fills its screen by itself, and turned back leaves it. The arrow at the top left, F or Esc leaves it too.
+- **Full screen**: the button on the picture. A phone turned on its side while a film plays fills its screen by itself, and turned back leaves it. The arrow at the top left, F or Esc leaves it too. It shows the whole picture; spread two fingers on it (or Options, **Fill the screen**) and it fills the screen, edges cut evenly, which takes the black bars off a wide film on a long phone. Two fingers together show the whole picture again.
 - **Live streams** play here too, with going back and Go live: see [Live](#live).
 
 ## Browsing

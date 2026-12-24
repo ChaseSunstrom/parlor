@@ -203,6 +203,7 @@ function doubleTap(el, skip, full) {
   el.addEventListener("pointerup", (e) => {
     if (e.pointerType !== "touch" || e.target?.closest?.("button, a, select")) return; // a tap on Skip intro is not half a double-tap
     touched = e.timeStamp;
+    if (!e.isPrimary) return void (last = 0); // two fingers let go one after the other: a pinch, not a double tap
     const r = el.getBoundingClientRect();
     if (e.timeStamp - last > 300 || e.clientY > r.bottom - 60) { last = e.timeStamp; return; }
     last = 0;

@@ -780,6 +780,8 @@ function filmControls(box, video, { title = "", tools = null, full = () => fullT
   video.addEventListener("volumechange", sounds);
   video.addEventListener("waiting", () => box.classList.add("fwait"));
   for (const k of ["playing", "canplay", "pause", "error", "ended"]) video.addEventListener(k, () => box.classList.remove("fwait"));
+  filmFill(box);
+  fillByPinch(box, say);
   plays();
   wake();
   return { wake, say, marks(list) {
@@ -789,6 +791,24 @@ function filmControls(box, video, { title = "", tools = null, full = () => fullT
     draw();
   } };
 }
+
+/** full screen shows the whole picture; spread with two fingers (or Options) it fills the screen instead, edges cut evenly: a wide film saved with
+   black bars then has none on a long phone. Kept for the next film */
+const filmFill = (box, on = !!pref("filmFill")) => box.classList.toggle("fill", on);
+function fillByPinch(box, say) {
+  let from = 0;
+  const far = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  box.addEventListener("touchstart", (e) => { from = e.touches.length === 2 && document.fullscreenElement === box ? far(e) : 0; }, { passive: true });
+  box.addEventListener("touchmove", (e) => {
+    if (!from || e.touches.length !== 2) return;
+    const by = far(e) / from;
+    if (by > .85 && by < 1.18) return;
+    from = 0;
+    setFill(box, by > 1);
+    say(`<b>${by > 1 ? "Fills the screen" : "Whole picture"}</b>`);
+  }, { passive: true });
+}
+const setFill = (box, on) => { setPref("filmFill", on); filmFill(box, on); };
 
 /** a list of choices (sound, subtitles, quality) with its name: <label class="popt">. A phone and a computer show it in Options, a TV in its strip */
 const popt = (id, name, options = "", hidden = false) => `<label class="popt"${hidden ? " hidden" : ""}><b>${name}</b><select id="${id}" aria-label="${name}"${hidden ? " hidden" : ""}>${options}</select></label>`;
@@ -816,6 +836,7 @@ function filmOptions(tools, anchor, title = "") {
   open(title || "Options", [
     ...lists.map((sel) => [FICON.none, sel.getAttribute("aria-label"), () => choose(sel), false, sel.dataset.now ?? sel.options[sel.selectedIndex]?.text ?? ""]),
     ...away.map(([name, go_]) => [FICON.none, name, go_]),
+    ...(document.fullscreenElement?.matches(".player") ? [[FICON.none, "Fill the screen", () => setFill(document.fullscreenElement, !pref("filmFill")), false, pref("filmFill") ? "On" : "Off"]] : []),
     ...$$("[data-opt]", tools).filter((x) => !x.hidden).map((x) => [FICON.none, x.textContent.trim(), () => x.click(), false, x.hasAttribute("aria-pressed") ? (x.getAttribute("aria-pressed") === "true" ? "On" : "Off") : ""]),
   ]).classList.add("bare");
 }
